@@ -720,9 +720,9 @@ def test_rich_text_box_and_iframe(make, server):
     w = make("?rich", input="#box", reply='[data-role="assistant"]')
     until(lambda: w.report.get("input") == "found")
     server.replies += ["Rich reply."]
-    w.send("line one\n\n  line two")
+    w.send("line one\n\n  line two <b> & q")
     until(lambda: "Rich reply." in log_text(w) and not w._busy)
-    assert "  line two" in server.received[0]
+    assert "line one\n\n  line two <b> & q" in server.received[0]
 
     Site(name="framed", url=server.url + "framed", submit="auto", min_delay=0, stable_seconds=0.6,
          reply='[data-role="assistant"]').save()  # fmt: skip

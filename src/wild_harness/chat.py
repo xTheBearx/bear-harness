@@ -21,6 +21,11 @@ def letters(text: str) -> str:
     return "".join(c for c in text if c.isalnum())
 
 
+def _message_text(text: str) -> str:
+    """Browsers use LF for line endings. Preserve code indentation and blank lines."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def same_answer(old: str, new: str) -> bool:
     """Whether a page only touched up an answer. Duck.ai, for one, adds the name of the AI when
     the user chooses to continue with its answer."""
@@ -284,29 +289,34 @@ class Chat:
             typed = await self._fill(text)
         except PageBusy:
             raise BrowserError("The page changed while the message was typed. Try again.") from None
-        if "".join(typed.split()) != "".join(text.split()):
+        if _message_text(typed) != _message_text(text):
             if not typed.strip():
                 raise BrowserError(
                     "No text arrived in the message box. On the browser tab, press Pick next to "
                     "Message box and click where you would type."
                 )
+            if typed.split() == text.split():
+                raise BrowserError(
+                    "The site changed spacing or line breaks. Check the message before sending "
+                    "or use Copy and paste."
+                )
             raise BrowserError(
                 f"The site did not accept the whole message ({len(typed)} of {len(text)} "
                 "characters). Lower the longest message in Settings."
             )
-        self._waiting, self._message = True, text
-        self._sent.append(letters(text)[:200])
         if self.site.submit == "manual":
             self.ui.press_send(True)
             await self.driver.show()
         else:
-            await self._press_send()
+            await self._press_send(_message_text(text))
+        self._waiting, self._message = True, text
+        self._sent.append(letters(text)[:200])
         self._last_send = time.monotonic()
 
     async def _fill(self, text: str) -> str:
         """Put the text in the message box. Returns what the box then holds."""
         page, hosts = self._selectors, self.site.hosts
-        lines, ways = [x.strip() for x in text.split("\n") if x.strip()], []
+        expected, ways = _message_text(text), []
         while True:
             how = await self._call("select", page, hosts)
             if not how:
@@ -320,17 +330,16 @@ class Chat:
                 raise PageBusy
             await asyncio.sleep(0.2)
             typed = await self._call("typed", page)
-            there = [x.strip() for x in typed.split("\n") if x.strip()]
-            good = there == lines
+            good = _message_text(typed) == expected
             self.note(
                 f"entered by {how}: the box holds {len(typed)} characters, "
-                + ("as it should" if good else f"in {len(there)} lines for {len(lines)}"),
+                + ("as it should" if good else "different from the original"),
                 "" if good else typed,
             )
             if good or len(ways) == 2:
                 return typed
 
-    async def _press_send(self) -> None:
+    async def _press_send(self, expected: str) -> None:
         for attempt in range(50):  # many sites show or enable the button only after typing
             try:
                 if (not self.site.send and attempt < 10) or attempt == 15:
@@ -338,7 +347,10 @@ class Chat:
                     if not self.site.send:
                         await asyncio.sleep(0.2)
                         continue
-                if await self._call("send", self._selectors, self.site.hosts):
+                result = await self._call("send", self._selectors, self.site.hosts, expected)
+                if result == "changed":
+                    raise BrowserError("The message changed before sending. Check the browser tab.")
+                if result:
                     self.note(f"pressed {self.site.send or 'Enter'} at try {attempt + 1}")
                     return
             except PageBusy:
@@ -354,10 +366,14 @@ class Chat:
 
     async def _settle(self, state: dict) -> dict:
         since = time.monotonic()
-        while time.monotonic() - since < self.site.stable_seconds:
+        while state["busy"] or time.monotonic() - since < self.site.stable_seconds:
             await asyncio.sleep(0.3)
             now = await self._state() or state
-            if (now["count"], now["text"]) != (state["count"], state["text"]) or now["busy"]:
+            if (now["count"], now["text"]) != (state["count"], state["text"]):
+                since = time.monotonic()
+            elif now["busy"]:
+                self._check_stall(time.monotonic() - since)
+            elif state["busy"]:
                 since = time.monotonic()
             state = now
         return state
@@ -398,7 +414,11 @@ class Chat:
         starts = [s for s in self._sent if len(s) >= 80] + [letters(t) for t in OWN_TEXT]
         return any(s in found for s in starts) or (len(last) >= 20 and found == last)
 
-    def _pause(self, state: dict, text: str) -> float:
+    def _check_stall(self, idle: float) -> None:
+        if idle >= self.site.reply_timeout:
+            raise BrowserError("Generation timed out without progress. Check the browser tab.")
+
+    def _pause(self, state: dict, text: str, *, saw_busy: bool = False) -> float:
         """How long the text must stay the same before the reply is taken as finished."""
         if state.get("more"):  # the page offers to continue, so it has stopped
             return self.site.stable_seconds
@@ -407,7 +427,11 @@ class Chat:
         # An unfinished tool call means the AI is probably still writing, and the user's own
         # words mean that it has probably not begun.
         early = incomplete(text) or letters(text) == letters(self._message)
-        return self.site.stable_seconds * (10 if early else 1)
+        stable = self.site.stable_seconds
+        if early:
+            return stable * 10
+        # Without a stop button transition, a quiet stream can still be generating.
+        return stable if saw_busy else stable + min(2.0, stable)
 
     # --- reading a reply --------------------------------------------------------------
 
@@ -498,6 +522,7 @@ class Chat:
         Returns the reply itself if it was found by its tool calls and nothing else.
         """
         last, since = None, time.monotonic()
+        saw_busy = False
         while not self.site.reply:  # the regular survey may recognise it first
             await asyncio.sleep(0.3)
             state = await self._state()
@@ -512,12 +537,16 @@ class Chat:
                 continue
             if now["sent"]:
                 self.ui.press_send(False)
-            if now != last or state["busy"]:
+            saw_busy |= state["busy"]
+            if now != last:
                 last, since = now, time.monotonic()
+                continue
+            if state["busy"]:
+                self._check_stall(idle)
                 continue
             if self._is_mine(now["text"]):  # the page shows the message twice; no reply yet
                 now = now | {"selector": "", "text": ""}
-            wait = self._pause(state, now["text"])
+            wait = self._pause(state, now["text"], saw_busy=saw_busy)
             if now["selector"] and idle >= wait:
                 self.site.reply = now["selector"]
                 self.ui.found()
@@ -540,7 +569,7 @@ class Chat:
                 self._baseline = (-1, "")
         last, beside = self._baseline, None
         since = looked = time.monotonic()
-        started = False
+        started = saw_busy = False
         heads: list[tuple[int, dict]] = []  # what there was each time the answer was cut off
         cut = None  # what the page showed when the rest was asked for
         while True:
@@ -559,18 +588,24 @@ class Chat:
             now = (state["count"], state["text"])
             if not started and now != self._baseline and await self._touched_up(now):
                 self._baseline = last = now
-            if now != last or state["busy"] or state.get("beside", 0) != beside:
+            changed = now != last or state.get("beside", 0) != beside
+            saw_busy |= state["busy"]
+            if changed or state["busy"]:
                 if not started and (now != self._baseline or state["busy"]):
                     started = True
                     self.ui.press_send(False)
                 if self._told and (now != last or state["busy"]):
                     self._told = False
                     self.ui.press_send(False)
-                last, beside, since = now, state.get("beside", 0), time.monotonic()
-            elif now == cut and (self._told or idle < 20):
+                if changed:
+                    last, beside, since = now, state.get("beside", 0), time.monotonic()
+                else:
+                    self._check_stall(idle)
+                continue
+            if now == cut and (self._told or idle < 20):
                 continue  # the rest has yet to come
             elif now != self._baseline and now[1].strip():
-                if idle >= self._pause(state, now[1]):
+                if idle >= self._pause(state, now[1], saw_busy=saw_busy):
                     try:
                         if state["writing"]:
                             await self._call("ignoreSigns")
@@ -602,7 +637,11 @@ class Chat:
                             return missed
                     self._waiting = False
                     return Reply(**data)
-            elif now != self._baseline and state["empty"] and idle >= self._pause(state, "") * 3:
+            elif (
+                now != self._baseline
+                and state["empty"]
+                and idle >= self._pause(state, "", saw_busy=saw_busy) * 3
+            ):
                 # There are only buttons: those for a finished reply, or one that opens a panel.
                 try:
                     data = await self._read()

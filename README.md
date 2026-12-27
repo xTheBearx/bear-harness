@@ -134,6 +134,12 @@ By default you press the site's send button yourself. **Settings** can turn on "
 for sites that allow it. If replies are cut off because the AI pauses to think, raise "Reply is
 done after", or set the "Still-writing selector" to something the page shows only while writing.
 
+When the harness sees no Stop button during a reply, it waits up to two extra seconds
+after the text stops changing. A Stop button that stays on without progress times out
+after `reply_timeout` seconds (180 by default). The harness ignores hidden alternative
+answers. If a site changes line breaks or indentation in the message box, the harness
+stops before automatic submission. Check the text or use **Copy and paste**.
+
 ## Using a model on your own computer
 
 This needs no account, and nothing leaves your computer. [llama.cpp](https://github.com/ggml-org/llama.cpp)
@@ -324,3 +330,9 @@ compiler, must use one the user already has, from the `PATH` or from a path they
 The window tests use a fake chat site included in `tests/` and need no display. Set
 `WILD_HARNESS_BROWSER` to the path of Edge, Chrome or Chromium to include the separate window, and
 `HCOMP` to the path of `hcomp` to include real simulations.
+
+The interface tests include optional local Gradio and Streamlit chats. Install Gradio
+6.34.0 and Streamlit 1.69.0 in the development environment and set `WH_FRAMEWORKS=1`
+before running pytest to include them. Each chat requests a file from a temporary
+project and checks that its contents come back. Both use scripted replies on loopback
+and require no model account.

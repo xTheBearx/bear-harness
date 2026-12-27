@@ -14,6 +14,11 @@ window.__wh ??= (() => {
   }
   const first = (selector) => all(selector).find(visible);
 
+  // Regenerated answers can leave an inactive branch at the end of the DOM.
+  // Test layout visibility, not viewport intersection (long replies may be off screen).
+  const shown = (e) => visible(e) && !e.closest('[hidden], [aria-hidden="true"], [inert]');
+  const shownReplies = (s) => all(s.reply).filter(shown);
+
   // The message box, also when the selector stands for the panel around it.
   const FIELD = `textarea, input:not([type]), input[type=text], ${EDITABLE}`;
   const area = (e) => e.getBoundingClientRect().width * e.getBoundingClientRect().height;
@@ -170,8 +175,9 @@ window.__wh ??= (() => {
   // to do, after a moment in which they can draw.
   function unroll(s, message, first) {
     if (first) rolled = new WeakMap();
-    const last = all(s.reply).at(-1), parts = [...(last ? [last] : []), ...besides(s, message)];
+    const last = shownReplies(s).at(-1), parts = [...(last ? [last] : []), ...besides(s, message)];
     for (const ed of parts.flatMap((p) => (p.matches(EDITOR) ? [p] : [...p.querySelectorAll(EDITOR)]))) {
+      if (!shown(ed)) continue;
       const now = rowsOf(ed);
       let r = rolled.get(ed);
       if (r?.done) continue;
@@ -215,9 +221,9 @@ window.__wh ??= (() => {
   const pieceText = (e) => ("value" in e ? e.value : e.matches(EDITOR + ", pre") ? textIn(e) : e.innerText) ?? "";
   let old = null;
   function besides(s, message) {
-    const said = all(s.reply), last = said.at(-1), box = boxAt(s.input), sent = squash(message);
+    const said = shownReplies(s), last = said.at(-1), box = boxAt(s.input), sent = squash(message);
     if (!old || !last) return [];
-    let found = outer([...document.querySelectorAll(PIECE)].filter((e) => visible(e) && !said.some((r) => r.contains(e)) && !(box && around(box).contains(e)) && !e.contains(box)));
+    let found = outer([...document.querySelectorAll(PIECE)].filter((e) => shown(e) && !said.some((r) => r.contains(e)) && !(box && around(box).contains(e)) && !e.contains(box)));
     found = found.filter((e) => { const text = pieceText(e), t = squash(text); return (t.length >= 20 || text.startsWith("@@cut")) && !old.has(t) && !sent.includes(t); });
     if (!found.length || message === undefined) return found;
     let chat = shownAt(message) ?? last;
@@ -263,7 +269,7 @@ window.__wh ??= (() => {
         options.push(...classes(e).map((c) => tag + c));
         if (e.classList.length) options.push(tag + classes(e).join(""));
         for (const s of options) {
-          const hits = [...root.querySelectorAll(s)];
+          const hits = [...root.querySelectorAll(s)].filter(shown);
           if (hits.length >= least && hits.at(-1) === e
               && !hits.some((m) => m.contains(user) || user.contains(m) || m.parentElement?.closest(s))) return s;
         }
@@ -355,13 +361,13 @@ window.__wh ??= (() => {
         if (revealed) out.send = control(revealed);
       }
     }
-    out.reply = REPLY.find((s) => all(s).some((e) => visible(e) && !(box && e.contains(box)))) ?? "";
+    out.reply = REPLY.find((s) => all(s).some((e) => shown(e) && !(box && e.contains(box)))) ?? "";
     return out;
   }
 
   // --- talking -----------------------------------------------------------------------
   function state(s) {
-    const found = all(s.reply), last = found.at(-1), text = last ? said(last) : "", box = boxAt(s.input);
+    const found = shownReplies(s), last = found.at(-1), text = last ? said(last) : "", box = boxAt(s.input);
     return {
       host: location.hostname,
       input: Boolean(boxAt(s.input)),
@@ -384,7 +390,7 @@ window.__wh ??= (() => {
   const words = (b) => ((b.innerText ?? "").trim() || b.getAttribute("aria-label") || b.title || "").trim();
   const MORE = /^(continue|keep|resume) (generating|generation|writing|answering|going|(the )?(response|answer|reply|output))$|^continue$/i;
   function more(s) {
-    const last = all(s.reply).at(-1);
+    const last = shownReplies(s).at(-1);
     return last && all("button, [role=button]").findLast((b) => MORE.test(words(b)) && visible(b) && enabled(b)
       && (last.contains(b) || last.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
       && !b.closest("dialog, [role=dialog], [role=alertdialog], nav, aside"));
@@ -408,7 +414,7 @@ window.__wh ??= (() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, (n) => (n.data.includes("@@") ? 1 : 3));
     while (walker.nextNode()) {
       let at = walker.currentNode.parentElement;
-      if (at.closest("script, style, textarea") || layer?.contains(at) || box?.contains(at)) continue;
+      if (!shown(at) || at.closest("script, style, textarea") || layer?.contains(at) || box?.contains(at)) continue;
       const code = at.closest(EDITOR);
       if (code) {
         const text = textIn(code), call = text.match(WHOLE);
@@ -429,7 +435,7 @@ window.__wh ??= (() => {
     textOf(document.body);
     const start = sent.slice(0, 80), end = sent.slice(-40);
     const has = (e, parts) => {
-      if (e === box || e === layer) return false;
+      if (e === box || e === layer || !shown(e)) return false;
       let text = squash(e.innerText);
       if (box && e.contains(box)) text = text.replace(squash(box.innerText), "");
       const at = text.indexOf(parts[0]);
@@ -447,7 +453,7 @@ window.__wh ??= (() => {
     for (let next = user; next; next = [...user.children].findLast((e) => has(e, parts))) user = next;
     const wordy = (e) => {
       const buttons = [...e.querySelectorAll("button, [role=button]")].map((b) => squash(b.innerText)).join("");
-      return visible(e) && !e.matches("button, [role=button]") && squash(e.innerText).length > buttons.length;
+      return shown(e) && !e.matches("button, [role=button]") && squash(e.innerText).length > buttons.length;
     };
     const calls = toolCalls(sent, box).filter((c) => !before?.has(squash(c.text)) // never run an old call again
       && user.compareDocumentPosition(c.at) & Node.DOCUMENT_POSITION_FOLLOWING && !user.contains(c.at));
@@ -471,14 +477,14 @@ window.__wh ??= (() => {
   function shownAt(message) {
     const start = squash(message).slice(0, 80);
     let user = null;
-    if (start) for (let e = document.body; e; e = [...e.children].findLast((c) => c !== layer && squash(textOf(c)).includes(start))) user = e;
+    if (start) for (let e = document.body; e; e = [...e.children].findLast((c) => c !== layer && shown(c) && squash(textOf(c)).includes(start))) user = e;
     return user === document.body ? null : user;
   }
 
   // Whether the last reply comes after the message, so it answers that one and not an earlier
   // one. Null if the page does not show the message.
   function answered(s, message) {
-    const user = shownAt(message), last = all(s.reply).at(-1);
+    const user = shownAt(message), last = shownReplies(s).at(-1);
     if (!user || !last) return null;
     return Boolean(user.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
@@ -530,11 +536,11 @@ window.__wh ??= (() => {
   }
 
   function read(s, message) {
-    const last = all(s.reply).at(-1);
+    const last = shownReplies(s).at(-1);
     if (!last) return {text: "", blocks: [], panel: ""};
     full = true;
     try {
-      const blocks = outer([...last.querySelectorAll(`pre, ${EDITOR}`)]);
+      const blocks = outer([...last.querySelectorAll(`pre, ${EDITOR}`)].filter(shown));
       return {text: said(last), blocks: blocks.map(textIn), panel: besides(s, message).map(pieceText).join("\n\n")};
     } finally { full = false; }
   }
@@ -544,7 +550,7 @@ window.__wh ??= (() => {
   let rest = null;
   function settle(s, message) {
     textOf(document.body);
-    const last = all(s.reply).at(-1), anchor = shownAt(message) ?? last;
+    const last = shownReplies(s).at(-1), anchor = shownAt(message) ?? last;
     before = new Set(toolCalls("", boxAt(s.input)).map((c) => squash(c.text)));
     rest = anchor && {anchor, sign: squash(anchor.innerText).slice(0, 200), last, size: -1, found: null};
     return rest ? (last ? said(last) : "") : null;
@@ -553,7 +559,7 @@ window.__wh ??= (() => {
     if (!rest?.anchor.isConnected || !squash(rest.anchor.innerText).includes(rest.sign)) return null;
     const size = document.body.textContent.length; // looking closer takes long on a long page
     if (size === rest.size) return rest.found;
-    const last = all(s.reply).at(-1), calls = learn(s, message).calls ?? [];
+    const last = shownReplies(s).at(-1), calls = learn(s, message).calls ?? [];
     const fresh = last && last !== rest.last && last !== rest.anchor
       && rest.anchor.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING;
     let found = {text: "", blocks: []};
@@ -605,8 +611,15 @@ window.__wh ??= (() => {
       Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(box, text);
       box.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText"}));
       box.dispatchEvent(new Event("change", {bubbles: true}));
-    } else if (how === "type") document.execCommand("insertText", false, text);
-    else {
+    } else if (how === "type") {
+      // insertText turns empty lines into <div><br></div>, adding a newline in
+      // innerText. In preformatted fields insert one escaped text node instead.
+      if (text.includes("\n") && /^(pre|pre-wrap|break-spaces)$/.test(getComputedStyle(box).whiteSpace)) {
+        const span = document.createElement("span");
+        span.textContent = text;
+        document.execCommand("insertHTML", false, span.innerHTML);
+      } else document.execCommand("insertText", false, text);
+    } else {
       const data = new DataTransfer();
       data.setData("text/plain", text);
       box.dispatchEvent(new ClipboardEvent("paste", {bubbles: true, cancelable: true, clipboardData: data}));
@@ -616,8 +629,10 @@ window.__wh ??= (() => {
 
   const typed = (s) => { const box = boxAt(s.input); return box ? ("value" in box ? box.value : box.innerText.replace(/[\uFEFF\u200B]/g, "")) : ""; };
 
-  function send(s, hosts) {
+  function send(s, hosts, expected) {
     if (!allowed(hosts)) return false;
+    // An editor can reformat a paste while we wait for Send to become enabled.
+    if (typed(s).replace(/\r\n?/g, "\n") !== expected) return "changed";
     if (s.send) {
       const button = all(s.send).find((e) => visible(e) && enabled(e));
       button?.click();
@@ -672,10 +687,10 @@ window.__wh ??= (() => {
     return out.join(" > ");
   }
   function sketch(s, message) {
-    const box = boxAt(s.input), last = all(s.reply).at(-1), asked = shownAt(message), out = [];
+    const box = boxAt(s.input), last = shownReplies(s).at(-1), asked = shownAt(message), out = [];
     const area = box && around(box);
     const show = (title, e, room) => { if (e) out.push(`${title}, in ${path(e) || "body"}:`, ...tree(e, room).map((l) => "  " + l)); else out.push(`${title}: none`); };
-    out.push(`${all(s.reply).length} replies, ${document.querySelectorAll("iframe").length} frames, window ${innerWidth} x ${innerHeight}`);
+    out.push(`${shownReplies(s).length} replies, ${document.querySelectorAll("iframe").length} frames, window ${innerWidth} x ${innerHeight}`);
     show("Message box", area, 60);
     show("Last message", asked, 12);
     show("Last reply", last, 90);
