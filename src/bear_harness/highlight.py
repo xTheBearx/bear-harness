@@ -50,6 +50,9 @@ class Language:
         )
         self.ends = [re.compile(end) for _, _, end in self.blocks]
 
+    def _word_color(self, word: str) -> str | None:
+        return self.lookup.get(word.lower() if self.ignore_case else word)
+
     def spans(
         self, text: str, state: int
     ) -> tuple[list[tuple[int, int, str]], int]:
@@ -74,8 +77,7 @@ class Language:
             elif kind.startswith("r"):
                 out.append((start, stop - start, self.rules[int(kind[1:])][0]))
             else:
-                word = match[0].lower() if self.ignore_case else match[0]
-                if color := self.lookup.get(word):
+                if color := self._word_color(match[0]):
                     out.append((start, stop - start, color))
             position = stop if stop > start else stop + 1
 

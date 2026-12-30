@@ -61,9 +61,8 @@ def matches(name: str, names: list[str]) -> list[str]:
     return exact or [n for n in names if n.casefold().endswith("/" + key)]
 
 
-def mentioned(text: str, names: list[str]) -> tuple[list[str], list[str]]:
-    """Files asked for with @, and files whose name is simply in the text."""
-    asked, named = [], []
+def _indexed_paths(names):
+    """Index by basename so requests only scan plausible suffixes."""
     by_name = defaultdict(list)  # a project can hold tens of thousands of files
     for path in names:
         by_name[path.rpartition("/")[2].casefold()].append(path)
@@ -71,6 +70,14 @@ def mentioned(text: str, names: list[str]) -> tuple[list[str], list[str]]:
     def find(name: str) -> list[str]:
         last = name.replace("\\", "/").rpartition("/")[2]
         return matches(name, by_name.get(last.casefold(), []))
+
+    return find
+
+
+def mentioned(text: str, names: list[str]) -> tuple[list[str], list[str]]:
+    """Files asked for with @, and files whose name is simply in the text."""
+    asked, named = [], []
+    find = _indexed_paths(names)
 
     def found(match: re.Match) -> str:
         name = match[1] or match[2]

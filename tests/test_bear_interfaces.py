@@ -3,12 +3,18 @@ setup."""
 
 import asyncio
 import os
+import socket
+import subprocess
+import sys
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
+from bear_harness.agent import Agent
 from bear_harness.chat import Chat
 from bear_harness.driver import BrowserError, Driver, script, unpack
 from bear_harness.sites import Site
@@ -60,6 +66,36 @@ form.onsubmit=e=>{
 </script>
 """
 
+# Optional integration cases. Both chat apps run on loopback with scripted
+# replies.
+GRADIO_APP = """
+import gradio as gr
+
+def answer(message, history):
+    if history:
+        return "Verified 2718" if "test_marker" in message and "2718" in \
+message else "Missing"
+    return 'Reading.\\n\\n```text\\n@@tool \
+read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
+
+gr.ChatInterface(answer).launch(server_name="127.0.0.1", \
+server_port=PORT_NUMBER, share=False)
+"""
+STREAMLIT_APP = """
+import streamlit as st
+
+messages = st.session_state.setdefault("messages", [])
+if text := st.chat_input("Message"):
+    reply = 'Reading.\\n\\n```text\\n@@tool \
+read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
+    if messages:
+        reply = "Verified 2718" if "test_marker" in text and "2718" in text \
+else "Missing"
+    messages.extend([("user", text), ("assistant", reply)])
+for role, content in messages:
+    st.chat_message(role).markdown(content)
+"""
+
 
 class Page(Driver):
     def __init__(self, view):
@@ -104,6 +140,54 @@ async def pump(qt):
         await asyncio.sleep(0.01)
 
 
+@asynccontextmanager
+async def browser(qt, width, height):
+    view = QWebEngineView()
+    view.resize(width, height)
+    view.show()
+    task = asyncio.create_task(pump(qt))
+    try:
+        yield view
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        view.close()
+        view.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qt.processEvents()
+
+
+async def _load_chat(view, case):
+    url = "http://127.0.0.1/#" + case
+    ready = asyncio.get_running_loop().create_future()
+    view.loadFinished.connect(lambda ok: ready.done() or ready.set_result(ok))
+    view.setHtml(HTML, QUrl(url))
+    assert await asyncio.wait_for(ready, 8)
+    page = Page(view)
+    selector = "" if case == "busy_learn" else ".assistant-message"
+    timeout = 1 if case.startswith("busy") else 6
+    site = Site(
+        "fixture", url, submit="auto", reply=selector, reply_timeout=timeout
+    )
+    return Chat(site, page, UI())
+
+
+async def _change_before_sending(chat, msg, monkeypatch):
+    page = chat.driver
+    press = chat._press_send
+
+    async def reformat(expected):
+        await page.evaluate(
+            "box.value = box.value.trimStart().replaceAll('  ', ' ')"
+        )
+        await press(expected)
+
+    monkeypatch.setattr(chat, "_press_send", reformat)
+    with pytest.raises(BrowserError, match="changed before sending"):
+        await asyncio.wait_for(chat.send(msg), 5)
+    assert await page.evaluate("window.sent === null")
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case",
@@ -119,40 +203,13 @@ async def pump(qt):
     ],
 )
 async def test_interface(qt, case, monkeypatch):
-    view = QWebEngineView()
-    view.resize(850, 600)
-    view.show()
-    task = asyncio.create_task(pump(qt))
-    try:
-        url = "http://127.0.0.1/#" + case
-        ready = asyncio.get_running_loop().create_future()
-        view.loadFinished.connect(
-            lambda ok: ready.done() or ready.set_result(ok)
-        )
-        view.setHtml(HTML, QUrl(url))
-        assert await asyncio.wait_for(ready, 8)
-        page = Page(view)
-        selector = "" if case == "busy_learn" else ".assistant-message"
-        timeout = 1 if case.startswith("busy") else 6
-        site = Site(
-            "fixture", url, submit="auto", reply=selector, reply_timeout=timeout
-        )
-        chat = Chat(site, page, UI())
+    async with browser(qt, 850, 600) as view:
+        chat = await _load_chat(view, case)
+        page = chat.driver
         assert (await chat.survey())["input"] == "found"
         msg = "Check this VHDL.\n  q <= d; -- comment\n  x <= q;"
         if case == "late_change":
-            press = chat._press_send
-
-            async def reformat(expected):
-                await page.evaluate(
-                    "box.value = box.value.trimStart().replaceAll('  ', ' ')"
-                )
-                await press(expected)
-
-            monkeypatch.setattr(chat, "_press_send", reformat)
-            with pytest.raises(BrowserError, match="changed before sending"):
-                await asyncio.wait_for(chat.send(msg), 5)
-            assert await page.evaluate("window.sent === null")
+            await _change_before_sending(chat, msg, monkeypatch)
             return
         if case == "collapse":
             with pytest.raises(BrowserError, match="spacing or line breaks"):
@@ -169,44 +226,29 @@ async def test_interface(qt, case, monkeypatch):
             reply = await asyncio.wait_for(chat.wait_reply(), 14)
             assert reply.text.strip() == "Complete answer"
             assert not reply.blocks and not reply.panel
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        view.close()
-        view.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        qt.processEvents()
 
 
-# Optional integration cases. Both chat apps run on loopback with scripted
-# replies.
-GRADIO_APP = """
-import gradio as gr
-
-def answer(message, history):
-    if history:
-        return "Verified 2718" if "test_marker" in message and "2718" in \
-message else "Missing"
-    return 'Reading.\\n\\n```text\\n@@tool \
-read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
-
-gr.ChatInterface(answer).launch(server_name="127.0.0.1", \
-server_port=PORT_NUMBER, share=False)
-"""
-STREAMLIT_APP = """
-import streamlit as st
-
-messages = st.session_state.setdefault("messages", [])
-if text := st.chat_input("Message"):
-    reply = 'Reading.\\n\\n```text\\n@@tool \
-read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
-    if messages:
-        reply = "Verified 2718" if "test_marker" in text and "2718" in text \
-else "Missing"
-    messages.extend([("user", text), ("assistant", reply)])
-for role, content in messages:
-    st.chat_message(role).markdown(content)
-"""
+async def test_reply_discovery_ignores_old_calls_and_input(qt):
+    async with browser(qt, 850, 600) as view:
+        chat = await _load_chat(view, "control")
+        assert (await chat.survey())["input"] == "found"
+        page = chat.driver
+        await page.evaluate(
+            r"""main.innerHTML = '<pre>@@tool stale\n{}\n@@end</pre>'"""
+        )
+        await chat.send("Read the current file")
+        await page.evaluate(
+            r"""main.lastElementChild.innerHTML =
+                '<pre>@@tool current\n{}\n@@end</pre>'"""
+        )
+        learned = await page.call(
+            "", "learn", chat._selectors, "Read the current file"
+        )
+        assert learned["calls"] == ["@@tool current\n{}\n@@end"]
+        assert await page.evaluate(
+            "typeof window.callContainer === 'undefined' && "
+            "typeof window.bestSibling === 'undefined'"
+        )
 
 
 class Log(UI):
@@ -221,24 +263,7 @@ class Log(UI):
         self.results.append((title, result, ok))
 
 
-@pytest.mark.skipif(
-    os.getenv("BEAR_HARNESS_FRAMEWORKS") != "1",
-    reason="optional local frameworks",
-)
-@pytest.mark.asyncio
-@pytest.mark.parametrize("framework", ["gradio", "streamlit"])
-async def test_framework_loop(qt, tmp_path, framework):
-    import socket
-    import subprocess
-    import sys
-    from types import SimpleNamespace
-
-    from bear_harness.agent import Agent
-
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    url = f"http://127.0.0.1:{port}/"
+def _launch(tmp_path, framework, port):
     app = tmp_path / "local_chat.py"
     command = [sys.executable]
     if framework == "gradio":
@@ -263,51 +288,67 @@ async def test_framework_loop(qt, tmp_path, framework):
         GRADIO_ANALYTICS_ENABLED="False",
         NO_PROXY="localhost,127.0.0.1",
     )
+    return subprocess.Popen(command, cwd=tmp_path, env=env)
+
+
+async def _wait_for_server(proc, framework, port):
+    while True:
+        assert proc.poll() is None, f"{framework} exited during startup"
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                break
+        except OSError:
+            await asyncio.sleep(0.2)
+
+
+async def _turn(view, url, project, framework):
+    view.load(QUrl(url))
+    ui = Log()
+    chat = Chat(Site("fixture", url, submit="auto"), Page(view), ui)
+    while (await chat.survey())["input"] != "found":
+        await asyncio.sleep(0.2)
+    await asyncio.sleep(1)
+    await chat.survey()
+    agent = Agent(chat, SimpleNamespace(tools={}), project, ui)
+    await agent.turn(
+        "Read the VHDL file in this folder and report the integer."
+    )
+    print(framework, chat.site.reply, ui.messages)
+    assert len(ui.results) == 1 and ui.results[0][2]
+    assert "test_marker" in ui.results[0][1]
+    assert "Verified 2718" in ui.messages[-1]
+
+
+def _shutdown(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
+@pytest.mark.skipif(
+    os.getenv("BEAR_HARNESS_FRAMEWORKS") != "1",
+    reason="optional local frameworks",
+)
+@pytest.mark.asyncio
+@pytest.mark.parametrize("framework", ["gradio", "streamlit"])
+async def test_framework_loop(qt, tmp_path, framework):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/"
     project = tmp_path / "project"
     project.mkdir()
     (project / "a.vhd").write_text(
         "signal test_marker : integer := 2718;", encoding="utf-8"
     )
-    view = QWebEngineView()
-    view.resize(1100, 780)
-    view.show()
-    task = asyncio.create_task(pump(qt))
-    proc = subprocess.Popen(command, cwd=tmp_path, env=env)
-    try:
-        async with asyncio.timeout(90):
-            while True:
-                assert proc.poll() is None, f"{framework} exited during startup"
-                try:
-                    with socket.create_connection(
-                        ("127.0.0.1", port), timeout=0.2
-                    ):
-                        break
-                except OSError:
-                    await asyncio.sleep(0.2)
-            view.load(QUrl(url))
-            ui = Log()
-            chat = Chat(Site("fixture", url, submit="auto"), Page(view), ui)
-            while (await chat.survey())["input"] != "found":
-                await asyncio.sleep(0.2)
-            await asyncio.sleep(1)
-            await chat.survey()
-            agent = Agent(chat, SimpleNamespace(tools={}), project, ui)
-            await agent.turn(
-                "Read the VHDL file in this folder and report the integer."
-            )
-            print(framework, chat.site.reply, ui.messages)
-            assert len(ui.results) == 1 and ui.results[0][2]
-            assert "test_marker" in ui.results[0][1]
-            assert "Verified 2718" in ui.messages[-1]
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        view.close()
-        view.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        proc.terminate()
+    async with browser(qt, 1100, 780) as view:
+        proc = _launch(tmp_path, framework, port)
         try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
+            async with asyncio.timeout(90):
+                await _wait_for_server(proc, framework, port)
+                await _turn(view, url, project, framework)
+        finally:
+            _shutdown(proc)

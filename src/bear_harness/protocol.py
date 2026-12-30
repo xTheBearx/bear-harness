@@ -26,7 +26,7 @@ _START = re.compile(r"@@tool\s+([\w.:/-]+)\s*")
 _SECTION = re.compile(r"@@([a-z_]+)\s*")
 # Some models indent a call, or put its lines in bold.
 _LOOSE = re.compile(r"([ \t]*)[*`]*@@tool\s+([\w.:/-]+)[*`]*\s*")
-# Stands for text that the page did not show, see page.js.
+# Stands for text that the page did not show, see page_editors.js.
 _CUT = re.compile(r"@@cut \d+")
 _NO_END = (
     "The call has no @@end line, so it was not run. If your reply was cut "
@@ -49,71 +49,80 @@ class Call:
     error: str = ""
 
 
-def parse(text: str) -> list[Call]:
-    calls: list[Call] = []
-    name: str | None = None
-    head: list[str] = []
-    sections: dict[str, list[str]] = {}
-    current = head
-    error = indent = ""
-    loose = cut = False
+def _arguments(raw: str) -> dict:
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        # Allow typographic quotes and unescaped backslashes in paths.
+        return json.loads(_ESCAPE.sub(r"\\\\", raw.translate(_QUOTES)))
 
-    def finish(problem: str = "") -> None:
-        args: dict = {}
-        problem = _UNREAD if cut else problem or error
-        raw = "\n".join(head).strip()
-        if raw and not problem:
-            try:
-                try:
-                    args = json.loads(raw)
-                except json.JSONDecodeError:
-                    # Curly quotes, or single backslashes as in "clk\\s" and
-                    # "C:\\work".
-                    args = json.loads(
-                        _ESCAPE.sub(r"\\\\", raw.translate(_QUOTES))
-                    )
-                if not isinstance(args, dict):
-                    problem = "The arguments must be one JSON object."
-            except json.JSONDecodeError as e:
-                problem = f"The arguments are not valid JSON: {e}"
-        if not problem:
-            args |= {k: "\n".join(v) for k, v in sections.items()}
-        calls.append(Call(name or "", {} if problem else args, problem))
 
-    for line in text.replace("\r\n", "\n").split("\n"):
-        start = _START.fullmatch(line)
-        if not start and name is None and (odd := _LOOSE.fullmatch(line)):
-            loose, indent, start = (
-                True,
-                odd[1],
-                _START.fullmatch(f"@@tool {odd[2]}"),
-            )
-        elif start:
-            loose, indent = False, ""
-        elif loose:
-            line = line.removeprefix(indent)
+class _Pending:
+    """Collect one call until its explicit terminator or the next call."""
+
+    def __init__(self, name: str, indent: str | None = None):
+        self.name = name
+        self.indent = indent
+        self.head: list[str] = []
+        self.sections: dict[str, list[str]] = {}
+        self.current = self.head
+        self.error = ""
+        self.cut = False
+
+    def add(self, line: str) -> bool:
+        """Append an argument or report that an end marker was found."""
+        if self.indent is not None:
+            line = line.removeprefix(self.indent)
             if line.lstrip("*`").startswith("@@"):
                 line = line.strip("*` \t")
-        if start:
-            if name is not None:
-                finish(_NO_END)
-            name, head, sections, error, cut = start[1], [], {}, "", False
-            current = head
-        elif name is None:
-            continue
-        elif _CUT.fullmatch(line):
-            cut = True
+        if _CUT.fullmatch(line):
+            self.cut = True
         elif line.rstrip() == "@@end":
-            finish()
-            name = None
+            return True
         elif section := _SECTION.fullmatch(line):
-            if section[1] in sections:
-                error = f"@@{section[1]} appears twice."
-            current = sections[section[1]] = []
+            if section[1] in self.sections:
+                self.error = f"@@{section[1]} appears twice."
+            self.current = self.sections[section[1]] = []
         else:
-            current.append(line)
-    if name is not None:
-        finish(_NO_END)
+            self.current.append(line)
+        return False
+
+    def finish(self, problem: str = "") -> Call:
+        problem = _UNREAD if self.cut else problem or self.error
+        if problem:
+            return Call(self.name, error=problem)
+        raw = "\n".join(self.head).strip()
+        try:
+            args = _arguments(raw) if raw else {}
+        except json.JSONDecodeError as exc:
+            return Call(
+                self.name, error=f"The arguments are not valid JSON: {exc}"
+            )
+        if not isinstance(args, dict):
+            return Call(
+                self.name, error="The arguments must be one JSON object."
+            )
+        args |= {k: "\n".join(v) for k, v in self.sections.items()}
+        return Call(self.name, args)
+
+
+def parse(text: str) -> list[Call]:
+    """Read complete tool calls and return errors for partial ones."""
+    calls: list[Call] = []
+    current = None
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if start := _START.fullmatch(line):
+            if current is not None:
+                calls.append(current.finish(_NO_END))
+            current = _Pending(start[1])
+        elif current is None:
+            if odd := _LOOSE.fullmatch(line):
+                current = _Pending(odd[2], odd[1])
+        elif current.add(line):
+            calls.append(current.finish())
+            current = None
+    if current is not None:
+        calls.append(current.finish(_NO_END))
     return calls
 
 

@@ -50,6 +50,10 @@ def test_project_panel_and_recent_files(pane):
     pane.reopen()
     wait_for(pane.current)
     assert pane.current().path == path
+    _check_restored_panel(pane, path)
+
+
+def _check_restored_panel(pane, path):
     pane.splitter.moveSplitter(219, 1)
     width = pane.splitter.sizes()[0]
     pane.toggle_files()
@@ -250,3 +254,28 @@ def test_background_save_all_stops_at_external_edit(pane, monkeypatch):
         first.read_bytes().startswith(b"mine entity")
         and second.read_bytes() == b"mine original"
     )
+
+
+def test_late_refresh_keeps_the_newer_snapshot_even_after_undo(pane):
+    path = pane.root / "top.vhd"
+    pane.open(path)
+    editor = pane.current()
+    pane._pending[101] = (path, editor.disk)
+    pane._pending[102] = (path, editor.disk)
+    newest = editor_io.Source.from_bytes(b"newest\n")
+    stale = editor_io.Source.from_bytes(b"stale\n")
+    pane._read_done(102, path, newest)
+    editor.insertPlainText("local")
+    editor.undo()
+    assert not editor.dirty and editor.disk == newest.data
+    pane._read_done(101, path, stale)
+    assert editor.toPlainText() == "newest\n"
+    assert editor.disk == newest.data
+
+
+def test_cancelled_read_does_not_reopen_a_closed_page(pane):
+    path = pane.root / "top.vhd"
+    pane._pending[103] = (path, None)
+    pane.cancel_opens()
+    pane._read_done(103, path, editor_io.Source.read(path))
+    assert pane.editor_for(path) is None

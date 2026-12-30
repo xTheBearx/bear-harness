@@ -17,6 +17,7 @@ from bear_harness.assistant import (
     TextBlock,
 )
 from bear_harness.attach import Part
+from bear_harness.backend import Approval
 from bear_harness.hdl import HdlSettings
 from bear_harness.preferences import theme_mode
 from bear_harness.record import log
@@ -43,6 +44,25 @@ def test_settings_filters_and_only_applies_confirmed_changes():
     dialog = dialogs.Settings(None, load_site("duck"), load_async=True)
     dialog.show()
     wait_for(dialog.ok.isEnabled)
+    _check_page_search(dialog)
+
+    applied = []
+    dialog.applied.connect(lambda: applied.append(dialog.site_changed))
+    dialog.theme.setCurrentText("Light")
+    dialog.fields["url"].setText("https://example.com/chat")
+    dialog.other.click()
+    wait_for(lambda: applied)
+    assert applied == [True] and dialog.isVisible()
+    assert (
+        theme_mode() == "light"
+        and load_site("duck").url == "https://example.com/chat"
+    )
+    dialog.theme.setCurrentText("Dark")
+    dialog.reject()
+    assert theme_mode() == "light"
+
+
+def _check_page_search(dialog):
     assert dialog.search.width() == dialog.pages.width()
     dialog.search.setText("vhdl standard")
     assert dialog.standard.isVisible()
@@ -59,21 +79,6 @@ def test_settings_filters_and_only_applies_confirmed_changes():
         and not dialog.search.text()
         and dialog.theme.isVisible()
     )
-
-    applied = []
-    dialog.applied.connect(lambda: applied.append(dialog.site_changed))
-    dialog.theme.setCurrentText("Light")
-    dialog.fields["url"].setText("https://example.com/chat")
-    dialog.other.click()
-    wait_for(lambda: applied)
-    assert applied == [True] and dialog.isVisible()
-    assert (
-        theme_mode() == "light"
-        and load_site("duck").url == "https://example.com/chat"
-    )
-    dialog.theme.setCurrentText("Dark")
-    dialog.reject()
-    assert theme_mode() == "light"
 
 
 def test_cancel_during_slow_hcomp_validation_does_not_save(monkeypatch):
@@ -189,3 +194,20 @@ def test_debug_does_not_block_on_git_and_clear_works_with_selection(
     assert "selected log entry" not in pane.view.toPlainText()
     pane.stop()
     pane.close()
+
+
+def test_send_state_switches_from_waiting_to_approval_and_back():
+    panel = AssistantPanel()
+    panel.open_conversation()
+    panel.set_busy(True)
+    assert not panel.send_button.isEnabled()
+    approval = Approval(1, "Edit a file?", "Not yet written", True, None)
+    panel.show_approval(approval, "One file")
+    assert panel.send_button.isEnabled()
+    assert "instead" in panel.send_button.toolTip()
+    assert panel.stop_button.isEnabled()
+    panel.close_approval()
+    assert not panel.send_button.isEnabled()
+    panel.set_busy(False)
+    assert panel.send_button.isEnabled() and not panel.stop_button.isEnabled()
+    panel.close()

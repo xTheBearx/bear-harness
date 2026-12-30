@@ -5,47 +5,17 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher
-from urllib.parse import urlsplit
 
+from .chat_answers import Reply as Reply
+from .chat_answers import ReplyReader
+from .chat_answers import letters as letters
+from .chat_answers import same_answer as same_answer
+from .chat_controls import LABELS as LABELS
+from .chat_controls import ChatControls
+from .chat_delivery import MessageDelivery
 from .driver import BrowserError, Driver, PageBusy
-from .protocol import OWN_TEXT, incomplete, parse, unread
-from .record import note
-from .sites import BUILTIN, Site
+from .sites import Site
 from .tools import Change
-
-LABELS = {"input": "Message box", "send": "Send button", "reply": "Reply text"}
-
-
-def letters(text: str) -> str:
-    return "".join(c for c in text if c.isalnum())
-
-
-def _message_text(text: str) -> str:
-    """Use browser line endings and preserve spaces and blank lines."""
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def same_answer(old: str, new: str) -> bool:
-    """Whether a change only touched up an answer. For example, Duck.ai
-    adds the AI name if the user continues with its answer.
-    """
-    calls = parse(old)
-    if calls or parse(new):
-        return calls == parse(new)
-    lines = [
-        [letters(line) for line in text.split("\n") if letters(line)]
-        for text in (old, new)
-    ]
-    return SequenceMatcher(None, *lines, autojunk=False).ratio() > 0.5
-
-
-@dataclass
-class Reply:
-    text: str
-    blocks: list[str]
-    other: bool = False  # A separate answer the user got on the page.
-    panel: str = ""  # what the AI put next to the chat, in a canvas or the like
 
 
 @dataclass
@@ -63,7 +33,9 @@ class _ReplyProgress:
     cut: tuple[int, str] | None = None
 
 
-class Chat:
+class Chat(ChatControls, MessageDelivery, ReplyReader):
+    """Own page state and poll a conversation until a stable answer arrives."""
+
     def __init__(self, site: Site, driver: Driver, ui) -> None:
         self.site = site
         self.driver = driver
@@ -82,392 +54,16 @@ class Chat:
         self.switched: list[Change] = []  # Undo/redo since the last request.
         self._noted: dict[str, object] = {}  # Details already logged.
 
-    @property
-    def _selectors(self) -> dict:
-        s = self.site
-        return {
-            k: getattr(s, k)
-            for k in ("input", "send", "reply", "busy", "blocked")
-        }
+    @staticmethod
+    def _now() -> float:
+        return time.monotonic()
 
-    async def _call(self, function: str, *args) -> object:
-        return await self.driver.call(self.site.frame, function, *args)
-
-    async def _on_site(self) -> bool:
-        return urlsplit(await self.driver.url()).hostname in self.site.hosts
-
-    async def _state(self) -> dict | None:
-        """What the page shows, or None while loading or on another site."""
-        try:
-            state = (
-                await self._call("state", self._selectors)
-                if await self._on_site()
-                else None
-            )
-        except PageBusy:
-            state = None
-        self._note_state(state)
-        return state
-
-    # The debug log
-
-    def note(self, text: str, private: str = "") -> None:
-        note("chat", f"{self.site.name}: {text}", private)
-
-    def _note_change(self, about: str, now: object, text: str) -> None:
-        if self._noted.get(about) != now:
-            self._noted[about] = now
-            self.note(text)
-
-    def _note_state(self, state: dict | None) -> None:
-        if state is None:
-            self._note_change(
-                "page", None, "the page is loading or on another site"
-            )
-            return
-        on = [
-            k
-            for k in ("input", "send", "sendable", "busy", "blocked", "empty")
-            if state.get(k)
-        ]
-        signs = state.get("signs", [])
-        self._note_change(
-            "page",
-            (state["count"], bool(state["text"]), on, signs),
-            f"page has {', '.join(on) or 'nothing'}; {state['count']} "
-            "replies, the last with "
-            f"{len(state['text'])} characters"
-            + (f"; signs of writing: {signs}" if signs else ""),
-        )
-
-    async def sketch(self) -> str:
-        """How the page is built, without its text."""
-        frames = [f for f in await self.driver.frames() if f != self.site.frame]
-        text = await self._call("sketch", self._selectors, self._message)
-        host = urlsplit(await self.driver.url()).hostname
-        where = f"on {host}" + (
-            f", in the frame {self.site.frame}" if self.site.frame else ""
-        )
-        return f"{where}{f', other frames: {frames}' if frames else ''}\n{text}"
-
-    # Finding the parts
-
-    async def survey(self, redo: bool = False) -> dict:
-        """Look for missing controls and report each one. Redo checks all."""
-        host = urlsplit(await self.driver.url()).hostname or ""
-        report = {
-            "host": host,
-            "on_site": host in self.site.hosts,
-            "changed": False,
-        }
-        report |= {part: "missing" for part in LABELS}
-        if not report["on_site"]:
-            return report
-        try:
-            if redo or not (
-                self.site.input and self.site.reply and self.site.send
-            ):
-                report["changed"] = await self._detect(redo)
-            state = await self._call("state", self._selectors)
-        except PageBusy:
-            return report | {"loading": True}
-        # A saved selector may point to the surrounding panel.
-        if state["field"]:
-            self.site.input, report["changed"] = state["field"], True
-        for part in ("input", "send"):
-            if getattr(self.site, part):
-                report[part] = "found" if state[part] else "hidden"
-        if self.site.reply:
-            report["reply"] = "found" if state["count"] else "waiting"
-        for part, name in LABELS.items():
-            place = getattr(self.site, part)
-            self._note_change(
-                part,
-                (report[part], place),
-                f"{name} {report[part]}: {place or 'no place known'}",
-            )
-        return report
-
-    async def _detect(self, redo: bool) -> bool:
-        frames = (
-            [self.site.frame]
-            if self.site.input and not redo
-            else ["", *await self.driver.frames()]
-        )
-        for frame in frames:
-            try:
-                found = await self.driver.call(frame, "detect")
-            except (PageBusy, BrowserError):
-                continue
-            if not found["input"] and not self.site.input:
-                continue
-            new = {
-                p: s
-                for p, s in found.items()
-                if s and (redo or not getattr(self.site, p))
-            }
-            if not new:
-                continue
-            if "input" in new:
-                self.site.frame = frame
-            for part, selector in new.items():
-                setattr(self.site, part, selector)
-            return True
-        return False
-
-    async def outline(self, on: bool) -> None:
-        marks = {LABELS[p]: getattr(self.site, p) for p in LABELS} if on else {}
-        try:
-            if await self._on_site():
-                await self._call("marks", marks)
-        except PageBusy:
-            pass
-
-    async def pick(self, part: str) -> bool:
-        """Ask the user to click a page element. Return False on cancel."""
-        frame, selector = await self._click(part)
-        if selector == "cancelled":
-            return False
-        if part == "reply":
-            self.ui.hint(
-                "Now click your own latest message, so the two can be "
-                "told apart"
-            )
-            frame, selector = await self._click("user")
-            if selector == "cancelled":
-                return False
-        if not selector:
-            raise BrowserError(
-                "The AI's replies and your messages look the same to the "
-                "harness here. Send one "
-                "more message by hand and pick again, or enter a selector "
-                "in Settings."
-            )
-        host = urlsplit(await self.driver.url()).hostname
-        if host and host not in self.site.hosts:
-            # The user just confirmed the chat is on this host.
-            self.site.hosts.append(host)
-        if part == "reply":
-            try:
-                chosen = self._selectors | {"reply": selector}
-                text = (await self.driver.call(frame, "state", chosen))["text"]
-            except PageBusy:
-                text = ""
-            if self._is_mine(text):
-                raise BrowserError(
-                    "That place also holds your own message. Pick again: "
-                    "click inside the AI's "
-                    "reply first, then your own message in the chat (not its "
-                    "title)."
-                )
-        self.site.frame = frame
-        setattr(self.site, part, selector)
-        return True
-
-    async def _click(self, kind: str) -> tuple[str, str]:
-        frames: list[str] = []
-        try:
-            while True:
-                for frame in ["", *await self.driver.frames()]:
-                    try:
-                        if frame not in frames:
-                            await self.driver.call(frame, "pickStart", kind)
-                            frames.append(frame)
-                        result = await self.driver.call(frame, "pickResult")
-                    except PageBusy:
-                        frames = [f for f in frames if f != frame]
-                        continue
-                    if result is not None:
-                        return frame, result
-                await asyncio.sleep(0.15)
-        finally:
-            for frame in frames:
-                try:
-                    await self.driver.call(frame, "pickStop")
-                except (PageBusy, BrowserError):
-                    pass
-
-    # Talking
-
-    async def ready(self) -> dict:
-        """Wait for the message box while the user signs in."""
-        started, told = time.monotonic(), False
-        while True:
-            state = await self._state()
-            if state and state["input"]:
-                return state
-            if not told and time.monotonic() - started > 4:
-                told = True
-                self.ui.hint(
-                    "Waiting for the message box. Sign in on the browser tab "
-                    "if needed"
-                )
-            await asyncio.sleep(0.4)
-
-    async def rest(self) -> None:
-        """Remember the page at turn end so later() can spot new content."""
-        self._late = None
-        try:
-            self._resting = await self._call(
-                "settle", self._selectors, self._message
-            )
-        except PageBusy:
-            self._resting = None
-
-    async def later(self) -> Reply | None:
-        """Return a new finished answer after the turn, if there is one."""
-        if self._resting is None:
-            return None
-        state = await self._state()
-        now = state and await self._call(
-            "later", self._selectors, self._message
-        )
-        if (
-            not now
-            or not now["text"].strip()
-            or state["busy"]
-            or same_answer(self._resting, now["text"])
-        ):
-            self._late = None
-        elif not self._late or self._late[0] != now:
-            self._late = (now, time.monotonic())
-        elif time.monotonic() - self._late[1] >= self._pause(
-            state, now["text"]
-        ):
-            if unread(now["text"]):
-                now = await self._read()
-            await self.rest()
-            if not self._is_mine(now["text"]):
-                return Reply(now["text"], now["blocks"], other=True)
-        return None
-
-    async def send(self, text: str) -> None:
-        self._resting = None
-        state = await self.ready()
-        if self._waiting:
-            # Let the interrupted reply settle before watching for another.
-            state = await self._settle(state)
-        delay = self._last_send + self.site.min_delay - time.monotonic()
-        if self.site.submit == "auto" and delay > 0:
-            await asyncio.sleep(delay)
-        self._baseline = (state["count"], state["text"])
-        self.note(
-            f"typing {len(text)} characters in {text.count(chr(10)) + 1} lines",
-            text,
-        )
-        try:
-            typed = await self._fill(text)
-        except PageBusy:
-            raise BrowserError(
-                "The page changed while the message was typed. Try again."
-            ) from None
-        if _message_text(typed) != _message_text(text):
-            if not typed.strip():
-                raise BrowserError(
-                    "No text arrived in the message box. On the browser tab, "
-                    "press Pick next to "
-                    "Message box and click where you would type."
-                )
-            if typed.split() == text.split():
-                raise BrowserError(
-                    "The site changed spacing or line breaks. Check the "
-                    "message before sending "
-                    "or use Copy and paste."
-                )
-            raise BrowserError(
-                "The site did not accept the whole message "
-                f"({len(typed)} of {len(text)} "
-                "characters). Lower the longest message in Settings."
-            )
-        if self.site.submit == "manual":
-            self.ui.press_send(True)
-            await self.driver.show()
-        else:
-            await self._press_send(_message_text(text))
-        self._waiting, self._message = True, text
-        self._sent.append(letters(text)[:200])
-        self._last_send = time.monotonic()
-
-    async def _fill(self, text: str) -> str:
-        """Put the text in the message box. Returns what the box then holds."""
-        page, hosts = self._selectors, self.site.hosts
-        expected, ways = _message_text(text), []
-        while True:
-            how = await self._call("select", page, hosts)
-            if not how:
-                raise PageBusy
-            if how in ways:  # it did not work, so try another way
-                how = "paste" if how == "type" else "type"
-            ways.append(how)
-            if how == "paste":
-                # Give an editor time to notice its selection.
-                await asyncio.sleep(0.3)
-            if not await self._call("fill", page, text, hosts, how):
-                raise PageBusy
-            await asyncio.sleep(0.2)
-            typed = await self._call("typed", page)
-            good = _message_text(typed) == expected
-            self.note(
-                f"entered by {how}: the box holds {len(typed)} characters, "
-                + ("as it should" if good else "different from the original"),
-                "" if good else typed,
-            )
-            if good or len(ways) == 2:
-                return typed
-
-    async def _press_send(self, expected: str) -> None:
-        # Many sites enable the send button only after typing.
-        for attempt in range(50):
-            try:
-                if (not self.site.send and attempt < 10) or attempt == 15:
-                    await self._find_send()
-                    if not self.site.send:
-                        await asyncio.sleep(0.2)
-                        continue
-                result = await self._call(
-                    "send", self._selectors, self.site.hosts, expected
-                )
-                if result == "changed":
-                    raise BrowserError(
-                        "The message changed before sending. Check the browser "
-                        "tab."
-                    )
-                if result:
-                    self.note(
-                        f"pressed {self.site.send or 'Enter'} "
-                        f"at try {attempt + 1}"
-                    )
-                    return
-            except PageBusy:
-                pass
-            await asyncio.sleep(0.2)
-        raise BrowserError(
-            "The send button could not be pressed. Pick it again on the page."
-        )
-
-    async def _find_send(self) -> None:
-        found = (await self._call("detect"))["send"]
-        if found and found != self.site.send:
-            self.site.send = found
-            self.ui.found()
-
-    async def _settle(self, state: dict) -> dict:
-        since = time.monotonic()
-        while (
-            state["busy"] or time.monotonic() - since < self.site.stable_seconds
-        ):
-            await asyncio.sleep(0.3)
-            now = await self._state() or state
-            if (now["count"], now["text"]) != (state["count"], state["text"]):
-                since = time.monotonic()
-            elif now["busy"]:
-                self._check_stall(time.monotonic() - since)
-            elif state["busy"]:
-                since = time.monotonic()
-            state = now
-        return state
+    @staticmethod
+    async def _sleep(seconds: float) -> None:
+        await asyncio.sleep(seconds)
 
     async def wait_reply(self) -> Reply:
+        """Read the next stable reply or report why polling could not finish."""
         started, self._told = time.monotonic(), False
         try:
             reply = await self._wait_reply()
@@ -484,168 +80,6 @@ class Chat:
             self._as_is = False
             self.ui.press_send(False)
 
-    async def _unsent(self) -> bool:
-        """Whether the last message still awaits manual submission."""
-        if self.site.submit != "manual" or not self._message:
-            return False
-        try:
-            typed = await self._call("typed", self._selectors)
-        except PageBusy:
-            return False
-        return letters(typed) == letters(self._message)
-
-    async def _touched_up(self, now: tuple[int, str]) -> bool:
-        """Whether this is the old answer pending a manual send."""
-        count, text = self._baseline
-        return (
-            now[0] == count
-            and same_answer(text, now[1])
-            and await self._unsent()
-        )
-
-    def _is_mine(self, text: str) -> bool:
-        """Whether the reply text includes one of the user's messages."""
-        found, last = letters(text), letters(self._message)
-        starts = [s for s in self._sent if len(s) >= 80] + [
-            letters(t) for t in OWN_TEXT
-        ]
-        return any(s in found for s in starts) or (
-            len(last) >= 20 and found == last
-        )
-
-    def _check_stall(self, idle: float) -> None:
-        if idle >= self.site.reply_timeout:
-            raise BrowserError(
-                "Generation timed out without progress. Check the browser tab."
-            )
-
-    def _pause(
-        self, state: dict, text: str, *, saw_busy: bool = False
-    ) -> float:
-        """How long the answer must stay unchanged before it is read."""
-        if state.get("more"):  # the page offers to continue, so it has stopped
-            return self.site.stable_seconds
-        # Writing indicators sometimes remain after generation ends.
-        if state["writing"]:
-            return self.site.stable_seconds * 20
-        # A partial call suggests the AI is still writing. An echo of our
-        # own message usually means it has yet to start.
-        early = incomplete(text) or letters(text) == letters(self._message)
-        stable = self.site.stable_seconds
-        if early:
-            return stable * 10
-        # Without a stop button transition a quiet stream may resume.
-        return stable if saw_busy else stable + min(2.0, stable)
-
-    # Reading a reply
-
-    async def _read(self) -> dict:
-        """Scroll through virtual editors before reading the full reply."""
-        for step in range(600):
-            if not await self._call(
-                "unroll", self._selectors, self._message, step == 0
-            ):
-                break
-            await asyncio.sleep(0.1)
-        return await self._call("read", self._selectors, self._message)
-
-    async def _continued(
-        self, state: dict, heads: list[tuple[int, dict]]
-    ) -> bool:
-        """Request the rest of a cut-off answer. Return True if asked."""
-        if len(heads) >= 20:
-            return False
-        heads.append((state["count"], await self._read()))
-        # A bare "Continue" can also mean that the user agrees to something.
-        clear = " " in state["more"] or incomplete(state["text"])
-        if self.site.submit == "auto" and clear:
-            await asyncio.sleep(
-                max(0, self._last_send + self.site.min_delay - time.monotonic())
-            )
-            if await self._call("pressMore", self._selectors, self.site.hosts):
-                self._last_send = time.monotonic()
-                self.note(
-                    f'the answer was cut off, so "{state["more"]}" was pressed'
-                )
-                return True
-        self.note(
-            "the answer was cut off, and the user is asked to press "
-            f'"{state["more"]}"'
-        )
-        self._told = True
-        self.ui.press_send(True, state["more"])
-        await self.driver.show()
-        return True
-
-    def _joined(
-        self, count: int, data: dict, heads: list[tuple[int, dict]]
-    ) -> dict:
-        """Join answers that the page split across separate replies."""
-        for number, head in reversed(heads):
-            if count == number or letters(data["text"]).startswith(
-                letters(head["text"])[:200]
-            ):
-                continue  # it is in the same reply
-            if incomplete(head["text"]):
-                # Split calls may be invalid. Let the AI repeat the call.
-                return head
-            data = {
-                "text": f"{head['text']}\n{data['text']}",
-                "blocks": head["blocks"] + data["blocks"],
-                "panel": data.get("panel") or head.get("panel", ""),
-            }
-        return data
-
-    async def _find_place(self) -> bool:
-        """Replace a reply selector that includes the user's messages."""
-        known = [BUILTIN.get(self.site.name, {}).get("reply", "")]
-        known.append((await self._call("detect"))["reply"])
-        for place in known:
-            if not place or place == self.site.reply:
-                continue
-            state = await self._call(
-                "state", self._selectors | {"reply": place}
-            )
-            if state["count"] and not self._is_mine(state["text"]):
-                self.note(
-                    f"replies are in {place}, as {self.site.reply} holds the "
-                    "user's message"
-                )
-                self.site.reply = place
-                self.ui.found()
-                # Don't take a reply to an earlier message for the answer.
-                new = await self._call(
-                    "answered", self._selectors, self._message
-                )
-                self._baseline = (
-                    (state["count"], state["text"])
-                    if new is False
-                    else (-1, "")
-                )
-                return True
-        return False
-
-    async def _missed(self) -> Reply | None:
-        """Look for tool calls missed by the current reply selector."""
-        try:
-            now = await self._call("learn", self._selectors, self._message)
-        except PageBusy:
-            return None
-        now["calls"] = [c for c in now.get("calls", []) if not self._is_mine(c)]
-        if not now["calls"]:
-            return None
-        if self._is_mine(now["text"]):
-            now |= {"selector": "", "text": ""}
-        if now["selector"] and now["selector"] != self.site.reply:
-            self.site.reply = now["selector"]
-            self.ui.found()
-        return self._take(now)
-
-    def _take(self, now: dict) -> Reply:
-        self.note(f"reply found by its {len(now['calls'])} tool calls")
-        self._waiting = False
-        return Reply(now["text"] or "\n".join(now["calls"]), now["calls"])
-
     async def _learn_reply(self) -> Reply | None:
         """Find replies by watching what follows the last message.
 
@@ -658,15 +92,8 @@ class Chat:
             await asyncio.sleep(0.3)
             state = await self._state()
             idle = time.monotonic() - since
-            if state is None:
-                if idle > 20:
-                    raise BrowserError(
-                        "The browser is no longer on the chat page."
-                    )
-                continue
-            try:
-                now = await self._call("learn", self._selectors, self._message)
-            except PageBusy:
+            now = await self._learn_sample(state, idle)
+            if now is None:
                 continue
             if now["sent"]:
                 self.ui.press_send(False)
@@ -677,25 +104,44 @@ class Chat:
             if state["busy"]:
                 self._check_stall(idle)
                 continue
-            # A repeated copy of our message is not a reply.
-            if self._is_mine(now["text"]):
-                now = now | {"selector": "", "text": ""}
-            wait = self._pause(state, now["text"], saw_busy=saw_busy)
-            if now["selector"] and idle >= wait:
-                self.site.reply = now["selector"]
-                self.ui.found()
-            elif now.get("calls") and idle >= wait:
-                return self._take(now)
-            elif (now["text"] and idle >= wait * 3) or (
-                idle > self.site.reply_timeout
-                and (now["sent"] or self.site.submit == "auto")
-            ):
-                raise BrowserError(
-                    "The reply could not be found on the page. On the browser "
-                    "tab, press Pick for "
-                    "the reply text. Then read the latest reply."
-                )
+            if reply := self._consider_place(now, state, idle, saw_busy):
+                return reply
         return None
+
+    async def _learn_sample(self, state, idle):
+        if state is None:
+            if idle > 20:
+                raise BrowserError("The browser is no longer on the chat page.")
+            return None
+        try:
+            return await self._call("learn", self._selectors, self._message)
+        except PageBusy:
+            return None
+
+    def _consider_place(self, now, state, idle, saw_busy):
+        # A repeated copy of our message is not a reply.
+        if self._is_mine(now["text"]):
+            now = now | {"selector": "", "text": ""}
+        wait = self._pause(state, now["text"], saw_busy=saw_busy)
+        if now["selector"] and idle >= wait:
+            self.site.reply = now["selector"]
+            self.ui.found()
+        elif now.get("calls") and idle >= wait:
+            return self._take(now)
+        elif self._place_timeout(now, idle, wait):
+            raise BrowserError(
+                "The reply could not be found on the page. On the browser "
+                "tab, press Pick for "
+                "the reply text. Then read the latest reply."
+            )
+
+        return None
+
+    def _place_timeout(self, now, idle, wait):
+        return (now["text"] and idle >= wait * 3) or (
+            idle > self.site.reply_timeout
+            and (now["sent"] or self.site.submit == "auto")
+        )
 
     async def _wait_reply(self, again: bool = False) -> Reply:
         if not self.site.reply:
@@ -742,18 +188,21 @@ class Chat:
         progress.saw_busy |= busy
         if not (changed or busy):
             return False
-        if not progress.started and (now != self._baseline or busy):
-            progress.started = True
-            self.ui.press_send(False)
-        if self._told and (now != progress.last or busy):
-            self._told = False
-            self.ui.press_send(False)
+        self._started(progress, now, busy)
         if changed:
             progress.last, progress.beside = now, beside
             progress.since = time.monotonic()
         else:
             self._check_stall(idle)
         return True
+
+    def _started(self, progress, now, busy) -> None:
+        if not progress.started and (now != self._baseline or busy):
+            progress.started = True
+            self.ui.press_send(False)
+        if self._told and (now != progress.last or busy):
+            self._told = False
+            self.ui.press_send(False)
 
     async def _quiet_reply(
         self, state: dict, progress: _ReplyProgress, idle: float
@@ -762,37 +211,54 @@ class Chat:
         now = progress.last
         if now == progress.cut and (self._told or idle < 20):
             return None  # still waiting for the rest
-        if now != self._baseline and now[1].strip():
+        if self._has_text(now):
             if idle >= self._pause(state, now[1], saw_busy=progress.saw_busy):
                 return await self._read_ready(state, progress)
-        elif (
-            now != self._baseline
-            and state["empty"]
-            and idle >= self._pause(state, "", saw_busy=progress.saw_busy) * 3
-        ):
+        elif self._empty(state, progress, idle):
             return await self._empty_reply()
-        elif (
-            idle > self.site.stable_seconds
-            and time.monotonic() - progress.looked > 3
-        ):
-            # A tool call elsewhere can reveal the actual reply selector.
-            progress.looked = time.monotonic()
-            if missed := await self._missed():
-                return missed
+        elif self._look_again(progress, idle):
             try:
-                if (
-                    not progress.again
-                    and not state["count"]
-                    and await self._find_place()
-                ):
-                    return await self._wait_reply(again=True)
+                if reply := await self._look_elsewhere(state, progress):
+                    return reply
             except PageBusy:
                 return None
+        self._check_timeout(progress, idle)
+        return None
+
+    def _has_text(self, now) -> bool:
+        return now != self._baseline and bool(now[1].strip())
+
+    def _empty(self, state, progress, idle) -> bool:
+        return (
+            progress.last != self._baseline
+            and state["empty"]
+            and idle >= self._pause(state, "", saw_busy=progress.saw_busy) * 3
+        )
+
+    def _look_again(self, progress, idle) -> bool:
+        return (
+            idle > self.site.stable_seconds
+            and time.monotonic() - progress.looked > 3
+        )
+
+    async def _look_elsewhere(self, state, progress):
+        # A tool call elsewhere can reveal the actual reply selector.
+        progress.looked = time.monotonic()
+        if missed := await self._missed():
+            return missed
+        if (
+            not progress.again
+            and not state["count"]
+            and await self._find_place()
+        ):
+            return await self._wait_reply(again=True)
+        return None
+
+    def _check_timeout(self, progress, idle) -> None:
         if idle > self.site.reply_timeout and (
             progress.started or self.site.submit == "auto"
         ):
             raise BrowserError("No reply arrived. Check the browser tab.")
-        return None
 
     async def _empty_reply(self) -> Reply | None:
         """A buttons-only answer may put its content in a separate panel."""
@@ -813,7 +279,7 @@ class Chat:
         try:
             if state["writing"]:
                 await self._call("ignoreSigns")
-            if state.get("more") and not self._as_is and now != progress.cut:
+            if self._can_continue(state, progress):
                 if await self._continued(state, progress.heads):
                     progress.cut, progress.since = now, time.monotonic()
                     return None
@@ -829,6 +295,13 @@ class Chat:
                 return missed
         self._waiting = False
         return Reply(**data)
+
+    def _can_continue(self, state, progress) -> bool:
+        return bool(
+            state.get("more")
+            and not self._as_is
+            and progress.last != progress.cut
+        )
 
     async def _retry_selector(self, again: bool) -> Reply | None:
         """Try one different selector if the current one includes our text."""

@@ -82,16 +82,6 @@ def _render_icon(name: str, normal: str, disabled: str) -> QIcon:
     return out
 
 
-class Entry(NamedTuple):
-    name: str
-    text: str
-    keys: str
-    act: Callable[[], object]
-    needs: str  # what must be true for it to be of use; see EditBar.refresh
-
-
-# The text areas handle these keys themselves, each for the one that is being
-# typed in.
 OWN_KEYS = {"undo", "redo", "cut", "copy", "paste", "all"}
 BUTTONS = (
     "new save - undo redo - cut copy paste - find replace - indent "
@@ -102,7 +92,6 @@ RIGHT_CLICK = (
     "up down delete - "
     "find goto - ask"
 ).split()
-
 
 REASONS = {
     "project": "Open a project folder first.",
@@ -117,6 +106,14 @@ REASONS = {
     "selected in file": "Select some text in an editable file first.",
     "comments": "Open a file that supports comments.",
 }
+
+
+class Entry(NamedTuple):
+    name: str
+    text: str
+    keys: str
+    act: Callable[[], object]
+    needs: str  # what must be true for it to be of use; see EditBar.refresh
 
 
 def _file_entries(pane) -> tuple[Entry | None, ...]:
@@ -216,6 +213,12 @@ def _line_entries(pane) -> tuple[Entry | None, ...]:
             "comments",
         ),
         None,
+        *_move_entries(on),
+    )
+
+
+def _move_entries(on) -> tuple[Entry, ...]:
+    return (
         Entry(
             "duplicate",
             "Duplicate",
@@ -250,6 +253,22 @@ class EditBar(QFrame):
         self.pane = pane
         self.actions_: dict[str, QAction] = {}
         self.needs: dict[str, str] = {}
+        self._menus(pane)
+        self._toolbar()
+        self.setLayout(
+            row(
+                self.menus,
+                self.buttons,
+                label("Project", dim=True),
+                pane.projects,
+                pane.browse,
+                margins=(S["gap"], S["field-pad"], S["gap"], S["field-pad"]),
+            )
+        )
+        self.layout().setStretch(1, 1)
+        self.refresh()
+
+    def _menus(self, pane):
         self.menus = QMenuBar()
         self.menus.setNativeMenuBar(False)
         self.menus.setSizePolicy(
@@ -269,6 +288,7 @@ class EditBar(QFrame):
                     menu.addSeparator()
         self.actions_["wrap"].setCheckable(True)
 
+    def _toolbar(self):
         self.buttons = QToolBar()
         self.buttons.setIconSize(QSize(S["icon-bar"], S["icon-bar"]))
         for name in BUTTONS:
@@ -282,18 +302,6 @@ class EditBar(QFrame):
         self._recolor()
         changed(QApplication.instance()).connect(self._recolor)
         more.setIconSize(QSize(S["icon-bar"], S["icon-bar"]))
-        self.setLayout(
-            row(
-                self.menus,
-                self.buttons,
-                label("Project", dim=True),
-                pane.projects,
-                pane.browse,
-                margins=(S["gap"], S["field-pad"], S["gap"], S["field-pad"]),
-            )
-        )
-        self.layout().setStretch(1, 1)
-        self.refresh()
 
     def _recolor(self) -> None:
         for name in BUTTONS:
@@ -322,11 +330,10 @@ class EditBar(QFrame):
         self.actions_[entry.name], self.needs[entry.name] = action, entry.needs
         return action
 
-    def refresh(self) -> None:
-        """Grey out what cannot be done now."""
+    def _availability(self) -> dict[str, bool]:
         pane, tab, file = self.pane, self.pane.view(), self.pane.current()
         selected = bool(tab and tab.textCursor().hasSelection())
-        can = {
+        return {
             "project": pane.root is not None,
             "tab": tab is not None,
             "file": file is not None,
@@ -340,6 +347,10 @@ class EditBar(QFrame):
             "selected in file": bool(file and selected),
             "comments": bool(file and file.language.comment),
         }
+
+    def refresh(self) -> None:
+        """Grey out what cannot be done now."""
+        can = self._availability()
         for name, action in self.actions_.items():
             need = self.needs[name]
             active = self.menus.isEnabled() and can[need]

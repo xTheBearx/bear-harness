@@ -4,8 +4,7 @@ import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QWidget
 
-from bear_harness.git_actions import TITLES
-from bear_harness.git_dialogs import GitDialog, prompt
+from bear_harness.git_dialogs import DialogContext, GitDialog, prompt
 from bear_harness.git_tree import GitTree
 from bear_harness.theme import Elided
 
@@ -65,10 +64,7 @@ def form(parent, action, selected):
     prompt(
         parent,
         action,
-        TITLES[action],
-        STATUS,
-        LISTS,
-        selected,
+        DialogContext(STATUS, LISTS, selected),
         lambda values: pytest.fail("unexpected submission"),
     )
     return parent.findChild(GitDialog)

@@ -105,19 +105,21 @@ async def error(client, tool_name, **kwargs):
     return result.content[0].text
 
 
+class _Approvals:
+    def __init__(self):
+        self.approvals = []
+
+    async def approve(self, title, detail, key):
+        self.approvals.append(key)
+        return None if len(self.approvals) == 1 else "Declined"
+
+    def error(self, text):
+        pytest.fail(text)
+
+
 async def test_stdio_read_only_by_default_and_harness_approves_each_call(
     repo, tmp_path
 ):
-    class UI:
-        approvals = []
-
-        async def approve(self, title, detail, key):
-            self.approvals.append(key)
-            return None if len(self.approvals) == 1 else "Declined"
-
-        def error(self, text):
-            pytest.fail(text)
-
     config = tmp_path / "mcp.json"
     command = {
         "command": sys.executable,
@@ -126,7 +128,7 @@ async def test_stdio_read_only_by_default_and_harness_approves_each_call(
     config.write_text(
         json.dumps({"mcpServers": {"git": command}}), encoding="utf-8"
     )
-    ui = UI()
+    ui = _Approvals()
     async with McpTools(config, repo, ui) as tools:
         assert set(tools.tools) == {f"mcp:git:git_{name}" for name in READS}
         assert "worktree" in tools.describe("mcp:git:git_diff")
@@ -258,6 +260,41 @@ async def test_project_scope_is_fixed_and_paths_cannot_escape(repo):
         assert git(repo, "status", "--porcelain") == ""
 
 
+async def _check_redacted_remote(repo, client):
+    git(
+        repo,
+        "remote",
+        "add",
+        "bad",
+        "https://example:private@host.invalid/repo?key=value",
+    )
+    remotes = await ok(client, "remotes")
+    assert "private" not in str(remotes) and "key=value" not in str(remotes)
+    refusal = await error(
+        client,
+        "remote_add",
+        name="origin",
+        url="https://private@host.invalid/r",
+        confirm=True,
+    )
+    assert "private" not in refusal and git(repo, "remote") == "bad"
+
+
+async def _check_changed_destination(client, repo, target, pushes):
+    git(
+        repo,
+        "remote",
+        "set-url",
+        "--push",
+        "origin",
+        "https://other.invalid/repo",
+    )
+    why = await error(
+        client, "push", remote="origin", destination=target, confirm=True
+    )
+    assert "push_url" in why and len(pushes) == 1
+
+
 async def test_remote_confirmation_pins_destination_and_hides_credentials(
     repo, monkeypatch
 ):
@@ -268,25 +305,9 @@ async def test_remote_confirmation_pins_destination_and_hides_credentials(
         return {"message": "sent"}
 
     monkeypatch.setattr(Repository, "_do_push", push)
-    git(
-        repo,
-        "remote",
-        "add",
-        "bad",
-        "https://example:private@host.invalid/repo?key=value",
-    )
     target = "https://example.invalid/project.git"
     async with Client(create_server(repo, allow_write=True)) as client:
-        remotes = await ok(client, "remotes")
-        assert "private" not in str(remotes) and "key=value" not in str(remotes)
-        refusal = await error(
-            client,
-            "remote_add",
-            name="origin",
-            url="https://private@host.invalid/r",
-            confirm=True,
-        )
-        assert "private" not in refusal and git(repo, "remote") == "bad"
+        await _check_redacted_remote(repo, client)
         await ok(client, "remote_add", name="origin", url=target, confirm=True)
         assert "confirm" in await error(
             client, "push", remote="origin", destination=target
@@ -296,21 +317,10 @@ async def test_remote_confirmation_pins_destination_and_hides_credentials(
             client, "push", remote="origin", destination=target, confirm=True
         )
         assert len(pushes) == 1 and pushes[0]["remote"] == "origin"
-        git(
-            repo,
-            "remote",
-            "set-url",
-            "--push",
-            "origin",
-            "https://other.invalid/repo",
-        )
-        why = await error(
-            client, "push", remote="origin", destination=target, confirm=True
-        )
-        assert "push_url" in why and len(pushes) == 1
+        await _check_changed_destination(client, repo, target, pushes)
 
 
-async def test_resolve_conflict_requires_current_version_and_confirmation(repo):
+def _diverge(repo):
     path = repo / "test file"
     git(repo, "switch", "-c", "other")
     path.write_bytes(b"their change\n")
@@ -318,6 +328,11 @@ async def test_resolve_conflict_requires_current_version_and_confirmation(repo):
     git(repo, "switch", "main")
     path.write_bytes(b"our change\n")
     git(repo, "commit", "-am", "Our change")
+    return path
+
+
+async def test_resolve_conflict_requires_current_version_and_confirmation(repo):
+    path = _diverge(repo)
     async with Client(create_server(repo, allow_write=True)) as client:
         await error(client, "merge", ref="other", confirm=True)
         assert (await ok(client, "status"))["operation"] == "merge"
@@ -364,3 +379,52 @@ async def test_cancellation_stops_the_active_git_operation(repo, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert stopped.is_set()
+
+
+@pytest.mark.parametrize(
+    ("tool", "required", "defaults"),
+    [
+        (
+            "log",
+            set(),
+            {
+                "limit": 100,
+                "skip": 0,
+                "ref": "HEAD",
+                "path": "",
+                "all_branches": False,
+            },
+        ),
+        (
+            "pull",
+            {"remote", "destination"},
+            {"branch": "", "rebase": False, "confirm": False},
+        ),
+        (
+            "push",
+            {"remote", "destination"},
+            {
+                "branch": "",
+                "set_upstream": False,
+                "tags": False,
+                "confirm": False,
+            },
+        ),
+        (
+            "resolve",
+            {"path", "choice", "version"},
+            {"text": None, "confirm": False},
+        ),
+    ],
+)
+async def test_flat_tool_arguments_and_safe_defaults(
+    repo, tool, required, defaults
+):
+    async with Client(create_server(repo, allow_write=True)) as client:
+        catalog = await client.list_tools()
+    record = next(t for t in catalog.tools if t.name == "git_" + tool)
+    schema = record.input_schema
+    assert set(schema.get("required", [])) == required
+    properties = schema["properties"]
+    assert set(properties) == required | defaults.keys()
+    assert {k: properties[k]["default"] for k in defaults} == defaults

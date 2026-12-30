@@ -3,18 +3,26 @@
 from __future__ import annotations
 
 import asyncio
-import fnmatch
 import json
 import os
 import re
 import signal
 import subprocess
 import sys
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .edits import closest as closest
+from .edits import fit as fit
 from .file_io import write_bytes
+from .tool_catalog import Tool as Tool
+from .tool_catalog import ToolError as ToolError
+from .tool_catalog import check_args as check_args
+from .tool_catalog import project_tools
+from .tool_search import SearchRequest, find_matches
+from .tool_search import file_filter as file_filter
+from .tool_search import is_secret as is_secret
+from .tool_search import pick_lines as pick_lines
 
 SKIP_DIRS = {
     ".git",
@@ -26,43 +34,9 @@ SKIP_DIRS = {
     "dist",
     "build",
 }
-SECRET_NAMES = [
-    ".env*",
-    "*.pem",
-    "*.key",
-    "*.pfx",
-    "*.p12",
-    "*.kdbx",
-    "id_*",
-    ".npmrc",
-    ".pypirc",
-    ".netrc",
-    ".git-credentials",
-    "credentials*",
-    "secrets*",
-]
-SECRET_DIRS = {".git", ".ssh", ".aws", ".azure", ".gnupg"}
 MAX_FILE = 5_000_000
 MAX_OUTPUT = 1_000_000
-MAX_HITS = 200
 SEARCH_TIME = 20  # seconds, for a pattern
-NUMBERS = {"start", "count", "timeout", "context", "id"}
-
-
-class ToolError(Exception):
-    """A problem to report back to the AI."""
-
-
-@dataclass
-class Tool:
-    name: str
-    description: str
-    # A trailing "?" marks an optional parameter.
-    params: dict[str, str]
-    run: Callable[..., Awaitable[str]]
-    listed: bool = (
-        True  # False for one the AI is told about only when it is of use
-    )
 
 
 @dataclass(eq=False)
@@ -106,240 +80,11 @@ def decode(data: bytes) -> tuple[str, str]:
         return data.decode("latin-1"), "latin-1"
 
 
-def _lead(line: str) -> str:
-    return line[: len(line) - len(line.lstrip())]
-
-
-def _words(line: str) -> str:
-    return " ".join(line.split())
-
-
-def _spaced(
-    lines: list[str], old: list[str], new: list[str]
-) -> tuple[str, str] | None:
-    """The same edit with as many blank lines between its lines as the file has.
-
-    AIs and chat pages often drop or add blank lines. None if this gives no
-    single place.
-    """
-
-    def full(part: list[str]) -> list[int]:
-        return [i for i, line in enumerate(part) if line.strip()]
-
-    there, wanted, result = full(lines), full(old), full(new)
-    size = len(wanted)
-    if size < 2 or wanted[0] or wanted[-1] != len(old) - 1:
-        return None
-    keys, sought = (
-        [_words(lines[i]) for i in there],
-        [_words(old[i]) for i in wanted],
-    )
-    places = [
-        i for i in range(len(there) - size + 1) if keys[i : i + size] == sought
-    ]
-    if len(places) != 1:
-        return None
-    at = there[places[0] : places[0] + size]
-    gaps: dict[tuple[str, str, int], int] = {}
-    out = [old[0]]
-    for a, b, x, y in zip(wanted, wanted[1:], at, at[1:], strict=False):
-        if gaps.setdefault((old[a], old[b], b - a), y - x) != y - x:
-            return None
-        out += [""] * (y - x - 1) + [old[b]]
-    if out == old:
-        return None
-    fresh = new[: result[0] + 1] if result else new
-    for a, b in zip(result, result[1:], strict=False):
-        fresh += [""] * (gaps.get((new[a], new[b], b - a), b - a) - 1) + [
-            new[b]
-        ]
-    return "\n".join(out), "\n".join(
-        fresh + (new[result[-1] + 1 :] if result else [])
-    )
-
-
-def _reindent(wanted: list[str], have: list[str], new: str) -> list[str] | None:
-    """Map indentation and unchanged lines back to the original file."""
-    kept, indents, widths = {}, {}, []
-    for w, h in zip(wanted, have, strict=True):
-        if kept.setdefault(w, h) != h:
-            return None  # repeated context maps to different original lines
-        if w.strip():
-            a, b = _lead(w), _lead(h)
-            if indents.setdefault(a, b) != b:
-                return None  # one indentation stands for two in the file
-            for spaces, tabs in ((a, b), (b, a)):
-                if (
-                    spaces
-                    and tabs
-                    and not spaces.strip(" ")
-                    and not tabs.strip("\t")
-                ):
-                    widths.append(len(spaces) // len(tabs))
-    indents.setdefault("", "")
-    width = max(widths, default=4) or 4
-    tabs = any("\t" in _lead(h) for h in have)
-
-    def indented(line: str) -> str:
-        lead = _lead(line)
-        if lead not in indents:
-            known = max((k for k in indents if lead.startswith(k)), key=len)
-            deep = lead[len(known) :].expandtabs(width)
-            if tabs:
-                deep = "\t" * (len(deep) // width) + " " * (len(deep) % width)
-            return indents[known] + deep + line.lstrip()
-        return indents[lead] + line.lstrip()
-
-    return [
-        kept[n] if n in kept else indented(n) if n.strip() else n
-        for n in new.split("\n")
-    ]
-
-
-def fit(text: str, old: str, new: str) -> str | None:
-    """Apply an edit only if the original lines have one unambiguous match."""
-    lines, wanted = text.split("\n"), old.split("\n")
-    if not any(w.strip() for w in wanted):
-        return None
-    keys, sought, size = (
-        [_words(x) for x in lines],
-        [_words(w) for w in wanted],
-        len(wanted),
-    )
-    places = [
-        i for i in range(len(lines) - size + 1) if keys[i : i + size] == sought
-    ]
-    if not places and (edit := _spaced(lines, wanted, new.split("\n"))):
-        return fit(text, *edit)
-    if len(places) != 1:
-        return None
-    have = lines[places[0] : places[0] + size]
-    result = _reindent(wanted, have, new)
-    if result is None:
-        return None
-    return "\n".join(lines[: places[0]] + result + lines[places[0] + size :])
-
-
-def closest(text: str, old: str) -> str:
-    """The part of a file most like the lines looked for, so the AI can copy
-    it."""
-    lines, sought = text.split("\n"), [_words(w) for w in old.split("\n")]
-    if len(lines) > 20_000 or len(sought) > 60:
-        return ""
-    keys = [_words(x) for x in lines]
-
-    def score(i: int) -> int:
-        return sum(
-            bool(k) and k == s
-            for k, s in zip(keys[i : i + len(sought)], sought, strict=False)
-        )
-
-    best = max(range(len(lines)), key=score)
-    if not score(best):
-        return ""
-    return "\nThe closest part of the file is:\n" + "\n".join(
-        lines[best : best + len(sought)]
-    )
-
-
 def numbered(name: str, first: int, part: list[str], total: int) -> str:
     return (
         f"{name}, lines {first}-{first + len(part) - 1} of {total}:\n"
         + "\n".join(part)
     )
-
-
-def pick_lines(
-    lines: list[str], test: Callable[[str], object], context: int
-) -> tuple[str, int]:
-    """The lines that pass a test, with their numbers and the lines around
-    them."""
-    hits = [i for i, line in enumerate(lines) if test(line)]
-    out, last, marked = [], -1, set(hits)
-    for hit in hits[:MAX_HITS]:
-        for i in range(
-            max(hit - context, last + 1), min(hit + context + 1, len(lines))
-        ):
-            if context and out and i > last + 1:
-                out.append("--")
-            out.append(
-                f"{i + 1}{':' if i in marked else '-'} "
-                f"{lines[i].rstrip()[:300]}"
-            )
-            last = i
-    return "\n".join(out), len(hits)
-
-
-def file_filter(patterns: str) -> Callable[[Path], bool]:
-    """Match files against patterns such as "*.vhd, rtl/*.v" or
-    "**/*.{vhd,xdc}"."""
-    while braces := re.search(
-        r"([^\s,;{}]*)\{([^{}]*)\}([^\s,;{}]*)", patterns
-    ):
-        each = ",".join(
-            braces[1] + x.strip() + braces[3] for x in braces[2].split(",")
-        )
-        patterns = patterns[: braces.start()] + each + patterns[braces.end() :]
-    wanted = [
-        p.replace("\\", "/").removeprefix("./").casefold()
-        for p in re.split(r"[\s,;]+", patterns)
-        if p
-    ]
-    wanted += [p.removeprefix("**/") for p in wanted]
-
-    def test(rel: Path) -> bool:
-        names = (rel.name.casefold(), rel.as_posix().casefold())
-        return not wanted or any(
-            fnmatch.fnmatchcase(n, p) for n in names for p in wanted
-        )
-
-    return test
-
-
-def is_secret(rel: Path) -> bool:
-    name = rel.name.casefold()
-    return any(fnmatch.fnmatchcase(name, p) for p in SECRET_NAMES) or any(
-        part.casefold() in SECRET_DIRS for part in rel.parts
-    )
-
-
-def _argument(tool: Tool, key: str, value: object) -> int | bool | str:
-    """Convert textual numbers and switches without treating True as one."""
-    if key in NUMBERS:
-        if isinstance(value, int) and not isinstance(value, bool):
-            return value
-        error = f"{tool.name}: {key} must be an integer"
-        if isinstance(value, str) and value.strip().isdecimal():
-            try:
-                return int(value)
-            except ValueError as exc:
-                # Python can limit the number of digits accepted by int().
-                raise ToolError(error) from exc
-        raise ToolError(error)
-    if key == "regex":
-        switch = str(value).casefold()
-        if switch in ("true", "false", "1", "0"):
-            return switch in ("true", "1")
-        raise ToolError(f"{tool.name}: {key} must be a bool")
-    if isinstance(value, str):
-        return value
-    raise ToolError(f"{tool.name}: {key} must be a str")
-
-
-def check_args(tool: Tool, args: dict) -> None:
-    known = {p.rstrip("?") for p in tool.params}
-    missing = [p for p in tool.params if not p.endswith("?") and p not in args]
-    unknown = [a for a in args if a not in known]
-    if missing or unknown:
-        raise ToolError(
-            f"{tool.name}: "
-            + "; ".join(
-                [f"missing argument {m}" for m in missing]
-                + [f"unknown argument {u}" for u in unknown]
-            )
-        )
-    for key, value in args.items():
-        args[key] = _argument(tool, key, value)
 
 
 class ProjectTools:
@@ -356,65 +101,7 @@ class ProjectTools:
         return [c for c in changes.values() if c.before != c.after]
 
     def all(self) -> list[Tool]:
-        return [
-            Tool(
-                "list_files",
-                "List files under a folder.",
-                {
-                    "path?": "folder, default the project",
-                    "files?": "name patterns, e.g. *.xdc",
-                },
-                self.list_files,
-            ),
-            Tool(
-                "read_file",
-                "Read a text file, or part of one.",
-                {
-                    "path": "file",
-                    "start?": "first line, from 1",
-                    "count?": "number of lines",
-                },
-                self.read_file,
-            ),
-            Tool(
-                "search_files",
-                "Find lines by text or pattern, ignoring case.",
-                {
-                    "text": "raw, what to find",
-                    "path?": "folder or file",
-                    "files?": "name patterns, e.g. *.vhd, *.v",
-                    "context?": "lines around each",
-                    "regex?": "true if text is a regular expression",
-                },
-                self.search_files,
-            ),
-            Tool(
-                "edit_file",
-                "Change part of an existing file. The old text must occur "
-                "just once.",
-                {
-                    "path": "file",
-                    "old": "raw, whole lines as they are now",
-                    "new": "raw, the replacement",
-                },
-                self.edit_file,
-            ),
-            Tool(
-                "write_file",
-                "Create a new file, or replace all of an existing one.",
-                {"path": "file", "content": "raw, the full text"},
-                self.write_file,
-            ),
-            Tool(
-                "run_command",
-                "Run a shell command in the project folder.",
-                {
-                    "command": "raw, the command",
-                    "timeout?": "seconds, default 120",
-                },
-                self.run_command,
-            ),
-        ]
+        return project_tools(self)
 
     def _resolve(self, path: str) -> tuple[Path, Path]:
         """Return the real path and its project-relative form, refusing anything
@@ -493,30 +180,20 @@ class ProjectTools:
         return numbered(name, first, part, len(lines))
 
     async def search_files(
-        self,
-        text: str,
-        path: str = ".",
-        files: str = "",
-        context: int = 0,
-        regex: bool = False,
+        self, text: str, path: str = ".", *args, **options
     ) -> str:
-        what = dict(
-            text=text, path=path, files=files, context=context, regex=regex
-        )
-        if not regex:
-            return await asyncio.to_thread(self.find, **what)
-        proc = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-m",
-            f"{__package__}.search",
-            cwd=Path(__file__).parents[
-                1
-            ],  # never the project, whose files could be run then
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-        )
+        """Search text under path, with files, context and regex options.
+
+        Bind positional and named tool arguments via the same request model
+        as the isolated worker, preserving the public tool argument order.
+        """
+        query = SearchRequest(text, path, *args, **options)
+        if not query.regex:
+            return await asyncio.to_thread(find_matches, self, query)
+        return await self._pattern_search(asdict(query))
+
+    async def _pattern_search(self, what: dict) -> str:
+        proc = await self._search_worker()
         try:
             request = json.dumps(what | {"root": str(self.root)}).encode()
             out, problem = await asyncio.wait_for(
@@ -538,58 +215,34 @@ class ProjectTools:
             raise ToolError(answer["error"])
         return answer["found"]
 
-    def find(
-        self, text: str, path: str, files: str, context: int, regex: bool
-    ) -> str:
-        if not text:
-            raise ToolError("text is empty.")
-        full, _ = self._resolve(path)
-        needle, fits, context = (
-            text.casefold(),
-            file_filter(files),
-            min(max(context, 0), 10),
+    async def _search_worker(self):
+        return await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            f"{__package__}.search",
+            cwd=Path(__file__).parents[
+                1
+            ],  # never the project, whose files could be run then
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-        if regex:
-            try:
-                # In JSON, \\b stands for a backspace, which nobody looks for
-                # in source files.
-                test = re.compile(
-                    text.replace("\b", r"\b"), re.IGNORECASE
-                ).search
-            except re.error as e:
-                raise ToolError(
-                    f"The pattern is not a valid regular expression: {e}"
-                ) from None
-        else:
 
-            def test(line: str) -> bool:
-                return needle in line.casefold()
+    def find(self, text: str, path: str, *args, **options) -> str:
+        """Synchronous worker entry point for a serialized search request."""
+        return find_matches(self, SearchRequest(text, path, *args, **options))
 
-        out, shown, more, others = [], 0, 0, 0
-        for file in self._walk(full):
-            rel = file.relative_to(self.root)
-            if not fits(rel):
-                continue
-            try:
-                real, real_rel = self._resolve(str(rel))
-                if is_secret(rel) or is_secret(real_rel):
-                    continue
-                lines = self._load(real, real_rel).splitlines()
-            except (ToolError, OSError):
-                continue
-            part, count = pick_lines(lines, test, context)
-            if count and shown < MAX_HITS:
-                out.append(f"{rel.as_posix()}\n{part}")
-                shown += min(count, MAX_HITS)
-                more += max(count - MAX_HITS, 0)
-            elif count:
-                more, others = more + count, others + 1
-        if more:
-            out.append(
-                f"... and {more} more matches, {others} more files. Narrow "
-                f"the search."
-            )
-        return "\n\n".join(out) or "No matches."
+    @staticmethod
+    def _encode(full, name, before, after) -> bytes:
+        encoding = "utf-8" if before is None else decode(full.read_bytes())[1]
+        try:
+            return after.encode(encoding)
+        except UnicodeEncodeError as e:
+            raise ToolError(
+                f"{name} is stored as Latin-1, which has no "
+                f"{after[e.start]!r}. Use another one."
+            ) from None
 
     async def _save(
         self, full: Path, rel: Path, before: str | None, after: str
@@ -599,14 +252,7 @@ class ProjectTools:
             raise ToolError("Files inside .git cannot be changed.")
         if before == after:
             return f"{name} already has that content."
-        encoding = "utf-8" if before is None else decode(full.read_bytes())[1]
-        try:
-            data = after.encode(encoding)
-        except UnicodeEncodeError as e:
-            raise ToolError(
-                f"{name} is stored as Latin-1, which has no "
-                f"{after[e.start]!r}. Use another one."
-            ) from None
+        data = self._encode(full, name, before, after)
         verb = "Create" if before is None else "Change"
         refusal = await self.ui.approve(
             f"{verb} {name}?",
@@ -619,6 +265,10 @@ class ProjectTools:
         # that.
         if (self._load(full, rel) if full.exists() else None) != before:
             raise ToolError(f"{name} changed in the meantime. Read it again.")
+        self._commit_change(full, name, data)
+        return f"{name} saved."
+
+    def _commit_change(self, full: Path, name: str, data: bytes) -> None:
         old = full.read_bytes() if full.exists() else None
         folders = [p for p in full.parents if not p.exists()]
         full.parent.mkdir(parents=True, exist_ok=True)
@@ -628,7 +278,6 @@ class ProjectTools:
         )
         first.after = data
         self.saved.append(name)
-        return f"{name} saved."
 
     async def edit_file(self, path: str, old: str, new: str) -> str:
         full, rel = self._resolve(path)
@@ -680,6 +329,13 @@ class ProjectTools:
         return await run_shell(command, self.root, min(max(timeout, 1), 1800))
 
 
+async def _collect_output(proc, out) -> None:
+    while part := await proc.stdout.read(65536):
+        out.extend(part)
+        del out[:-MAX_OUTPUT]  # errors are usually at the end
+    await proc.wait()
+
+
 async def run_shell(command: str, cwd: Path, timeout: float) -> str:
     proc = await asyncio.create_subprocess_shell(
         command,
@@ -692,15 +348,9 @@ async def run_shell(command: str, cwd: Path, timeout: float) -> str:
     )
     out = bytearray()
 
-    async def collect() -> None:
-        while part := await proc.stdout.read(65536):
-            out.extend(part)
-            del out[:-MAX_OUTPUT]  # errors are usually at the end
-        await proc.wait()
-
     completed = False
     try:
-        await asyncio.wait_for(collect(), timeout)
+        await asyncio.wait_for(_collect_output(proc, out), timeout)
         completed = True
     except TimeoutError:
         raise ToolError(

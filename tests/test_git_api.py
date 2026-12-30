@@ -43,8 +43,7 @@ def save(repo, content, subject="Change source", filename="source.txt"):
     return repo.run("status")["head"]
 
 
-def test_stage_amend_history_rename_and_discard(repo):
-    name = "-file [ab].txt"
+def _commit_literal_path(repo, name):
     path = repo.project / name
     path.write_bytes(b"abc\n")
     other = repo.project / "-file a.txt"
@@ -64,6 +63,12 @@ def test_stage_amend_history_rename_and_discard(repo):
     repo.run("discard", paths=[name])
     assert path.read_bytes() == b"abc\n"
     other.unlink()
+    return path, first
+
+
+def test_stage_amend_history_rename_and_discard(repo):
+    name = "-file [ab].txt"
+    path, first = _commit_literal_path(repo, name)
     path.rename(repo.project / "new file.txt")
     repo.run("stage", all=True)
     (entry,) = repo.run("status")["entries"]
@@ -80,7 +85,7 @@ def test_stage_amend_history_rename_and_discard(repo):
     assert repo.run("show")["commit"]["message"].endswith("Body")
 
 
-def test_branch_tag_stash_and_sequences(repo):
+def test_branch_tag_and_sequences(repo):
     base = save(repo, b"base")
     repo.run("tag_create", name="v1", message="Release")
     assert repo.run("tags")["tags"][0]["name"] == "v1"
@@ -95,6 +100,10 @@ def test_branch_tag_stash_and_sequences(repo):
     repo.run("branch_delete", name="unused")
     repo.run("tag_delete", name="v1")
     repo.run("rebase", ref="HEAD")
+
+
+def test_stash_round_trip_with_untracked_file(repo):
+    save(repo, b"base")
     path = repo.project / "source.txt"
     path.write_bytes(b"stash this")
     untracked = repo.project / "other"
@@ -134,6 +143,19 @@ def conflict(repo, binary=False, delete=False):
     return repo.run("conflict", path="source.txt")
 
 
+def _check_stale_resolution(repo, choice, details, path):
+    path.write_bytes(b"editor\n")
+    with pytest.raises(GitError, match="changed"):
+        repo.run(
+            "resolve",
+            path=path.name,
+            version=details["version"],
+            choice=choice,
+            text="joined\n",
+        )
+    assert path.read_bytes() == b"editor\n"
+
+
 @pytest.mark.parametrize(
     "choice", ["ours", "theirs", "manual", "mark", "delete"]
 )
@@ -146,16 +168,7 @@ def test_conflict_resolution_and_stale_edits(repo, choice):
     )
     assert "<<<<<<<" in details["working"] and not details["binary"]
     path = repo.project / "source.txt"
-    path.write_bytes(b"editor\n")
-    with pytest.raises(GitError, match="changed"):
-        repo.run(
-            "resolve",
-            path=path.name,
-            version=details["version"],
-            choice=choice,
-            text="joined\n",
-        )
-    assert path.read_bytes() == b"editor\n"
+    _check_stale_resolution(repo, choice, details, path)
     new = repo.run("conflict", path=path.name)
     repo.run(
         "resolve",
@@ -209,7 +222,7 @@ def test_resolve_missing_side(repo):
     assert not (repo.project / "source.txt").exists()
 
 
-def test_local_remote_round_trip(repo, tmp_path):
+def _publish_local_remote(repo, tmp_path):
     save(repo, b"base")
     bare = tmp_path / "origin.git"
     subprocess.run(
@@ -221,6 +234,11 @@ def test_local_remote_round_trip(repo, tmp_path):
     assert remote["urls"] == remote["push_urls"] == [str(bare)]
     repo.run("push", remote="origin", set_upstream=True)
     assert repo.run("status")["upstream"] == "origin/main"
+    return bare
+
+
+def test_local_remote_round_trip(repo, tmp_path):
+    bare = _publish_local_remote(repo, tmp_path)
     destination = tmp_path / "second"
     destination.mkdir()
     clone = Repository(destination)
@@ -246,13 +264,16 @@ def test_local_remote_round_trip(repo, tmp_path):
     assert not clone.run("remotes")["remotes"]
 
 
-def test_scope_validation_and_limits(repo, tmp_path, monkeypatch):
+def test_repository_scope(repo):
     save(repo, b"base")
     child = repo.project / "folder"
     child.mkdir()
     assert Repository(child).run("status")["root"] == str(repo.project)
     with pytest.raises(GitError, match="repository root"):
         Repository(child, root_only=True).run("status")
+
+
+def test_invalid_options_are_rejected(repo):
     for action, options in [
         ("stage", {}),
         ("stage", {"paths": ["../elsewhere"]}),
@@ -262,6 +283,10 @@ def test_scope_validation_and_limits(repo, tmp_path, monkeypatch):
         ("unstage", {"paths": "file"}),
         ("remove", {}),
         ("log", {"limit": -1}),
+        ("log", {"unexpected": 1}),
+        ("log", {"skip": True}),
+        ("log", {"all_branches": 1}),
+        ("log", {"path": None}),
         (
             "remote_add",
             {"name": "origin", "url": "https://me:pass@example.org/test"},
@@ -272,6 +297,10 @@ def test_scope_validation_and_limits(repo, tmp_path, monkeypatch):
         with pytest.raises(GitError):
             repo.run(action, **options)
     assert "pass" not in redact("https://me:pass@example.org")
+
+
+def test_output_and_time_limits(repo, monkeypatch):
+    save(repo, b"base")
     monkeypatch.setattr(git_process, "DIFF_LIMIT", 10)
     assert repo.run("diff", mode="commit")["truncated"]
     monkeypatch.setattr(git_process, "TIMEOUT", 0)
@@ -371,3 +400,17 @@ def test_more_than_one_push_destination_is_not_accepted(repo, tmp_path):
     assert len(remote["push_urls"]) == 2
     with pytest.raises(GitError, match="single push address"):
         repo.run("push", remote="origin")
+
+
+def test_history_preserves_options_and_literal_path_filter(repo):
+    path = "chip[1].vhd"
+    first = save(repo, b"a", "initial", path)
+    save(repo, b"b", "other", "chip1.vhd")
+    repo.run("branch_create", name="work", switch=True)
+    last = save(repo, b"c", "update", path)
+    repo.run("branch_switch", name="main")
+    result = repo.run("log", all_branches=True, path=path, skip=1, limit=1)
+    assert [commit["hash"] for commit in result["commits"]] == [first]
+    branch = repo.run("log", ref="work", path=path, limit=1)
+    assert branch["commits"][0]["hash"] == last
+    assert repo.run("log", path=path)["commits"] == result["commits"]

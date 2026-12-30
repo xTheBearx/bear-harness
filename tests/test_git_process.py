@@ -40,30 +40,42 @@ def test_interruption_while_running_stops_the_process(
     monkeypatch.setattr(git_process, "time", clock)
     message = "cancelled" if cancelled else "timed out"
     with pytest.raises(git_process.GitError, match=message):
-        git_process.command(tmp_path, ("status",), cancel, deadline=2)
+        git_process.command(
+            tmp_path, ("status",), git_process.Budget(cancel, deadline=2)
+        )
     stop.assert_called_once_with(process)
+
+
+def _noisy_process(*args, **kwargs):
+    process = Mock(
+        stdout=io.BytesIO(b"data" * 65536),
+        stderr=io.BytesIO(b"warning"),
+        returncode=1,
+    )
+    process.poll.return_value = process.returncode
+    return process
 
 
 def test_output_limit_drains_both_pipes_and_exposes_only_accepted_codes(
     monkeypatch, tmp_path
 ):
-    def launch(*args, **kwargs):
-        process = Mock(
-            stdout=io.BytesIO(b"data" * 65536),
-            stderr=io.BytesIO(b"warning"),
-            returncode=1,
-        )
-        process.poll.return_value = process.returncode
-        return process
-
-    monkeypatch.setattr(git_process.subprocess, "Popen", launch)
-    args = (tmp_path, ("diff",), threading.Event(), time.monotonic() + 10)
+    monkeypatch.setattr(git_process.subprocess, "Popen", _noisy_process)
+    args = (
+        tmp_path,
+        ("diff",),
+        git_process.Budget(threading.Event(), time.monotonic() + 10),
+    )
     with pytest.raises(git_process.GitError, match="warning"):
-        git_process.command(*args, limit=4)
+        git_process.command(*args, git_process.OutputPolicy(limit=4))
     with pytest.raises(git_process.GitError, match="size limit"):
-        git_process.command(*args, limit=4, accepted=(0, 1))
+        git_process.command(
+            *args, git_process.OutputPolicy(limit=4, accepted=(0, 1))
+        )
     result = git_process.command(
-        *args, limit=4, accepted=(0, 1), allow_truncated=True
+        *args,
+        git_process.OutputPolicy(
+            limit=4, accepted=(0, 1), allow_truncated=True
+        ),
     )
     assert result.truncated
     assert result.data == b"data"

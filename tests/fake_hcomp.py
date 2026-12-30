@@ -25,6 +25,27 @@ def text(name):
     return file.read_text(encoding="utf-8") if file.exists() else ""
 
 
+def _problems(name):
+    found = []
+    for number, line in enumerate(
+        Path(name).read_text(encoding="utf-8").split("\n"), 1
+    ):
+        for m in re.finditer(r"BAD\w*|library (?:unisim)|NOPORT", line):
+            what = f"{m[0]} is not declared"
+            if m[0].startswith("library"):
+                what = f"{m[0]} is not found"
+            found.append(
+                {
+                    "file": name,
+                    "line": number,
+                    "column": m.start() + 1,
+                    "severity": "error",
+                    "message": what,
+                }
+            )
+    return found
+
+
 with open(HERE / "calls.txt", "a", encoding="utf-8") as calls:
     calls.write(json.dumps(ARGS) + "\n")
 if ARGS == ["--version"]:
@@ -37,22 +58,7 @@ elif ARGS[0] == "mcp" and (HERE / "server").exists():
 elif ARGS[0] == "analyze" and not (HERE / "broken").exists():
     found = []
     for name in (a for a in ARGS if re.search(r"\.s?vhd?$", a)):
-        for number, line in enumerate(
-            Path(name).read_text(encoding="utf-8").split("\n"), 1
-        ):
-            for m in re.finditer(r"BAD\w*|library (?:unisim)|NOPORT", line):
-                what = f"{m[0]} is not declared"
-                if m[0].startswith("library"):
-                    what = f"{m[0]} is not found"
-                found.append(
-                    {
-                        "file": name,
-                        "line": number,
-                        "column": m.start() + 1,
-                        "severity": "error",
-                        "message": what,
-                    }
-                )
+        found.extend(_problems(name))
     Path(after("--json")).write_text(
         json.dumps({"diagnostics": found}), encoding="utf-8"
     )

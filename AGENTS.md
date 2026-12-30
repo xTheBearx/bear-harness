@@ -1,8 +1,8 @@
 # Bear Harness
 
 Follow the [source quality rules and project map](DEVELOPMENT.md#source-quality).
-Run the shared checker with its parsers enabled. Keep the baseline at zero
-required findings. Test affected behavior along with the source checks.
+Run the shared checker with `--parsers --fail-on advisory`. Keep all three
+finding counts at zero. Test affected behavior along with the source checks.
 
 Before changing the interface, read [Bear Design](https://github.com/xTheBearx/bear-design/blob/main/DESIGN.md)
 and check the light and dark control samples. Use the shared controls in

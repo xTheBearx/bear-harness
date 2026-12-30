@@ -19,26 +19,29 @@ contains pytest, pytest-asyncio, pytest-xdist and Ruff. The
 ## Source quality
 
 Follow the [Bear source rules][standard] and [collaboration guide][coding].
-The regression baseline is **zero required findings** on first-party code
-and tests. Use the unchanged shared limits with no saved exceptions.
-Ruff targets 80 columns. The Bear checker also measures physical line width
-in strings, comments and JavaScript, and checks function and class sizes,
-parameter counts, nesting, complexity, duplication and local import cycles.
+Keep first-party code and tests at **zero required, recommended and advisory
+findings**. Use the shared limits without exclusions or saved exceptions.
+Ruff covers Python style. The shared checker also measures comments, literal
+text and JavaScript, checks local imports and detects duplicated blocks.
 
-Place a trusted Bear Design checkout next to this one. Use revision
-`e16ef15` to reproduce the initial check. Run from the Harness root.
+Place a trusted Bear Design checkout next to this one. From the Harness root
+run the following command. Revision `e16ef15` of Bear Design reproduces the
+initial limits.
 
 ```sh
 uv run --locked \
   --with-requirements ../bear-design/tools/requirements-parsers.txt \
-  python ../bear-design/tools/check_standard.py . --parsers
+  python ../bear-design/tools/check_standard.py . --parsers --fail-on advisory
 ```
 
-This command uses the project's Python version with the additional parser
-packages in a temporary environment. It leaves the application dependencies
-unchanged. The report should list Python and JavaScript under structural
-metrics. Investigate nonzero exit codes and review recommendations when
-changing the affected code. See the [checking guide][checks] for details.
+Check that the report includes Python and JavaScript under structural metrics.
+The extra packages stay in a temporary environment. The strict flag makes any
+finding fail the command. See the [checking guide][checks] for details.
+
+Use 80 columns and aim for at most 500 lines per file, 300 per class and 30
+per function. Keep functions to four parameters, three nested blocks and a
+complexity of ten or less. If a change approaches a limit, look for a separate
+decision or operation with its own tests. Keep the public entry points stable.
 
 [standard]: https://github.com/xTheBearx/bear-design/blob/e16ef15/CODE_QUALITY.md
 [coding]: https://github.com/xTheBearx/bear-design/blob/e16ef15/CODING.md
@@ -46,42 +49,48 @@ changing the affected code. See the [checking guide][checks] for details.
 
 ### Where to make changes
 
-- [Git actions](src/bear_harness/git_actions.py) computes command availability
-  for a selection, operation and editor state. Keep these rules independent
-  of Qt. [The tree](src/bear_harness/git_tree.py) groups rows by status and
-  [the preview](src/bear_harness/git_preview.py) handles patches. The pane
-  connects them to the shared repository operations.
-- [The chat loop](src/bear_harness/chat.py) tracks a reply across polls,
-  continuations and retries. [The browser script](src/bear_harness/page.js)
-  initializes once per frame. Keep its helpers private and exercise the real
-  driver when changing the script.
-- [The agent](src/bear_harness/agent.py) resolves requested files before
-  applying the message budget. [Project tools](src/bear_harness/tools.py)
-  validate arguments and preserve file indentation during edits.
-- [HDL support](src/bear_harness/hdl.py) groups source dependencies, checks
-  simulation failures before completion and reports any checks that did
-  not run. Use both the scripted fixture and a real compiler when available.
+- [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
+  Its `window_layout`, `window_tabs`, `window_sites` and `window_turn` modules
+  handle signal wiring, navigation, chat selection and in-flight requests.
+  The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
+  Keep covered panes rendering while skipping them during keyboard navigation.
+- [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,
+  search and file operations. [Opening files](src/bear_harness/editor_open.py)
+  checks each pending read against the active disk snapshot.
+  [Saving files](src/bear_harness/editor_save.py) handles the write queue
+  and confirmation of external edits. Keep Qt document access on the UI
+  thread. Use [editor views](src/bear_harness/editor_views.py) for text,
+  selection and diff behavior.
+- [Git actions](src/bear_harness/git_actions.py) determine availability from
+  the selection and current operation. [Git jobs](src/bear_harness/git_jobs.py)
+  coordinate background work. [Repository](src/bear_harness/git_api.py)
+  shares history, worktree and reference operations with the MCP server.
+  Keep [marker parsing](src/bear_harness/git_markers.py) independent of the
+  [conflict editor](src/bear_harness/git_conflicts.py) and check stage snapshots
+  before applying a resolution.
+- [Chat](src/bear_harness/chat.py) owns polling and continuation state.
+  [The browser driver](src/bear_harness/driver.py) assembles the editor,
+  selector, answer and input helpers with `page.js` in one guarded scope.
+  Preserve the initialization order and per-frame state. Include every script
+  when testing a wheel.
+- [The agent](src/bear_harness/agent.py) coordinates
+  [attachment and message limits](src/bear_harness/agent_request.py) and
+  [tool execution](src/bear_harness/agent_tools.py). [Project tools][tools]
+  use the [argument rules](src/bear_harness/tool_catalog.py),
+  [edit matching](src/bear_harness/edits.py) and
+  [file search](src/bear_harness/tool_search.py).
+- [HDL support](src/bear_harness/hdl.py) groups sources using the
+  [index](src/bear_harness/hdl_index.py) and invokes
+  [hcomp](src/bear_harness/hdl_compiler.py). Keep [transcript parsing][parse]
+  separate from [simulation verdicts](src/bear_harness/hdl_verdict.py).
+  Check failures and unreached assertions before reporting success.
+- [Window tests](tests/window) group complete scenarios by behavior. They
+  use a local chat site and a temporary HDL project. The root test fixtures
+  also serve other suites. Run `uv run --locked pytest tests/window -q`
+  to exercise the browser, tabs and editing workflows together.
 
-### Reviewing size warnings
-
-The checker counts physical lines. Wrapping a Qt call or a test fixture at
-80 columns can push a function past the preferred 30 lines. Keep a sequence
-of related arguments or assertions together when splitting it would hide
-the order of events. Extract independent decisions and test them directly.
-
-Five files exceed the 1,000-line review threshold. When extending them,
-use the following boundaries.
-
-- Keep widget lifetime and signal connections with `EditorPane` and
-  `MainWindow`. Both classes are close to the 1,000-line class limit.
-  Put new editing rules and site selection logic outside those widgets.
-- Keep the HDL source index independent of the compiler and simulation
-  runner. The index can move to its own module as it grows.
-- The driver injects `page.js` into each frame as one script. Preserve
-  initialization and shared state if splitting its source.
-- Keep complete chat scenarios together in `tests/test_window.py`. Put
-  new isolated tests beside the relevant feature tests, such as
-  [reply polling](tests/test_chat_polling.py).
+[tools]: src/bear_harness/tools.py
+[parse]: src/bear_harness/hdl_transcript.py
 
 ## Run local checks
 

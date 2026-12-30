@@ -1,28 +1,20 @@
-"""Add website and the searchable Settings window."""
+"""Website creation and the searchable Settings dialog."""
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
-    QFileDialog,
     QFormLayout,
     QLabel,
     QLineEdit,
     QListWidget,
-    QPlainTextEdit,
-    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -31,60 +23,15 @@ from PySide6.QtWidgets import (
 from .background import Task
 from .hdl import STANDARDS, HdlSettings, program_version
 from .preferences import set_theme_mode, theme_mode
+from .settings_pages import (
+    MCP_EXAMPLE,
+    SettingsPagesMixin,
+    _layout,
+    _mcp_config,
+    _wrapped,
+)
 from .sites import Site, SiteError, home, site_names
-from .theme import M, Options, S, button, code_font, label, refresh_state, row
-
-MCP_EXAMPLE = """{
-  "mcpServers": {
-  }
-}
-"""
-
-
-def _mcp_config(text: str) -> dict:
-    """Do not silently drop duplicate keys when editing a user's
-    configuration."""
-
-    def unique(pairs):
-        result = dict(pairs)
-        if len(result) != len(pairs):
-            raise ValueError(
-                "MCP servers: remove duplicate keys before continuing."
-            )
-        return result
-
-    try:
-        data = json.loads(text, object_pairs_hook=unique)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"MCP servers: line {e.lineno}: {e.msg}") from e
-    except RecursionError as e:
-        raise ValueError("MCP servers: the JSON is nested too deeply.") from e
-    if not isinstance(data, dict) or not isinstance(
-        data.get("mcpServers"), dict
-    ):
-        raise ValueError('MCP servers: "mcpServers" must be an object.')
-    return data
-
-
-def _git_server(write: bool) -> dict:
-    # The client starts servers in each project's folder. Isolated mode keeps
-    # project modules off sys.path while loading the installed Bear Harness.
-    args = ["-I", "-m", "bear_harness.git_mcp"]
-    if write:
-        args.append("--allow-write")
-    return {"command": sys.executable, "args": args}
-
-
-def _wrapped(text: str):
-    out = label(text, dim=True)
-    out.setWordWrap(True)
-    return out
-
-
-def _layout(layout):
-    layout.setSpacing(S["gap"])
-    layout.setContentsMargins(0, 0, 0, 0)
-    return layout
+from .theme import M, S, label, refresh_state, row
 
 
 @dataclass(frozen=True)
@@ -315,37 +262,14 @@ def _read_settings():
     return theme_mode(), HdlSettings.load(), path, servers, problem
 
 
-class Settings(_Dialog):
+class Settings(SettingsPagesMixin, _Dialog):
     def __init__(self, parent, site: Site, *, load_async: bool = False) -> None:
         super().__init__(parent, "Settings", 2 * S["side-panel"])
         self.site = site
         self.tools_changed = self.site_changed = False
 
-        self.search = QLineEdit(placeholderText="Search settings")
-        self.search.setAccessibleName("Search settings")
-        self.search.setFixedWidth(S["card-min"])
-        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._find)
-        self.pages = QListWidget()
-        self.pages.setAccessibleName("Settings pages")
-        self.pages.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.pages.currentRowChanged.connect(self._select)
-        self.pages.setFixedWidth(S["card-min"])
-        self.stack = QStackedWidget()
-        self.empty = _wrapped(
-            "No matching settings. Clear the search to see all pages."
-        )
-        self.empty.hide()
-        self._keywords: list[str] = []
-        self._page(
-            "Appearance", self._appearance(), "system light dark colours colors"
-        )
-        self._page("Website", self._website(site), site.name)
-        self._page(
-            "MCP servers",
-            self._servers(),
-            "tools configuration json git read write",
-        )
-        self._page("HDL tools", self._hdl_page(), "compile hcomp standard")
+        self._navigation()
+        self._pages(site)
         self.pages.setCurrentRow(0)
         self.search.textChanged.connect(self._filter)
         side = _layout(QVBoxLayout())
@@ -364,6 +288,35 @@ class Settings(_Dialog):
             Task().start(_read_settings, self._loaded)
         else:
             self._loaded(_read_settings(), "")
+
+    def _navigation(self):
+        self.search = QLineEdit(placeholderText="Search settings")
+        self.search.setAccessibleName("Search settings")
+        self.search.setFixedWidth(S["card-min"])
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._find)
+        self.pages = QListWidget()
+        self.pages.setAccessibleName("Settings pages")
+        self.pages.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.pages.currentRowChanged.connect(self._select)
+        self.pages.setFixedWidth(S["card-min"])
+        self.stack = QStackedWidget()
+        self.empty = _wrapped(
+            "No matching settings. Clear the search to see all pages."
+        )
+        self.empty.hide()
+        self._keywords: list[str] = []
+
+    def _pages(self, site):
+        self._page(
+            "Appearance", self._appearance(), "system light dark colours colors"
+        )
+        self._page("Website", self._website(site), site.name)
+        self._page(
+            "MCP servers",
+            self._servers(),
+            "tools configuration json git read write",
+        )
+        self._page("HDL tools", self._hdl_page(), "compile hcomp standard")
 
     def _loaded(self, settings, error: str) -> None:
         self._restore()
@@ -425,218 +378,6 @@ class Settings(_Dialog):
             self.search.clear()
         else:
             super().keyPressEvent(event)
-
-    def _appearance(self) -> QWidget:
-        self.theme = Options(["System", "Light", "Dark"], name="Theme")
-        page = QWidget()
-        form = _layout(QFormLayout(page))
-        form.addRow("Theme", self.theme)
-        form.addRow(
-            "",
-            _wrapped(
-                "System follows the light or dark theme of your computer."
-            ),
-        )
-        return page
-
-    def _website(self, site: Site) -> QWidget:
-        page = QWidget()
-        form = _layout(QFormLayout(page))
-        form.addRow("Website", label(site.name))
-        self.auto = QCheckBox("Press send for me")
-        self.auto.setChecked(site.submit == "auto")
-        form.addRow("Sending", self.auto)
-        note = (
-            "Duck.ai's terms (25 December 2026) prohibit \"automated "
-            'querying". Leave this off.'
-            if site.name == "duck"
-            else "Only turn this on if the website's terms allow automated use."
-        )
-        form.addRow("", _wrapped(note))
-        self.fields: dict[str, QLineEdit] = {}
-        for key, title in (
-            ("url", "Address"),
-            ("input", "Message box selector"),
-            ("send", "Send button selector"),
-            ("reply", "Reply text selector"),
-            ("busy", "Still-writing selector"),
-            ("auth_servers", "Windows sign-in hosts"),
-        ):
-            self.fields[key] = QLineEdit(str(getattr(site, key)))
-            self.fields[key].setCursorPosition(0)
-            form.addRow(title, self.fields[key])
-        self.fields["busy"].setPlaceholderText("Shown only while the AI writes")
-        self.fields["auth_servers"].setPlaceholderText(
-            "*.corp.example (takes effect on restart)"
-        )
-        self.max_chars = QSpinBox(
-            minimum=6000, maximum=1_000_000, singleStep=1000
-        )
-        self.max_chars.setValue(site.max_chars)
-        form.addRow("Longest message", self.max_chars)
-        self.stable = QDoubleSpinBox(
-            minimum=0.5, maximum=60, singleStep=0.5, suffix=" s"
-        )
-        self.stable.setValue(site.stable_seconds)
-        form.addRow("Reply is done after", self.stable)
-        return page
-
-    def _servers(self) -> QWidget:
-        self.mcp = QPlainTextEdit()
-        self.mcp.setAccessibleName("MCP server configuration")
-        self.mcp.setToolTip(
-            "Model Context Protocol servers provide additional tools for "
-            "the AI."
-        )
-        self.mcp.setTabChangesFocus(True)
-        self.mcp.setFont(code_font())
-        servers = QWidget()
-        layout = _layout(QVBoxLayout(servers))
-        self.git_access = Options(
-            ["Read only", "Read and write"], name="Git access"
-        )
-        self.git_add = button("Add Git server", self._add_git_server)
-        self.git_notice = _wrapped("")
-        self.git_access.currentIndexChanged.connect(self._access_changed)
-        self.mcp.textChanged.connect(self._sync_git)
-        self._sync_git()
-        layout.addLayout(
-            row(label("Git access"), self.git_access, self.git_add, None)
-        )
-        layout.addWidget(self.git_notice)
-        layout.addWidget(
-            _wrapped(
-                "Enter MCP servers as JSON. Use ${NAME} to read an "
-                "environment variable "
-                "instead of storing a token here."
-            )
-        )
-        layout.addWidget(self.mcp)
-        return servers
-
-    def _sync_git(self) -> None:
-        """Only manage entries that exactly match one of our two presets."""
-        try:
-            servers = _mcp_config(self.mcp.toPlainText())["mcpServers"]
-        except ValueError:
-            # Keep free-form editing possible. Add validates before changing it.
-            servers = {}
-        present = "git" in servers
-        self._git_mode = next(
-            (i for i in (0, 1) if servers.get("git") == _git_server(bool(i))),
-            None,
-        )
-        self._git_custom = present and self._git_mode is None
-        self.git_add.setEnabled(not present)
-        self.git_add.setToolTip(
-            "A server named git is already listed."
-            if present
-            else "Add Git for the open project"
-        )
-        self.git_access.setEnabled(not self._git_custom)
-        self.git_access.setToolTip(
-            "Edit the custom Git entry below." if self._git_custom else ""
-        )
-        if self._git_mode is not None:
-            self.git_access.setCurrentIndex(self._git_mode)
-        self._access_changed()
-
-    def _access_changed(self) -> None:
-        mode = self.git_access.currentIndex()
-        if self._git_mode is not None and mode != self._git_mode:
-            self._add_git_server()
-            return
-        if self._git_custom:
-            text = (
-                "A custom server named git is already listed. Edit its "
-                "settings in the JSON."
-            )
-        elif mode:
-            text = (
-                "⚠ The AI can change files, discard edits and push commits. "
-                "Review each call."
-            )
-        else:
-            text = (
-                "Let the assistant inspect changes and history in the open "
-                "project."
-            )
-        self.git_notice.setText(text)
-        refresh_state(
-            self.git_notice, "warn" if mode and not self._git_custom else ""
-        )
-
-    def _add_git_server(self) -> None:
-        try:
-            data = _mcp_config(self.mcp.toPlainText())
-            servers = data["mcpServers"]
-            if "git" in servers and servers["git"] not in (
-                _git_server(False),
-                _git_server(True),
-            ):
-                raise ValueError(
-                    "A custom Git server already exists. Rename it first."
-                )
-            servers["git"] = _git_server(bool(self.git_access.currentIndex()))
-            text = (
-                json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
-                + "\n"
-            )
-        except (ValueError, RecursionError) as error:
-            self._error(str(error))
-            return
-        self.problem.hide()
-        # One undo restores the exact JSON, including its original formatting.
-        cursor = self.mcp.textCursor()
-        cursor.select(QTextCursor.SelectionType.Document)
-        cursor.insertText(text)
-
-    def _hdl_page(self) -> QWidget:
-        self.hcomp = QLineEdit()
-        self.hcomp.setAccessibleName("hcomp program")
-        self.hcomp.setPlaceholderText("Not linked")
-        self.standard = Options(list(STANDARDS.values()), name="VHDL standard")
-        self.check_edits = QCheckBox(
-            "Check VHDL and Verilog after each change by the AI"
-        )
-        page = QWidget()
-        form = _layout(QFormLayout(page))
-        form.addRow(
-            _wrapped(
-                "Link hcomp to compile and simulate your files. HDL "
-                "Validator includes it "
-                "in resources/tools/hdl-compile."
-            )
-        )
-        form.addRow(
-            "hcomp program", row(self.hcomp, button("Browse…", self._browse))
-        )
-        form.addRow("VHDL standard", self.standard)
-        form.addRow("", self.check_edits)
-        form.addRow(
-            _wrapped(
-                "Checking reads the project files. Simulation runs the "
-                "design and asks for "
-                "your approval. Start a new chat to use the new settings."
-            )
-        )
-        return page
-
-    def _browse(self) -> None:
-        start = (
-            str(Path(self.hcomp.text()).parent)
-            if self.hcomp.text()
-            else str(Path.home())
-        )
-        kinds = (
-            "hcomp (hcomp*.exe);;Programs (*.exe)" if os.name == "nt" else ""
-        )
-        dialog = QFileDialog(self, "Link hcomp", start, kinds)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
-        dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.fileSelected.connect(self.hcomp.setText)
-        dialog.open()
 
     def _update(self) -> _Update:
         hdl = HdlSettings(

@@ -80,26 +80,32 @@ class Recovery(QObject):
             return
         for file in files:
             try:
-                if file.is_symlink() or file.stat().st_size > 8 * MAX_SIZE:
-                    continue
-                item = json.loads(file.read_bytes())
-                path = self.root / item["name"]
-                if (
-                    path.resolve() != path
-                    or not path.is_relative_to(self.root)
-                    or is_secret(path.relative_to(self.root))
-                    or self._file(path) != file
-                    or not isinstance(item["text"], str)
-                    or len(item["text"]) > MAX_SIZE
-                ):
-                    continue
-                source = Source.from_bytes(
-                    base64.b64decode(item["disk"], validate=True)
-                )
-                drafts.append(Draft(path, source, item["text"]))
+                draft = self._read_draft(file)
+                if draft is not None:
+                    drafts.append(draft)
             except (KeyError, TypeError, ValueError, OSError, RuntimeError):
                 self.notice.emit("A recovery file could not be read.")
         self.found.emit(drafts)
+
+    def _read_draft(self, file: Path) -> Draft | None:
+        """Reject oversized and mismatched drafts before decoding content."""
+        if file.is_symlink() or file.stat().st_size > 8 * MAX_SIZE:
+            return None
+        item = json.loads(file.read_bytes())
+        path = self.root / item["name"]
+        if (
+            path.resolve() != path
+            or not path.is_relative_to(self.root)
+            or is_secret(path.relative_to(self.root))
+            or self._file(path) != file
+            or not isinstance(item["text"], str)
+            or len(item["text"]) > MAX_SIZE
+        ):
+            return None
+        source = Source.from_bytes(
+            base64.b64decode(item["disk"], validate=True)
+        )
+        return Draft(path, source, item["text"])
 
     def ready(self, deferred: set[Path]) -> None:
         """No new writes until the previous session's drafts have been

@@ -120,6 +120,10 @@ def test_view_history_shortcuts_and_tab_positions(window):
     press(Qt.Key.Key_Right, alt)
     assert w.panes.currentWidget() is w.debug
     press(Qt.Key.Key_1)
+    _check_editor_shortcuts(press, w)
+
+
+def _check_editor_shortcuts(press, w):
     assert w.panes.currentWidget() is w.editor
     assert w.editor.current().path.name == "b.vhd"
     press(Qt.Key.Key_B)
@@ -162,20 +166,22 @@ def test_close_reopen_and_middle_click(window):
     assert w.editor.current().path.name == "b.vhd"
 
 
+class Discard(QMessageBox):
+    def exec(self):
+        self.button = next(
+            b
+            for b in self.buttons()
+            if self.buttonRole(b) == self.ButtonRole.DestructiveRole
+        )
+
+    def clickedButton(self):
+        return self.button
+
+
 @pytest.mark.parametrize("outcome", ["failed", "saved", "typed"])
 def test_approval_only_replaces_the_revision_actually_approved(
     window, monkeypatch, outcome
 ):
-    class Discard(QMessageBox):
-        def exec(self):
-            self.button = next(
-                b
-                for b in self.buttons()
-                if self.buttonRole(b) == self.ButtonRole.DestructiveRole
-            )
-
-        def clickedButton(self):
-            return self.button
 
     monkeypatch.setattr(gui, "QMessageBox", Discard)
     w = window
@@ -216,9 +222,12 @@ def test_focus_skips_covered_views_while_browser_keeps_running(window, forward):
                 break
             assert widget and widget not in seen
             seen.add(widget)
-            for pane in (w.editor, w.browser, w.debug):
-                if pane is not w.panes.currentWidget():
-                    assert not pane.isAncestorOf(widget)
+            hidden = (w.editor, w.browser, w.debug, w.git)
+            assert all(
+                not pane.isAncestorOf(widget)
+                for pane in hidden
+                if pane is not w.panes.currentWidget()
+            )
             assert w.focusNextPrevChild(forward)
         assert w.assistant.ask in seen
         assert any(

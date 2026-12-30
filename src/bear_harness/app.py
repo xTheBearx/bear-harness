@@ -1,4 +1,4 @@
-"""Starts the program."""
+"""Command-line startup and Qt lifetime."""
 
 from __future__ import annotations
 
@@ -45,14 +45,7 @@ def show_crash(kind, value, trace) -> None:
     box.exec()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="bear-harness")
-    parser.add_argument(
-        "project", nargs="?", type=Path, help="project folder to open"
-    )
-    args = parser.parse_args()
-    print("Launching Bear Harness...", flush=True)
-
+def _configure_desktop() -> None:
     # Qt's browser reads its flags once, when it starts.
     existing = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     flags = f"{existing} {browser_flags()}".strip()
@@ -66,6 +59,16 @@ def main() -> None:
             "BearHarness"
         )
 
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="bear-harness")
+    parser.add_argument(
+        "project", nargs="?", type=Path, help="project folder to open"
+    )
+    args = parser.parse_args()
+    print("Launching Bear Harness...", flush=True)
+
+    _configure_desktop()
     from PySide6.QtWidgets import QApplication
 
     from .preferences import theme_mode

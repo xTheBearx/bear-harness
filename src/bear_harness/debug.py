@@ -105,6 +105,11 @@ class DebugPane(QWidget):
         self.view.setFont(code_font())
         self.view.document().setDocumentMargin(S["gap-group"])
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self._layout()
+        self._timer = QTimer(self, interval=500)
+        self._timer.timeout.connect(self._look)
+
+    def _layout(self) -> None:
         hint = label(
             "This log stays on your computer. Check it before sharing. "
             "It can identify websites and tools you use.",
@@ -129,8 +134,6 @@ class DebugPane(QWidget):
         layout.addWidget(strip)
         layout.addLayout(words)
         layout.addWidget(self.view, 1)
-        self._timer = QTimer(self, interval=500)
-        self._timer.timeout.connect(self._look)
 
     def start(self) -> None:
         if not self._started:

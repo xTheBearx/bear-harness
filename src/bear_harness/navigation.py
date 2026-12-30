@@ -84,6 +84,20 @@ class Commands(QMenuBar):
             lambda: window.tabs.navigate(True),
         )
         self.current.addSeparator()
+        self._view_group(window)
+        self.current.addSeparator()
+        self._toggle("files", "Project files", "Ctrl+B", self._files)
+        self._toggle(
+            "assistant", "Assistant", "Ctrl+Shift+B", window.toggle_assistant
+        )
+        self.current.addSeparator()
+        self.add(
+            "in", "Zoom in", "Ctrl++", lambda: editor.zoom_by(1)
+        ).setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
+        self.add("out", "Zoom out", "Ctrl+-", lambda: editor.zoom_by(-1))
+        self.add("reset", "Reset zoom", "Ctrl+0", lambda: editor.zoom_by(0))
+
+    def _view_group(self, window):
         self.views = QActionGroup(self)
         for index, (name, text, show) in enumerate(
             (
@@ -95,23 +109,8 @@ class Commands(QMenuBar):
             1,
         ):
             self.views.addAction(
-                self.add(name, text, f"Ctrl+{index}", show, checked=True)
+                self._toggle(name, text, f"Ctrl+{index}", show)
             )
-        self.current.addSeparator()
-        self.add("files", "Project files", "Ctrl+B", self._files, checked=True)
-        self.add(
-            "assistant",
-            "Assistant",
-            "Ctrl+Shift+B",
-            window.toggle_assistant,
-            checked=True,
-        )
-        self.current.addSeparator()
-        self.add(
-            "in", "Zoom in", "Ctrl++", lambda: editor.zoom_by(1)
-        ).setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
-        self.add("out", "Zoom out", "Ctrl+-", lambda: editor.zoom_by(-1))
-        self.add("reset", "Reset zoom", "Ctrl+0", lambda: editor.zoom_by(0))
 
     def _browser_menu(self):
         window = self.host
@@ -128,9 +127,7 @@ class Commands(QMenuBar):
         self.add("retry", "Retry card", "", browser.retry.click)
         self.current.addSeparator()
         self.add("detect", "Detect again", "", browser.detect.click)
-        self.add(
-            "outlines", "Outlines", "", browser.outlines.click, checked=True
-        )
+        self._toggle("outlines", "Outlines", "", browser.outlines.click)
         for key, (_, _, pick) in browser.parts.items():
             self.add(
                 "pick-" + key,
@@ -150,18 +147,20 @@ class Commands(QMenuBar):
         self.add("send", "Send request", "", assistant.send_button.click)
         self.add("stop", "Stop", "", assistant.stop_button.click)
         self.current.addSeparator()
+        self._log_commands(window)
+
+    def _log_commands(self, window):
         self.add(
             "describe",
             "Describe page now",
             "",
             lambda: self._debug(window.debug.describe),
         )
-        self.add(
+        self._toggle(
             "words",
             "Include messages, replies and code in log",
             "",
             window.debug.words.click,
-            checked=True,
         )
         self.add(
             "copy-log",
@@ -188,13 +187,7 @@ class Commands(QMenuBar):
             strict=True,
         ):
             self.themes.addAction(
-                self.add(
-                    mode,
-                    text,
-                    "",
-                    lambda m=mode: set_theme_mode(m),
-                    checked=True,
-                )
+                self._toggle(mode, text, "", lambda m=mode: set_theme_mode(m))
             )
 
     def add(
@@ -203,16 +196,18 @@ class Commands(QMenuBar):
         title: str,
         keys: str,
         callback: Callable,
-        *,
-        checked=False,
     ):
         action = QAction(title, self)
-        action.setCheckable(checked)
         if keys:
             action.setShortcut(QKeySequence(keys))
         action.triggered.connect(lambda unused=False: callback())
         self.current.addAction(action)
         self.commands[key] = action
+        return action
+
+    def _toggle(self, key, title, keys, callback):
+        action = self.add(key, title, keys, callback)
+        action.setCheckable(True)
         return action
 
     def _new_windows(self):
@@ -265,20 +260,7 @@ class Commands(QMenuBar):
         code = pane is w.editor
         w.editor.bar.menus.setEnabled(code)
         w.editor.bar.refresh()
-        for action in self.editing:
-            action.setEnabled(code)
-        for name, page in (
-            ("code", w.editor),
-            ("browser", w.browser),
-            ("debug", w.debug),
-            ("git", w.git),
-        ):
-            actions[name].setChecked(page is pane)
-        actions[theme_mode()].setChecked(True)
-        actions["files"].setChecked(w.editor.files_visible())
-        actions["assistant"].setChecked(not w.assistant.isHidden())
-        actions["words"].setChecked(w.debug.words.isChecked())
-        actions["outlines"].setChecked(w.browser.outlines.isChecked())
+        self._checked_views(pane, code)
         actions["project"].setEnabled(not w._busy)
         actions["open"].setEnabled(w.project is not None)
         actions["reopen"].setEnabled(bool(w.editor.closed_files))
@@ -293,6 +275,13 @@ class Commands(QMenuBar):
         )
         actions["send"].setEnabled(w.assistant.send_button.isEnabled())
         actions["stop"].setEnabled(w.assistant.stop_button.isEnabled())
+        self._browser_state(w, actions)
+        for key in ("in", "out", "reset"):
+            actions[key].setEnabled(code)
+        for forward, key in ((False, "back"), (True, "forward")):
+            actions[key].setEnabled(w.tabs.destination(forward) is not None)
+
+    def _browser_state(self, w, actions):
         actions["site"].setEnabled(not w._busy)
         actions["chat"].setEnabled(not w._busy and w.site is not None)
         actions["retry"].setText(w.browser.retry.text())
@@ -307,10 +296,23 @@ class Commands(QMenuBar):
             actions["pick-" + key].setEnabled(
                 not w.browser.strip.isHidden() and pick.isEnabled()
             )
-        for key in ("in", "out", "reset"):
-            actions[key].setEnabled(code)
-        for forward, key in ((False, "back"), (True, "forward")):
-            actions[key].setEnabled(w.tabs.destination(forward) is not None)
+
+    def _checked_views(self, pane, code):
+        w, actions = self.host, self.commands
+        for action in self.editing:
+            action.setEnabled(code)
+        for name, page in (
+            ("code", w.editor),
+            ("browser", w.browser),
+            ("debug", w.debug),
+            ("git", w.git),
+        ):
+            actions[name].setChecked(page is pane)
+        actions[theme_mode()].setChecked(True)
+        actions["files"].setChecked(w.editor.files_visible())
+        actions["assistant"].setChecked(not w.assistant.isHidden())
+        actions["words"].setChecked(w.debug.words.isChecked())
+        actions["outlines"].setChecked(w.browser.outlines.isChecked())
 
 
 class Views(QFrame):

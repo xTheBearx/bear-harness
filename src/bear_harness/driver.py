@@ -1,10 +1,8 @@
-"""Runs page.js in a browser. The window's built-in browser has its own driver
-in webview.py;
-those here use a separate Edge or Chrome window, or the user's everyday one.
+"""Run the shared chat scripts in a separate Edge or Chrome window.
 
-The separate browser is started as a normal program with its own profile folder,
-so Windows sign-in,
-smart cards, security keys and Windows Hello work as they do in everyday use.
+The built-in browser in webview.py uses the same script and result format.
+The separate browser uses its own profile for native sign-in, smart cards,
+security keys and Windows Hello.
 """
 
 from __future__ import annotations
@@ -29,12 +27,26 @@ from .sites import Site, home
 APPROVAL_TIME = (
     180_000  # milliseconds the user has to approve the extension's connection
 )
-LIBRARY = (
-    files("bear_harness")
-    .joinpath("page.js")
-    .read_text(encoding="utf-8")
-    .replace("/*BEAR_STYLE*/ {}", json.dumps(overlay_style()))
+
+# The scripts share one private scope per frame. Preserve that frame's
+# state across calls without exposing helper names to the page.
+_PAGE_FILES = (
+    "page_editors.js",
+    "page_selectors.js",
+    "page_answers.js",
+    "page_input.js",
+    "page.js",
 )
+LIBRARY = "\n".join(
+    [
+        "if (window.__wh == null) {",
+        *(
+            files("bear_harness").joinpath(name).read_text(encoding="utf-8")
+            for name in _PAGE_FILES
+        ),
+        "}",
+    ]
+).replace("/*BEAR_STYLE*/ {}", json.dumps(overlay_style()))
 
 
 class BrowserError(Exception):
@@ -50,8 +62,7 @@ class PageBusy(Exception):
 
 
 def script(call: str, args: tuple) -> str:
-    """JavaScript that loads page.js if needed, calls one function and returns
-    JSON."""
+    """Build a single frame script that calls one page API and returns JSON."""
     # "<" is escaped only out of caution; json.dumps output is otherwise valid
     # JavaScript.
     arguments = ", ".join(json.dumps(a).replace("<", "\\u003c") for a in args)
@@ -96,12 +107,7 @@ class Driver:
         pass
 
 
-def find_browser(choice: str) -> str:
-    choice = os.environ.get("BEAR_HARNESS_BROWSER") or choice
-    if choice not in ("auto", "edge", "chrome"):
-        if Path(choice).is_file():
-            return choice
-        raise BrowserError(f"Browser not found: {choice}")
+def _browser_paths() -> dict[str, list[Path]]:
     if sys.platform == "win32":
         roots = [
             os.environ[v]
@@ -123,19 +129,33 @@ def find_browser(choice: str) -> str:
             "chrome": [apps / "Google Chrome.app/Contents/MacOS/Google Chrome"],
         }
     else:
-        names = {
-            "edge": ["microsoft-edge", "microsoft-edge-stable"],
-            "chrome": [
-                "google-chrome",
-                "google-chrome-stable",
-                "chromium",
-                "chromium-browser",
-            ],
-        }
-        paths = {
-            k: [Path(p) for n in v if (p := shutil.which(n))]
-            for k, v in names.items()
-        }
+        return _browser_commands()
+    return paths
+
+
+def _browser_commands() -> dict[str, list[Path]]:
+    names = {
+        "edge": ["microsoft-edge", "microsoft-edge-stable"],
+        "chrome": [
+            "google-chrome",
+            "google-chrome-stable",
+            "chromium",
+            "chromium-browser",
+        ],
+    }
+    return {
+        k: [Path(p) for n in v if (p := shutil.which(n))]
+        for k, v in names.items()
+    }
+
+
+def find_browser(choice: str) -> str:
+    choice = os.environ.get("BEAR_HARNESS_BROWSER") or choice
+    if choice not in ("auto", "edge", "chrome"):
+        if Path(choice).is_file():
+            return choice
+        raise BrowserError(f"Browser not found: {choice}")
+    paths = _browser_paths()
     # Edge first: on Windows it passes the Windows work account on without
     # extra setup.
     for kind in ("edge", "chrome") if choice == "auto" else (choice,):
@@ -189,15 +209,9 @@ class WindowDriver(Driver):
         self._loading: set[asyncio.Task] = set()
         self._tab = None  # the tab opened last
 
-    async def start(self) -> None:
-        browser = find_browser(self.site.browser)
-        refuse_if_blocked(browser)
-        profile = home() / "profiles" / self.site.name
-        profile.mkdir(parents=True, exist_ok=True, mode=0o700)
-        port_file = profile / "DevToolsActivePort"
-        port_file.unlink(missing_ok=True)
+    def _command(self, browser: str, profile: Path) -> list[str]:
         servers = self.site.auth_servers
-        command = [
+        return [
             browser,
             f"--user-data-dir={profile.resolve()}",
             # Port 0 lets the browser pick a free port, reachable only from
@@ -216,6 +230,15 @@ class WindowDriver(Driver):
             # startup can stop the browser from accepting a connection.
             "about:blank",
         ]
+
+    async def start(self) -> None:
+        browser = find_browser(self.site.browser)
+        refuse_if_blocked(browser)
+        profile = home() / "profiles" / self.site.name
+        profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+        port_file = profile / "DevToolsActivePort"
+        port_file.unlink(missing_ok=True)
+        command = self._command(browser, profile)
         nothing = subprocess.DEVNULL
         self._process = subprocess.Popen(
             command, stdin=nothing, stdout=nothing, stderr=nothing

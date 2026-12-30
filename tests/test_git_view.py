@@ -52,13 +52,17 @@ def click(pane, name, /, **values):
     assert not pane._last_error, pane._message
 
 
-@pytest.fixture
-def window(tmp_path, monkeypatch):
+def _git_environment(monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Bear Test")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.org")
+
+
+@pytest.fixture
+def window(tmp_path, monkeypatch):
+    _git_environment(monkeypatch)
     app = QApplication.instance() or QApplication([])
     apply(app, "dark")
     Site(name="manual", url="https://example.org", open_in="copy").save()
@@ -114,12 +118,7 @@ def first_commit(window):
     assert not pane.message.toPlainText()
 
 
-def test_commit_history_and_shortcuts(window, monkeypatch):
-    w, pane = window, window.git
-    first_commit(w)
-    assert w.width() == S["page-fit"]
-    assert not w.commands.commands["close"].isEnabled()
-    assert w.assistant.isHidden()
+def _check_history_filter(pane):
     click(pane, "history")
     preview = pane.preview.toPlainText()
     assert (
@@ -135,6 +134,15 @@ def test_commit_history_and_shortcuts(window, monkeypatch):
     QTest.keyClick(pane.filter, Qt.Key.Key_Escape)
     settle(pane)
     assert len(pane.items) == 1
+
+
+def test_commit_history_and_shortcuts(window, monkeypatch):
+    w, pane = window, window.git
+    first_commit(w)
+    assert w.width() == S["page-fit"]
+    assert not w.commands.commands["close"].isEnabled()
+    assert w.assistant.isHidden()
+    _check_history_filter(pane)
     w.commands.commands["light"].trigger()
     monkeypatch.setattr("bear_harness.git_view.HISTORY_SIZE", 1)
     click(pane, "changes")

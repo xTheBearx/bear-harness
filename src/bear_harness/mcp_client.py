@@ -33,6 +33,36 @@ def _expand(value: str) -> str:
     return re.sub(r"\$\{(\w+)\}", lookup, value)
 
 
+def _coerce_arguments(tool, args: dict) -> None:
+    # Raw @@sections arrive as text; give the server the type its schema
+    # asks for.
+    for key, prop in tool.input_schema.get("properties", {}).items():
+        wanted = prop.get("type") if isinstance(prop, dict) else None
+        if isinstance(args.get(key), str) and wanted not in (
+            None,
+            "string",
+        ):
+            try:
+                args[key] = json.loads(args[key])
+            except json.JSONDecodeError:
+                pass
+
+
+def _call_result(result) -> str:
+    parts = [
+        c.text if c.type == "text" else f"[{c.type} content, not shown]"
+        for c in result.content
+    ]
+    text = (
+        "\n".join(parts)
+        or json.dumps(result.structured_content)
+        or "(no output)"
+    )
+    if result.is_error:
+        raise ToolError(text)
+    return text
+
+
 class McpTools:
     def __init__(
         self, config: Path, project: Path, ui, hcomp: str = ""
@@ -45,7 +75,7 @@ class McpTools:
         self.connected = 0
         self._stack = AsyncExitStack()
 
-    async def __aenter__(self) -> McpTools:
+    def _servers(self) -> dict:
         servers = {}
         try:
             config = json.loads(self.config.read_text(encoding="utf-8"))
@@ -64,7 +94,10 @@ class McpTools:
             servers = servers | {
                 "hcomp": {"command": self.hcomp, "args": ["mcp"]}
             }
-        for name, spec in servers.items():
+        return servers
+
+    async def __aenter__(self) -> McpTools:
+        for name, spec in self._servers().items():
             try:
                 await self._connect(name, spec)
             except Exception as e:  # one broken server must not stop the others
@@ -82,46 +115,54 @@ class McpTools:
     async def __aexit__(self, *exc) -> None:
         await self._stack.aclose()
 
+    async def _transport(self, stack, name, spec):
+        if "url" in spec:
+            headers = {
+                k: _expand(v) for k, v in spec.get("headers", {}).items()
+            }
+            http = await stack.enter_async_context(
+                httpx2.AsyncClient(headers=headers, timeout=CALL_TIMEOUT)
+            )
+            transport = streamable_http_client(
+                _expand(spec["url"]), http_client=http
+            )
+        else:
+            logs = home() / "logs"
+            logs.mkdir(parents=True, exist_ok=True)
+            log_name = re.sub(r"[^\w-]", "_", name)
+            log = stack.enter_context(
+                open(logs / f"mcp-{log_name}.log", "w", encoding="utf-8")
+            )
+            params = StdioServerParameters(
+                command=_expand(spec["command"]),
+                args=[_expand(a) for a in spec.get("args", [])],
+                env={k: _expand(v) for k, v in spec.get("env", {}).items()}
+                or None,
+                cwd=spec.get("cwd", str(self.project)),
+            )
+            transport = stdio_client(params, errlog=log)
+        return transport
+
+    async def _discover(self, client, name):
+        found = {}
+        cursor = None
+        while True:
+            page = await client.list_tools(cursor=cursor)
+            for tool in page.tools:
+                found[f"mcp:{name}:{tool.name}"] = (client, tool)
+            cursor = page.next_cursor
+            if not cursor:
+                break
+        return found
+
     async def _connect(self, name: str, spec: dict) -> None:
         async with AsyncExitStack() as stack:
-            if "url" in spec:
-                headers = {
-                    k: _expand(v) for k, v in spec.get("headers", {}).items()
-                }
-                http = await stack.enter_async_context(
-                    httpx2.AsyncClient(headers=headers, timeout=CALL_TIMEOUT)
-                )
-                transport = streamable_http_client(
-                    _expand(spec["url"]), http_client=http
-                )
-            else:
-                logs = home() / "logs"
-                logs.mkdir(parents=True, exist_ok=True)
-                log_name = re.sub(r"[^\w-]", "_", name)
-                log = stack.enter_context(
-                    open(logs / f"mcp-{log_name}.log", "w", encoding="utf-8")
-                )
-                params = StdioServerParameters(
-                    command=_expand(spec["command"]),
-                    args=[_expand(a) for a in spec.get("args", [])],
-                    env={k: _expand(v) for k, v in spec.get("env", {}).items()}
-                    or None,
-                    cwd=spec.get("cwd", str(self.project)),
-                )
-                transport = stdio_client(params, errlog=log)
-            found = {}
+            transport = await self._transport(stack, name, spec)
             async with asyncio.timeout(CONNECT_TIMEOUT):
                 client = await stack.enter_async_context(
                     Client(transport, read_timeout_seconds=CALL_TIMEOUT)
                 )
-                cursor = None
-                while True:
-                    page = await client.list_tools(cursor=cursor)
-                    for tool in page.tools:
-                        found[f"mcp:{name}:{tool.name}"] = (client, tool)
-                    cursor = page.next_cursor
-                    if not cursor:
-                        break
+                found = await self._discover(client, name)
             self.tools |= found
             self._stack.push_async_exit(stack.pop_all())
         self.connected += 1
@@ -148,31 +189,9 @@ class McpTools:
         )
         if refusal:
             raise ToolError(refusal)
-        # Raw @@sections arrive as text; give the server the type its schema
-        # asks for.
-        for key, prop in tool.input_schema.get("properties", {}).items():
-            wanted = prop.get("type") if isinstance(prop, dict) else None
-            if isinstance(args.get(key), str) and wanted not in (
-                None,
-                "string",
-            ):
-                try:
-                    args[key] = json.loads(args[key])
-                except json.JSONDecodeError:
-                    pass
+        _coerce_arguments(tool, args)
         try:
             result = await client.call_tool(tool.name, args)
         except Exception as e:
             raise ToolError(f"{name} failed: {type(e).__name__}: {e}") from e
-        parts = [
-            c.text if c.type == "text" else f"[{c.type} content, not shown]"
-            for c in result.content
-        ]
-        text = (
-            "\n".join(parts)
-            or json.dumps(result.structured_content)
-            or "(no output)"
-        )
-        if result.is_error:
-            raise ToolError(text)
-        return text
+        return _call_result(result)

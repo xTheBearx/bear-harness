@@ -69,28 +69,31 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
+_LOCAL_ENV = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_DEFAULT_HASH",
+    "GIT_INTERNAL_SUPER_PREFIX",
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
+)
+
+
 def _environment(args: tuple[str, ...]) -> dict[str, str]:
     env = dict(os.environ)
-    for name in (
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_COMMON_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_PREFIX",
-        "GIT_NAMESPACE",
-        "GIT_CEILING_DIRECTORIES",
-        "GIT_CONFIG",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_DEFAULT_HASH",
-        "GIT_INTERNAL_SUPER_PREFIX",
-        "GIT_LITERAL_PATHSPECS",
-        "GIT_GLOB_PATHSPECS",
-        "GIT_NOGLOB_PATHSPECS",
-        "GIT_ICASE_PATHSPECS",
-    ):
+    for name in _LOCAL_ENV:
         env.pop(name, None)
     env.update(
         GIT_TERMINAL_PROMPT="0",
@@ -186,32 +189,46 @@ def _read_output(
     )
 
 
+@dataclass(frozen=True)
+class Budget:
+    """One cancellation signal and deadline shared by a Git operation."""
+
+    cancel: threading.Event
+    deadline: float
+
+
+@dataclass(frozen=True)
+class OutputPolicy:
+    """Expected exit codes and the maximum output a caller can accept."""
+
+    accepted: tuple[int, ...] = (0,)
+    limit: int = OUTPUT_LIMIT
+    allow_truncated: bool = False
+
+
 def command(
     folder: Path,
     args: tuple[str, ...],
-    cancel: threading.Event,
-    deadline: float,
-    *,
-    accepted: tuple[int, ...] = (0,),
-    limit: int = OUTPUT_LIMIT,
-    allow_truncated: bool = False,
+    budget: Budget,
+    policy: OutputPolicy = OutputPolicy(),
 ) -> Result:
-    """Run one Git command and enforce the caller's output and exit policy."""
+    """Run one Git command, raising GitError on policy or budget failure."""
+    cancel, deadline = budget.cancel, budget.deadline
     _check_deadline(cancel, deadline)
     process = _launch(folder, args)
     try:
-        result = _read_output(process, cancel, deadline, limit)
+        result = _read_output(process, cancel, deadline, policy.limit)
     except GitError:
         _stop(process)
         raise
-    if result.code not in accepted:
+    if result.code not in policy.accepted:
         reason = (
             result.warning
             or redact(result.text.strip())
             or f"Git exited with code {result.code}."
         )
         raise GitError(reason[:65536])
-    if result.truncated and not allow_truncated:
+    if result.truncated and not policy.allow_truncated:
         raise GitError(
             "Git output exceeds the size limit. Choose fewer files or commits."
         )

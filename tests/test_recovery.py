@@ -12,6 +12,18 @@ from bear_harness.editor import EditorPane
 from bear_harness.tabs import Tabs
 
 
+def _track_prompts(pane, answer):
+    pane.answers = []
+    pane.notices = []
+    pane.recovery_notice.connect(pane.notices.append)
+
+    def choose(drafts):
+        pane.answers.append(drafts)
+        return answer
+
+    pane._ask_recovery = choose
+
+
 @pytest.fixture
 def session(tmp_path):
     app = QApplication.instance() or QApplication([])
@@ -22,15 +34,7 @@ def session(tmp_path):
         root.mkdir(exist_ok=True)
         pane = EditorPane(Tabs())
         panes.append(pane)
-        pane.answers = []
-        pane.notices = []
-        pane.recovery_notice.connect(pane.notices.append)
-
-        def choose(drafts):
-            pane.answers.append(drafts)
-            return answer
-
-        pane._ask_recovery = choose
+        _track_prompts(pane, answer)
         pane.set_project(root)
         if pane.recovery:
             if before_prompt:
@@ -75,16 +79,20 @@ def changed(pane, name="top.vhd"):
     return path
 
 
+def _assert_private_folder(pane, folder):
+    assert not folder.is_relative_to(pane.root)
+    if os.name != "nt":
+        assert not folder.stat().st_mode & 0o077
+        assert not next(folder.glob("*.draft")).stat().st_mode & 0o077
+
+
 def test_recovery_does_not_replace_disk_or_hide_external_changes(
     session, monkeypatch
 ):
     pane = session()
     path = changed(pane)
     folder = simulate_crash(pane)
-    assert not folder.is_relative_to(pane.root)
-    if os.name != "nt":
-        assert not folder.stat().st_mode & 0o077
-        assert not next(folder.glob("*.draft")).stat().st_mode & 0o077
+    _assert_private_folder(pane, folder)
     path.write_bytes(b"newer")
     assert not session("another").answers
     pane = session()
@@ -189,6 +197,15 @@ def test_earlier_draft_survives_typing_before_prompt_or_after_ask_later(
     assert session().current().toPlainText().startswith("mine ")
 
 
+def _assert_clean(pane, editor, store):
+    drain(pane)
+    assert (
+        not editor.dirty
+        and not store.pending
+        and not list(store.folder.glob("*.draft"))
+    )
+
+
 def test_undo_and_save_while_writing_drop_only_clean_drafts(session):
     pane = session()
     path = changed(pane)
@@ -196,12 +213,7 @@ def test_undo_and_save_while_writing_drop_only_clean_drafts(session):
     store = pane.recovery
     store.flush()
     editor.undo()
-    drain(pane)
-    assert (
-        not editor.dirty
-        and not store.pending
-        and not list(store.folder.glob("*.draft"))
-    )
+    _assert_clean(pane, editor, store)
     editor.redo()
     assert editor.dirty and path in store.pending
     store.flush()
@@ -216,9 +228,4 @@ def test_undo_and_save_while_writing_drop_only_clean_drafts(session):
     drain(pane)
     assert list(store.folder.glob("*.draft"))
     editor.undo()
-    drain(pane)
-    assert (
-        not editor.dirty
-        and not store.pending
-        and not list(store.folder.glob("*.draft"))
-    )
+    _assert_clean(pane, editor, store)

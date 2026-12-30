@@ -43,6 +43,9 @@ def test_fonts_and_palette_follow_the_guide(app):
         assert "SIL OPEN FONT LICENSE" in license_path.read_text(
             encoding="utf-8"
         )
+
+
+def test_palette_follows_settings_and_system(app):
     spy = QSignalSpy(theme.changed(app))
     for mode in ("light", "dark"):
         theme.apply(app, mode)
@@ -142,16 +145,17 @@ def test_control_sizes_and_live_recoloring(app):
             assert tabs.height() == S["tab-row"]
             assert commands.actionGeometry(action).height() == S["menu-row"]
             assert files.visualItemRect(files.item(1)).y() == S["list-row"]
-            for widget, edge in ((view, "bottom"), (tabs, "top")):
-                image = widget.grab().toImage()
-                y = image.height() - 1 if edge == "bottom" else 0
-                assert (
-                    image.pixelColor(image.width() // 2, y).name()
-                    == C["accent"]
-                )
+            _check_accent(view, tabs)
         assert (
             app.style().styleHint(QStyle.StyleHint.SH_ToolTip_WakeUpDelay)
             == M["tooltip-delay-ms"]
         )
     finally:
         frame.close()
+
+
+def _check_accent(view, tabs):
+    for widget, edge in ((view, "bottom"), (tabs, "top")):
+        image = widget.grab().toImage()
+        y = image.height() - 1 if edge == "bottom" else 0
+        assert image.pixelColor(image.width() // 2, y).name() == C["accent"]

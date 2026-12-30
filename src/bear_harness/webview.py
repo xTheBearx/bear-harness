@@ -31,7 +31,6 @@ WORLD = (
     QWebEngineScript.ScriptWorldId.ApplicationWorld.value
 )  # apart from the page's own scripts
 
-
 # What a certificate may be used for, as object ids in their stored form.
 LIMITED = bytes.fromhex("0603551d25")  # only for the uses it lists
 SIGN_IN = (
@@ -41,6 +40,21 @@ SIGN_IN = (
 SMART_CARD = bytes.fromhex("060a2b060104018237140202")  # signing in to Windows
 
 
+def _certificate_choice(c, now):
+    """Sort by sign-in support, validity and smart card preference."""
+    data = bytes(c.toDer().data())
+    card, expired = SMART_CARD in data, c.expiryDate() < now
+    usable = card or LIMITED not in data or any(use in data for use in SIGN_IN)
+    text = (
+        f"{c.subjectDisplayName()}"
+        f"{' (smart card sign-in)' if card else ''}, "
+        f"issued by {c.issuerDisplayName()}, "
+        f"{'EXPIRED' if expired else 'valid until'} "
+        f"{c.expiryDate().toString('yyyy-MM-dd')}"
+    )
+    return not usable, expired, not card, text, c
+
+
 def sign_in_choices(certificates: list) -> list[tuple[str, object]]:
     """The certificates that can sign someone in, best first, each with a line
     describing it.
@@ -48,21 +62,8 @@ def sign_in_choices(certificates: list) -> list[tuple[str, object]]:
     Work badges also hold certificates for signing and encrypting e-mail, under
     the same name.
     """
-    now, choices = QDateTime.currentDateTime(), []
-    for c in certificates:
-        data = bytes(c.toDer().data())
-        card, expired = SMART_CARD in data, c.expiryDate() < now
-        usable = (
-            card or LIMITED not in data or any(use in data for use in SIGN_IN)
-        )
-        text = (
-            f"{c.subjectDisplayName()}"
-            f"{' (smart card sign-in)' if card else ''}, "
-            f"issued by {c.issuerDisplayName()}, "
-            f"{'EXPIRED' if expired else 'valid until'} "
-            f"{c.expiryDate().toString('yyyy-MM-dd')}"
-        )
-        choices.append((not usable, expired, not card, text, c))
+    now = QDateTime.currentDateTime()
+    choices = [_certificate_choice(c, now) for c in certificates]
     if any(not c[0] for c in choices):
         choices = [c for c in choices if not c[0]]
     choices.sort(key=lambda c: c[:3])
@@ -174,47 +175,52 @@ class Page(QWebEnginePage):
             )
             request.setSelectedAccount(name) if ok else request.cancel()
         elif state == states.CollectPin:
-            reasons = QWebEngineWebAuthUxRequest.PinEntryReason
-            info = request.pinRequest()
-            prompt = {
-                reasons.Set: "Choose a PIN for your security key",
-                reasons.Change: "Choose a new PIN for your security key",
-            }.get(info.reason, "Enter your security key's PIN")
-            if info.error != QWebEngineWebAuthUxRequest.PinEntryError.NoError:
-                prompt += (
-                    f"\nThat PIN was not accepted. Attempts left: "
-                    f"{info.remainingAttempts}"
-                )
-            pin, ok = QInputDialog.getText(
-                self.view, site, prompt + ":", QLineEdit.EchoMode.Password
-            )
-            request.setPin(pin) if ok else request.cancel()
+            self._prompt_pin(request, site)
         elif state in (states.FinishTokenCollection, states.RequestFailed):
-            failed = state == states.RequestFailed
-            text = (
-                "The security key could not be used. Try again, or set "
-                '"Open in" to Separate '
-                "Edge window."
-                if failed
-                else f"Touch your security key to sign in to {site}."
-            )
-            buttons = QMessageBox.StandardButton
-            self._key_box = box = QMessageBox(self.view)
-            box.setWindowTitle("Security key")
-            box.setTextFormat(Qt.TextFormat.PlainText)
-            box.setText(text)
-            box.setStandardButtons(
-                buttons.Retry | buttons.Cancel if failed else buttons.Cancel
-            )
+            self._prompt_key(request, site, state == states.RequestFailed)
 
-            def done(result: int) -> None:
-                if result == buttons.Retry:
-                    request.retry()
-                elif result == buttons.Cancel:
-                    request.cancel()
+    def _prompt_pin(self, request, site: str) -> None:
+        reasons = QWebEngineWebAuthUxRequest.PinEntryReason
+        info = request.pinRequest()
+        prompt = {
+            reasons.Set: "Choose a PIN for your security key",
+            reasons.Change: "Choose a new PIN for your security key",
+        }.get(info.reason, "Enter your security key's PIN")
+        if info.error != QWebEngineWebAuthUxRequest.PinEntryError.NoError:
+            prompt += (
+                f"\nThat PIN was not accepted. Attempts left: "
+                f"{info.remainingAttempts}"
+            )
+        pin, ok = QInputDialog.getText(
+            self.view, site, prompt + ":", QLineEdit.EchoMode.Password
+        )
+        request.setPin(pin) if ok else request.cancel()
 
-            box.finished.connect(done)
-            box.open()
+    def _prompt_key(self, request, site: str, failed: bool) -> None:
+        text = (
+            "The security key could not be used. Try again, or set "
+            '"Open in" to Separate '
+            "Edge window."
+            if failed
+            else f"Touch your security key to sign in to {site}."
+        )
+        buttons = QMessageBox.StandardButton
+        self._key_box = box = QMessageBox(self.view)
+        box.setWindowTitle("Security key")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(text)
+        box.setStandardButtons(
+            buttons.Retry | buttons.Cancel if failed else buttons.Cancel
+        )
+
+        def done(result: int) -> None:
+            if result == buttons.Retry:
+                request.retry()
+            elif result == buttons.Cancel:
+                request.cancel()
+
+        box.finished.connect(done)
+        box.open()
 
 
 class WebTab(QWebEngineView):
@@ -286,6 +292,22 @@ def inner_frames(frame) -> list:
     ]
 
 
+def _reply_callback(loop, future):
+    """Complete the waiting task on its own loop unless it was cancelled."""
+
+    def reply(value: object) -> None:
+        def settle() -> None:
+            if not future.done():
+                future.set_result(value)
+
+        try:
+            loop.call_soon_threadsafe(settle)
+        except RuntimeError:
+            pass  # the program is closing
+
+    return reply
+
+
 class EmbeddedDriver(QObject, Driver):
     """Lets the background thread use the built-in browser, which lives in the
     main thread."""
@@ -307,15 +329,7 @@ class EmbeddedDriver(QObject, Driver):
         loop = asyncio.get_running_loop()
         future = loop.create_future()
 
-        def reply(value: object) -> None:
-            def settle() -> None:
-                if not future.done():
-                    future.set_result(value)
-
-            try:
-                loop.call_soon_threadsafe(settle)
-            except RuntimeError:
-                pass  # the program is closing
+        reply = _reply_callback(loop, future)
 
         def guarded() -> None:
             if self.tab.site_page is None:

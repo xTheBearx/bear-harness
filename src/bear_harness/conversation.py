@@ -1,0 +1,235 @@
+"""Conversation display, message entry and file change cards."""
+
+from __future__ import annotations
+
+import html
+import re
+
+from PySide6.QtCore import QStringListModel, Qt, QTimer, Signal
+from PySide6.QtGui import QTextCursor, QTextOption
+from PySide6.QtWidgets import (
+    QCompleter,
+    QFrame,
+    QPlainTextEdit,
+    QScrollArea,
+    QSizePolicy,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .theme import S, button, code_font, label, row
+from .tools import Change
+from .ui import clean
+
+
+class TextBlock(QTextEdit):
+    """Selectable plain text that wraps anywhere and is as tall as its
+    content."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(objectName="block")
+        self.setReadOnly(True)
+        self.setTabChangesFocus(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.document().setDocumentMargin(0)
+        self.document().documentLayout().documentSizeChanged.connect(self._fit)
+        self.setPlainText(clean(text))
+
+    def _fit(self, size) -> None:
+        # Text can change without a resize, e.g. "(undone)" on a wrapped file
+        # name.
+        self.setFixedHeight(int(size.height()) + S["gap-tight"])
+
+    def wheelEvent(self, event) -> None:
+        event.ignore()  # let the conversation scroll
+
+
+class AskBox(QPlainTextEdit):
+    """The request. Typing @ suggests project files to send along."""
+
+    submitted = Signal()
+    naming = Signal()  # an @ was typed, so the list of files is wanted
+
+    def __init__(self, **options) -> None:
+        super().__init__(**options)
+        self.setAccessibleName("Request")
+        self.setTabChangesFocus(True)
+        self.setAccessibleDescription(
+            "Enter sends. Shift+Enter starts a new line. @ adds a file."
+        )
+        self._names = QStringListModel(self)
+        self.completer = QCompleter(self._names, self)
+        self.completer.setWidget(self)
+        self.completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.completer.popup().setObjectName("names")
+        self.completer.activated[str].connect(self._insert)
+        self._started = False
+        self.textChanged.connect(self._suggest)
+
+    def set_names(self, names: list[str]) -> None:
+        if names != self._names.stringList():
+            self._names.setStringList(names)
+            self._suggest()
+
+    def _typed(self) -> str | None:
+        """What stands between an @ and the cursor."""
+        cursor = self.textCursor()
+        # QTextCursor indexes UTF-16 units. Slicing a Python str by that
+        # index would also take characters *after* the cursor following an
+        # emoji.
+        cursor.setPosition(
+            cursor.block().position(), QTextCursor.MoveMode.KeepAnchor
+        )
+        before = cursor.selectedText()
+        found = re.search(r'(?:^|[\s(,])@("[^"]*|[^\s"@()]*)$', before)
+        return found[1] if found else None
+
+    def _suggest(self) -> None:
+        typed = self._typed()
+        if typed is None:
+            self._started = False
+            self.completer.popup().hide()
+            return
+        if not self._started:
+            self._started = True
+            self.naming.emit()
+        name = typed.lstrip('"')
+        self.completer.setCompletionPrefix(name)
+        if (
+            not self.completer.completionCount()
+            or self.completer.currentCompletion() == name
+        ):
+            self.completer.popup().hide()
+            return
+        area = self.cursorRect()
+        area.setLeft(0)
+        area.setWidth(self.width())
+        self.completer.complete(area)
+        self.completer.popup().setCurrentIndex(
+            self.completer.completionModel().index(0, 0)
+        )
+
+    def _insert(self, name: str) -> None:
+        typed = self._typed()
+        if typed is not None:
+            cursor = self.textCursor()
+            length = len(typed.encode("utf-16-le")) // 2
+            cursor.setPosition(
+                cursor.position() - length, QTextCursor.MoveMode.KeepAnchor
+            )
+            cursor.insertText(f'"{name}" ' if " " in name else f"{name} ")
+
+    def keyPressEvent(self, event) -> None:
+        enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        if self.completer.popup().isVisible() and (
+            enter or event.key() == Qt.Key.Key_Tab
+        ):
+            event.ignore()  # it chooses the suggestion
+        elif (
+            enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        ):
+            self.submitted.emit()
+        else:
+            super().keyPressEvent(event)
+
+
+class ChangesCard(QFrame):
+    """The files a turn changed, each with a button to undo that."""
+
+    switch = Signal(object)  # the changes to undo, or to make again
+
+    def __init__(self, changes: list[Change]) -> None:
+        super().__init__(objectName="changes")
+        self.changes = changes
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(*([S["gap"]] * 4))
+        layout.setSpacing(S["gap"])
+        layout.addWidget(label("Files changed", strong=True))
+        self.rows = []
+        for change in changes:
+            name = TextBlock("")
+            name.setFont(code_font())
+            name.setProperty("filename", True)
+            undo = button(
+                "Undo", lambda change=change: self.switch.emit([change])
+            )
+            self.rows.append((name, undo))
+            layout.addLayout(row(name, undo))
+        self.every = button("Undo all", lambda: self.switch.emit(self._next()))
+        self.every.setVisible(len(changes) > 1)
+        layout.addLayout(row(self.every, None))
+        self.refresh()
+
+    def _next(self) -> list[Change]:
+        return [c for c in self.changes if not c.undone] or self.changes
+
+    def refresh(self) -> None:
+        for change, (name, undo) in zip(self.changes, self.rows, strict=True):
+            what = (
+                "undone"
+                if change.undone
+                else "new"
+                if change.before is None
+                else ""
+            )
+            name.setPlainText(
+                clean(change.name) + (f" ({what})" if what else "")
+            )
+            name.setToolTip(html.escape(clean(str(change.path))))
+            undo.setText("Redo" if change.undone else "Undo")
+            undo.setAccessibleName(
+                f"{undo.text()} changes to {clean(change.name)}"
+            )
+        self.every.setText(
+            "Redo all" if all(c.undone for c in self.changes) else "Undo all"
+        )
+
+
+class Conversation(QScrollArea):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAccessibleName("Conversation")
+        self.lines = QVBoxLayout()
+        self.lines.setContentsMargins(0, 0, S["gap"], 0)
+        self.lines.setSpacing(S["gap-group"])
+        self.empty = label(
+            "This chat is empty. Type a request below to start.", dim=True
+        )
+        self.empty.setWordWrap(True)
+        self.lines.addWidget(self.empty)
+        self.lines.addStretch(1)
+        inner = QWidget(objectName="log")
+        inner.setLayout(self.lines)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(inner)
+        # Stay at the end while things are added, unless the user scrolls back.
+        self._follow = True
+        bar = self.verticalScrollBar()
+        bar.actionTriggered.connect(self._scrolling)
+        bar.rangeChanged.connect(
+            lambda _low, high: self._follow and bar.setValue(high)
+        )
+
+    def _scrolling(self, _action) -> None:
+        bar = self.verticalScrollBar()
+        self._follow = bar.sliderPosition() == bar.maximum()
+
+    def add(self, widget: QWidget) -> None:
+        self.empty.hide()
+        self.lines.insertWidget(self.lines.count() - 1, widget)
+        QTimer.singleShot(30, self, self._to_end)
+
+    def _to_end(self) -> None:
+        if self._follow:
+            self.verticalScrollBar().setValue(
+                self.verticalScrollBar().maximum()
+            )

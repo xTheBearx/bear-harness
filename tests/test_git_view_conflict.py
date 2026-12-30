@@ -37,8 +37,7 @@ def _wait(pane, condition=lambda: True):
         time.sleep(0.005)  # Give the Git worker and its pipe readers a turn.
 
 
-@pytest.fixture
-def window(tmp_path, monkeypatch):
+def _diverged_project(tmp_path, monkeypatch):
     # Isolate Git writes and configuration, including the merge identity.
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
@@ -61,7 +60,12 @@ def window(tmp_path, monkeypatch):
     commit(INCOMING, "Increase the period on topic")
     repo.run("branch_switch", name="main")
     commit(CURRENT, "Double the period on main")
+    return project
 
+
+@pytest.fixture
+def window(tmp_path, monkeypatch):
+    project = _diverged_project(tmp_path, monkeypatch)
     app = QApplication.instance() or QApplication([])
     apply(app, "light")
     Site(name="manual", url="https://example.org", open_in="copy").save()
@@ -102,6 +106,15 @@ def _merge(pane):
     _wait(pane)
 
 
+def _answer_box(box, discard):
+    if discard:
+        for button in box.buttons():
+            if box.buttonRole(button) == QMessageBox.ButtonRole.DestructiveRole:
+                button.click()
+                return
+    box.reject()
+
+
 def _answer_discard(action, discard=False):
     """Answer the actual modal prompt in its nested event loop."""
     prompted = []
@@ -110,15 +123,7 @@ def _answer_discard(action, discard=False):
         box = QApplication.activeModalWidget()
         if isinstance(box, QMessageBox):
             prompted.append(box.text())
-            if discard:
-                for button in box.buttons():
-                    if (
-                        box.buttonRole(button)
-                        == QMessageBox.ButtonRole.DestructiveRole
-                    ):
-                        button.click()
-                        return
-            box.reject()
+            _answer_box(box, discard)
 
     QTimer.singleShot(0, respond)
     action()
@@ -143,9 +148,7 @@ def _switch_conflict_preview(pane):
     _wait(pane)
 
 
-def test_merge_edit_stage_continue_and_history(window):
-    pane = window.git
-    assert window.panes.currentWidget() is pane
+def _merge_from_branch_list(pane):
     pane.actions["branches"].trigger()
     pane.filter.setText("topic")
     _wait(pane)
@@ -160,6 +163,9 @@ def test_merge_edit_stage_continue_and_history(window):
     assert not pane.actions["stage_all"].isEnabled()
     assert pane.detail.currentWidget() is pane.conflict
     _switch_conflict_preview(pane)
+
+
+def _edit_result(pane):
     view = pane.conflict
     assert pane.resolve_menu.isEnabled() and view.isVisible()
     assert [area.toPlainText() for area in view.sources.values()] == [
@@ -174,7 +180,12 @@ def test_merge_edit_stage_continue_and_history(window):
     expected = CURRENT + "-- reviewed\n"
     assert view.dirty() and view.result.toPlainText() == expected
     assert not pane.actions["refresh"].isEnabled()
+    return expected
 
+
+def _keep_unstaged_edits(window, expected):
+    pane = window.git
+    view = pane.conflict
     _answer_discard(lambda: pane.sections.setCurrentText("History"))
     assert pane.mode == "changes" and pane.sections.currentText() == "Changes"
     other = window.project.parent / "other"
@@ -188,6 +199,10 @@ def test_merge_edit_stage_continue_and_history(window):
     assert view.dirty() and view.result.toPlainText() == expected
     assert "<<<<<<<" in (window.project / FILE).read_text()
 
+
+def _stage_and_continue(window, expected):
+    pane = window.git
+    view = pane.conflict
     QTest.mouseClick(view.buttons["manual"], Qt.MouseButton.LeftButton)
     _wait(pane)
     assert not view.dirty() and not any(
@@ -203,6 +218,15 @@ def test_merge_edit_stage_continue_and_history(window):
     _wait(pane)
     assert pane.status["operation"] == "" and not pane.operation_bar.isVisible()
     assert not pane.status["entries"]
+
+
+def test_merge_edit_stage_continue_and_history(window):
+    pane = window.git
+    assert window.panes.currentWidget() is pane
+    _merge_from_branch_list(pane)
+    expected = _edit_result(pane)
+    _keep_unstaged_edits(window, expected)
+    _stage_and_continue(window, expected)
     pane.actions["history"].trigger()
     _wait(pane)
     assert pane.mode == "history"

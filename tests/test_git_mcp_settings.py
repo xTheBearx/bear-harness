@@ -120,6 +120,28 @@ def test_add_git_does_not_overwrite_invalid_or_ambiguous_json(settings, text):
     assert settings.mcp.toPlainText() == text and not settings.mcp_file.exists()
 
 
+def _open_and_read_branch(backend, tmp_path, branch):
+    folder = tmp_path / f"{branch} project"
+    folder.mkdir()
+    subprocess.run(
+        ["git", "init", "-b", branch],
+        cwd=folder,
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    backend.set_project(folder)
+    wait_for(
+        lambda folder=folder: backend.agent and backend.agent.project == folder
+    )
+    assert backend.mcp.connected == 1 and len(backend.mcp.tools) == 9
+    call = backend.mcp.call("mcp:git:git_status", {})
+    result = asyncio.run_coroutine_threadsafe(call, backend.loop)
+    wait_for(result.done)
+    status = json.loads(result.result())
+    assert status["branch"] == branch
+
+
 @pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
 def test_saved_server_follows_project_switch_and_asks_for_approval(
     settings, tmp_path
@@ -137,27 +159,7 @@ def test_saved_server_follows_project_switch_and_asks_for_approval(
     backend.asked.connect(approve)
     try:
         for branch in ("first", "second"):
-            folder = tmp_path / f"{branch} project"
-            folder.mkdir()
-            subprocess.run(
-                ["git", "init", "-b", branch],
-                cwd=folder,
-                check=True,
-                capture_output=True,
-                timeout=10,
-            )
-            backend.set_project(folder)
-            wait_for(
-                lambda folder=folder: (
-                    backend.agent and backend.agent.project == folder
-                )
-            )
-            assert backend.mcp.connected == 1 and len(backend.mcp.tools) == 9
-            call = backend.mcp.call("mcp:git:git_status", {})
-            result = asyncio.run_coroutine_threadsafe(call, backend.loop)
-            wait_for(result.done)
-            status = json.loads(result.result())
-            assert status["branch"] == branch
+            _open_and_read_branch(backend, tmp_path, branch)
         assert approvals == ["Call mcp:git:git_status?"] * 2
     finally:
         backend.close()

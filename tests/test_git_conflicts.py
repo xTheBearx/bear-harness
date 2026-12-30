@@ -52,9 +52,7 @@ def editor():
     app.processEvents()
 
 
-def test_navigation_keyboard_mouse_and_versioned_result(editor):
-    requests = []
-    editor.resolve.connect(requests.append)
+def _verify_conflict_navigation(editor):
     assert not editor.dirty()
     assert not editor.buttons["manual"].isEnabled()
     for key, area in editor.sources.items():
@@ -71,6 +69,12 @@ def test_navigation_keyboard_mouse_and_versioned_result(editor):
     assert editor.position.text() == "1 of 2"
     QTest.mouseClick(editor.buttons["next"], Qt.MouseButton.LeftButton)
     QTest.mouseClick(editor.buttons["theirs"], Qt.MouseButton.LeftButton)
+
+
+def test_navigation_keyboard_mouse_and_versioned_result(editor):
+    requests = []
+    editor.resolve.connect(requests.append)
+    _verify_conflict_navigation(editor)
     assert editor.dirty() and editor.position.text() == "1 of 1"
     assert not requests and not editor.commands["manual"].isEnabled()
     modifiers = (
@@ -177,8 +181,7 @@ def test_repeated_hunks_focus_the_selected_occurrence_and_keep_missing_newline(
     assert editor.result.toPlainText() == "other\nmiddle\nsame"
 
 
-@pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
-def test_real_index_stages_and_resolution(editor, tmp_path):
+def _create_conflicted_index(tmp_path):
     def git(*args, data=b""):
         return subprocess.run(
             ["git", *args],
@@ -199,6 +202,12 @@ def test_real_index_stages_and_resolution(editor, tmp_path):
     git("update-index", "--index-info", data="".join(stages).encode())
     path = tmp_path / "file.txt"
     path.write_bytes(b"<<<<<<< HEAD\nlocal\n=======\nremote\n>>>>>>> branch\n")
+    return git, path
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
+def test_real_index_stages_and_resolution(editor, tmp_path):
+    git, path = _create_conflicted_index(tmp_path)
     repository = Repository(tmp_path)
     editor.load(repository.run("conflict", path=path.name))
     assert editor.sources["base"].toPlainText() == "original\n"
@@ -212,7 +221,7 @@ def test_real_index_stages_and_resolution(editor, tmp_path):
     assert git("show", ":file.txt") == path.read_bytes() == b"local\nremote\n"
 
 
-def test_binary_and_deleted_versions_have_explicit_whole_file_choices(editor):
+def test_binary_versions_have_explicit_whole_file_choices(editor):
     requests = []
     editor.resolve.connect(requests.append)
     editor.load(
@@ -237,6 +246,10 @@ def test_binary_and_deleted_versions_have_explicit_whole_file_choices(editor):
             "version": "image",
         }
 
+
+def test_deleted_version_allows_restore_or_delete(editor):
+    requests = []
+    editor.resolve.connect(requests.append)
     editor.load(detail(working=None, theirs=None))
     assert editor.result.isVisible() and not editor.dirty()
     assert "restore" in editor.message.text()
@@ -265,3 +278,25 @@ def test_theme_switch_keeps_resolution_and_fits_narrow_pane(editor):
             button = editor.buttons[name]
             assert button.isVisible() and button.toolTip()
             assert button.width() >= button.sizeHint().width()
+
+
+def test_conflict_navigation_buttons_have_one_live_header(editor):
+    previous, following = editor.buttons["previous"], editor.buttons["next"]
+    header = previous.parentWidget()
+    assert header is following.parentWidget() is editor.more.parentWidget()
+    assert editor.isAncestorOf(header)
+    for button, expected in [(following, "2 of 2"), (previous, "1 of 2")]:
+        button.click()
+        QApplication.processEvents()
+        assert editor.position.text() == expected
+
+
+def test_incomplete_custom_marker_blocks_never_stage(editor):
+    broken = SECOND.replace("=========", "=======")
+    editor.load(detail(working=broken))
+    assert not editor.buttons["next"].isEnabled()
+    assert "markers" in editor.message.text()
+    assert not editor.commands["manual"].isEnabled()
+    editor.result.setPlainText(SECOND)
+    editor.buttons["both"].click()
+    assert editor.commands["manual"].isEnabled()

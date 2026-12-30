@@ -199,14 +199,7 @@ class Selection:
 
     def changes(self, status: dict, conflict: bool) -> dict[str, bool]:
         kinds = {kind for kind, _ in self.keys}
-        entries = status.get("entries", ())
-        staged = any(
-            e["index"].strip() and e["index"] != "?" and not e["conflict"]
-            for e in entries
-        )
-        working = any(
-            e["worktree"].strip() and not e["conflict"] for e in entries
-        )
+        staged, working = _pending(status)
         can_commit = not conflict and not status.get("operation")
         return {
             "stage": bool(kinds) and kinds <= {"worktree", "untracked"},
@@ -219,6 +212,16 @@ class Selection:
             and (staged or self.amend),
             "amend": can_commit and bool(status.get("head")),
         }
+
+
+def _pending(status: dict) -> tuple[bool, bool]:
+    entries = status.get("entries", ())
+    staged = any(
+        e["index"].strip() and e["index"] != "?" and not e["conflict"]
+        for e in entries
+    )
+    working = any(e["worktree"].strip() and not e["conflict"] for e in entries)
+    return staged, working
 
 
 def _repository_rules(status, data, conflict):

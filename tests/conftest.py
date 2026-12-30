@@ -68,50 +68,51 @@ def harness_home(tmp_path, monkeypatch):
     monkeypatch.setenv("BEAR_HARNESS_HOME", str(tmp_path / "home"))
 
 
+class ChatHandler(BaseHTTPRequestHandler):
+    def _send(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        port = self.server.server_port
+        if self.path.startswith(("/framed", "/nested")):
+            inner = "framed" if self.path.startswith("/nested") else ""
+            host = "127.0.0.1" if inner else "localhost"
+            src = f"http://{host}:{port}/{inner}"
+            self._send(
+                f'<iframe width=750 height=450 src="{src}">'.encode(),
+                "text/html",
+            )
+        elif self.path.startswith("/slow"):
+            self.server.go_on.wait(
+                40
+            )  # like a page waiting for a smart card's PIN
+            self._send(PAGE, "text/html")
+        elif self.path.startswith("/login"):
+            self._send(
+                b"<textarea></textarea><input type=password>", "text/html"
+            )
+        else:
+            self._send(PAGE, "text/html")
+
+    def do_POST(self):
+        text = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        self.server.received.append(text)
+        time.sleep(self.server.delay)
+        self._send(self.server.replies.pop(0).encode(), "text/plain")
+
+    def log_message(self, *args):
+        pass
+
+
 @pytest.fixture
 def server():
     """A chat site whose replies come from server.replies; messages land in
     server.received."""
 
-    class Handler(BaseHTTPRequestHandler):
-        def _send(self, body, kind):
-            self.send_response(200)
-            self.send_header("Content-Type", f"{kind}; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self):
-            port = self.server.server_port
-            if self.path.startswith(("/framed", "/nested")):
-                inner = "framed" if self.path.startswith("/nested") else ""
-                host = "127.0.0.1" if inner else "localhost"
-                src = f"http://{host}:{port}/{inner}"
-                self._send(
-                    f'<iframe width=750 height=450 src="{src}">'.encode(),
-                    "text/html",
-                )
-            elif self.path.startswith("/slow"):
-                self.server.go_on.wait(
-                    40
-                )  # like a page waiting for a smart card's PIN
-                self._send(PAGE, "text/html")
-            elif self.path.startswith("/login"):
-                self._send(
-                    b"<textarea></textarea><input type=password>", "text/html"
-                )
-            else:
-                self._send(PAGE, "text/html")
-
-        def do_POST(self):
-            text = self.rfile.read(int(self.headers["Content-Length"])).decode()
-            self.server.received.append(text)
-            time.sleep(self.server.delay)
-            self._send(self.server.replies.pop(0).encode(), "text/plain")
-
-        def log_message(self, *args):
-            pass
-
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), ChatHandler)
     httpd.received, httpd.replies, httpd.delay = [], [], 0
     httpd.go_on = threading.Event()
     httpd.url = f"http://127.0.0.1:{httpd.server_port}/"
@@ -121,21 +122,20 @@ def server():
     httpd.shutdown()
 
 
-@pytest.fixture
-def card_site(tmp_path):
-    """A site that signs people in by certificate, and the certificates of a
-    work badge."""
-    if not shutil.which("openssl"):
-        pytest.skip("needs openssl")
+class Certificates:
+    """Generate the short-lived server and badge fixtures in a test folder."""
 
-    def openssl(*args):
+    def __init__(self, folder):
+        self.folder = folder
+
+    def openssl(self, *args):
         subprocess.run(
-            ["openssl", *args], cwd=tmp_path, check=True, capture_output=True
+            ["openssl", *args], cwd=self.folder, check=True, capture_output=True
         )
 
-    def issue(name, subject, *lines):
-        (tmp_path / "ext").write_text("\n".join(lines))
-        openssl(
+    def issue(self, name, subject, *lines):
+        (self.folder / "ext").write_text("\n".join(lines))
+        self.openssl(
             "req",
             "-newkey",
             "rsa:2048",
@@ -147,7 +147,10 @@ def card_site(tmp_path):
             "-subj",
             subject,
         )
-        openssl(
+        self.sign(name)
+
+    def sign(self, name):
+        self.openssl(
             "x509",
             "-req",
             "-in",
@@ -165,41 +168,53 @@ def card_site(tmp_path):
             f"{name}.pem",
         )
 
-    openssl(
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-keyout",
-        "ca.key",
-        "-out",
-        "ca.pem",
-        "-subj",
-        "/CN=Test CA",
-    )
-    issue("server", "/CN=localhost", "subjectAltName=DNS:localhost")
-    issue("mail", "/CN=DOE.JANE", "extendedKeyUsage=emailProtection")
-    issue(
-        "card",
-        "/CN=DOE.JANE",
-        "extendedKeyUsage=clientAuth,1.3.6.1.4.1.311.20.2.2",
-    )
+    def generate(self):
+        self.openssl(
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "ca.key",
+            "-out",
+            "ca.pem",
+            "-subj",
+            "/CN=Test CA",
+        )
+        self.issue("server", "/CN=localhost", "subjectAltName=DNS:localhost")
+        self.issue("mail", "/CN=DOE.JANE", "extendedKeyUsage=emailProtection")
+        self.issue(
+            "card",
+            "/CN=DOE.JANE",
+            "extendedKeyUsage=clientAuth,1.3.6.1.4.1.311.20.2.2",
+        )
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            body = (
-                PAGE
-                if self.connection.getpeercert()
-                else b"<h1>No certificate</h1>"
-            )
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(body)
 
-        def log_message(self, *args):
-            pass
+class CardHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (
+            PAGE
+            if self.connection.getpeercert()
+            else b"<h1>No certificate</h1>"
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def card_site(tmp_path):
+    """A site that signs people in by certificate, and the certificates of a
+    work badge."""
+    if not shutil.which("openssl"):
+        pytest.skip("needs openssl")
+
+    Certificates(tmp_path).generate()
 
     class Server(ThreadingHTTPServer):
         def finish_request(self, request, address):
@@ -214,7 +229,7 @@ def card_site(tmp_path):
     context.load_cert_chain(tmp_path / "server.pem", tmp_path / "server.key")
     context.load_verify_locations(tmp_path / "ca.pem")
     context.verify_mode = ssl.CERT_OPTIONAL
-    httpd = Server(("127.0.0.1", 0), Handler)
+    httpd = Server(("127.0.0.1", 0), CardHandler)
     httpd.url = f"https://localhost:{httpd.server_port}/"
     httpd.badge = [
         (tmp_path / f"{n}.pem", tmp_path / f"{n}.key") for n in ("mail", "card")
