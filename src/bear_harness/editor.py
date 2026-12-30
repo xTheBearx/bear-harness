@@ -7,7 +7,15 @@ import html
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QDir, QRect, QRegularExpression, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QDir,
+    QRect,
+    QRegularExpression,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -16,7 +24,7 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextDocument,
     QTextFormat,
-)  # fmt: skip
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -37,7 +45,7 @@ from PySide6.QtWidgets import (
     QTreeView,
     QVBoxLayout,
     QWidget,
-)  # fmt: skip
+)
 
 from .attach import Part
 from .editor_io import Reader, Source, Writer, read_bytes, write_bytes
@@ -82,11 +90,19 @@ class Gutter(QWidget):
         block = view.firstVisibleBlock()
         height = view.fontMetrics().height()
         while block.isValid():
-            top = view.blockBoundingGeometry(block).translated(view.contentOffset()).top()
+            top = (
+                view.blockBoundingGeometry(block)
+                .translated(view.contentOffset())
+                .top()
+            )
             if top > event.rect().bottom():
                 break
             area = QRect(0, int(top), self.width() - S["gap-group"], height)
-            painter.drawText(area, Qt.AlignmentFlag.AlignRight, view.line_name(block.blockNumber()))
+            painter.drawText(
+                area,
+                Qt.AlignmentFlag.AlignRight,
+                view.line_name(block.blockNumber()),
+            )
             block = block.next()
 
 
@@ -137,7 +153,7 @@ class CodeView(QPlainTextEdit):
 
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():
-            # Let the surrounding pane open local files instead of inserting their URLs.
+            # Let the pane open local files without inserting their URLs.
             event.ignore()
             return
         super().dragEnterEvent(event)
@@ -147,7 +163,10 @@ class CodeView(QPlainTextEdit):
 
     def _fit(self) -> None:
         digits = max(4, len(str(self.blockCount())) + 1)
-        width = self.fontMetrics().horizontalAdvance("0") * digits + 2 * S["gap-group"]
+        width = (
+            self.fontMetrics().horizontalAdvance("0") * digits
+            + 2 * S["gap-group"]
+        )
         self.setViewportMargins(width, 0, 0, 0)
         area = self.contentsRect()
         self.gutter.setGeometry(area.left(), area.top(), width, area.height())
@@ -164,7 +183,9 @@ class CodeView(QPlainTextEdit):
 
     def go_to(self, line: int) -> None:
         """Lines count from 1."""
-        self.setTextCursor(QTextCursor(self.document().findBlockByNumber(line - 1)))
+        self.setTextCursor(
+            QTextCursor(self.document().findBlockByNumber(line - 1))
+        )
         self.centerCursor()
 
     def tint(self, lines: dict[int, str]) -> None:
@@ -174,7 +195,9 @@ class CodeView(QPlainTextEdit):
         for index, color in lines.items():
             extra = QTextEdit.ExtraSelection()
             extra.format.setBackground(QColor(C[color]))
-            extra.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
+            extra.format.setProperty(
+                QTextFormat.Property.FullWidthSelection, True
+            )
             extra.cursor = QTextCursor(self.document().findBlockByNumber(index))
             out.append(extra)
         self.setExtraSelections(out)
@@ -192,9 +215,13 @@ class FileEditor(CodeView):
         self.load(source)
 
     def load(self, source: Source | None = None) -> None:
-        """Read the file, keeping the cursor and scroll position. Raises OSError."""
+        """Read the file and keep the cursor and scroll position."""
         source = source or Source.read(self.path)
-        self.disk, self.encoding, self.newline = source.data, source.encoding, source.newline
+        self.disk, self.encoding, self.newline = (
+            source.data,
+            source.encoding,
+            source.newline,
+        )
         spot = self.textCursor().position()
         scroll = self.verticalScrollBar().value()
         self._show(source.text)
@@ -206,18 +233,23 @@ class FileEditor(CodeView):
         self._mark_line()
 
     def _show(self, text: str) -> None:
-        """Replace only the lines that differ, so that Ctrl+Z can bring the old ones back."""
+        """Replace changed lines so Ctrl+Z can restore the originals."""
         old, new = self.document().toRawText().split("\u2029"), text.split("\n")
         if self._opened and old != new:
             most = min(len(old), len(new)) - 1
             top = next((i for i in range(most) if old[i] != new[i]), most)
             most -= top
-            end = next((i for i in range(most) if old[-1 - i] != new[-1 - i]), most)
+            end = next(
+                (i for i in range(most) if old[-1 - i] != new[-1 - i]), most
+            )
             cursor = QTextCursor(self.document().findBlockByNumber(top))
             last = self.document().findBlockByNumber(len(old) - end - 1)
             cursor.setPosition(last.position() + last.length() - 1, KEEP)
             cursor.insertText("\n".join(new[top : len(new) - end]))
-        if not self._opened or self.document().toRawText().split("\u2029") != new:
+        if (
+            not self._opened
+            or self.document().toRawText().split("\u2029") != new
+        ):
             self.setPlainText(text)
         self._opened = True
 
@@ -225,10 +257,12 @@ class FileEditor(CodeView):
         """The selected lines, or the whole file if nothing is selected."""
         if not self.textCursor().hasSelection():
             return Part(self.path)
-        return Part(self.path, self._selected_blocks()[0] + 1, self._selected_lines())
+        return Part(
+            self.path, self._selected_blocks()[0] + 1, self._selected_lines()
+        )
 
     def encoded(self) -> bytes:
-        # toPlainText() would turn no-break spaces into spaces; toRawText() keeps them.
+        # Only toRawText() preserves nonbreaking spaces.
         text = self.document().toRawText().replace("\u2029", "\n")
         return text.replace("\n", self.newline).encode(self.encoding)
 
@@ -254,7 +288,10 @@ class FileEditor(CodeView):
             self.insertPlainText(self._tab())
         elif event.key() == Qt.Key.Key_Backtab:
             self.unindent()
-        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers():
+        elif (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and not event.modifiers()
+        ):
             before = cursor.block().text()[: cursor.positionInBlock()]
             super().keyPressEvent(event)
             self.insertPlainText(re.match(r"[ \t]*", before)[0])
@@ -262,30 +299,47 @@ class FileEditor(CodeView):
             super().keyPressEvent(event)
 
     def _tab(self) -> str:
-        return "\t" if self.language.key == "make" else " " * self.language.indent
+        return (
+            "\t" if self.language.key == "make" else " " * self.language.indent
+        )
 
     def indent(self) -> None:
         self._each_line(lambda line: self._tab() + line if line else line)
 
     def unindent(self) -> None:
-        self._each_line(lambda s: re.sub(rf"^(\t| {{1,{self.language.indent}}})", "", s))
+        self._each_line(
+            lambda s: re.sub(rf"^(\t| {{1,{self.language.indent}}})", "", s)
+        )
 
     def duplicate_lines(self) -> None:
-        """Put a copy below the selected lines, and select the same part of it."""
+        """Copy the selected lines and select the same part of the copy."""
         lines, last = self._selected_lines(), self._selected_blocks()[1]
-        self._put(last, last, [self.document().findBlockByNumber(last).text(), *lines], lines)
+        self._put(
+            last,
+            last,
+            [self.document().findBlockByNumber(last).text(), *lines],
+            lines,
+        )
 
     def move_lines_up(self) -> None:
         first, last = self._selected_blocks()
         if first:
             above = self.document().findBlockByNumber(first - 1).text()
-            self._put(first - 1, last, [*self._selected_lines(), above], [above], back=True)
+            self._put(
+                first - 1,
+                last,
+                [*self._selected_lines(), above],
+                [above],
+                back=True,
+            )
 
     def move_lines_down(self) -> None:
         first, last = self._selected_blocks()
         if last + 1 < self.blockCount():
             below = self.document().findBlockByNumber(last + 1).text()
-            self._put(first, last + 1, [below, *self._selected_lines()], [below])
+            self._put(
+                first, last + 1, [below, *self._selected_lines()], [below]
+            )
 
     def delete_lines(self) -> None:
         first, last = self._selected_blocks()
@@ -299,18 +353,27 @@ class FileEditor(CodeView):
         cursor.removeSelectedText()
 
     def _lines(self, first: int, last: int) -> QTextCursor:
-        """A cursor that selects whole lines, without the end of the last one."""
+        """Select whole lines except the final line break."""
         cursor = QTextCursor(self.document().findBlockByNumber(first))
         block = self.document().findBlockByNumber(last)
         cursor.setPosition(block.position() + block.length() - 1, KEEP)
         return cursor
 
-    def _put(self, first: int, last: int, lines: list, moved: list, back: bool = False) -> None:
-        """Replace lines, and move the selection by the size of the lines in `moved`."""
+    def _put(
+        self,
+        first: int,
+        last: int,
+        lines: list,
+        moved: list,
+        back: bool = False,
+    ) -> None:
+        """Replace lines and shift the selection by the size of `moved`."""
         cursor = self.textCursor()
         spots = cursor.anchor(), cursor.position()
         # Qt counts some characters as two.
-        step = sum(len(s.encode("utf-16-le")) // 2 + 1 for s in moved) * (-1 if back else 1)
+        step = sum(len(s.encode("utf-16-le")) // 2 + 1 for s in moved) * (
+            -1 if back else 1
+        )
         self._lines(first, last).insertText("\n".join(lines))
         end = self.document().characterCount() - 1
         cursor = self.textCursor()
@@ -324,20 +387,29 @@ class FileEditor(CodeView):
             return
         lines = [s for s in self._selected_lines() if s.strip()]
         if lines and all(s.lstrip().startswith(mark) for s in lines):
-            self._each_line(lambda s: re.sub(rf"^(\s*){re.escape(mark)} ?", r"\1", s))
+            self._each_line(
+                lambda s: re.sub(rf"^(\s*){re.escape(mark)} ?", r"\1", s)
+            )
         else:
-            self._each_line(lambda s: re.sub(r"^(\s*)(?=\S)", rf"\g<1>{mark} ", s))
+            self._each_line(
+                lambda s: re.sub(r"^(\s*)(?=\S)", rf"\g<1>{mark} ", s)
+            )
 
     def _selected_blocks(self) -> tuple[int, int]:
         cursor = self.textCursor()
         document = self.document()
         first = document.findBlock(cursor.selectionStart())
-        last = document.findBlock(max(cursor.selectionStart(), cursor.selectionEnd() - 1))
+        last = document.findBlock(
+            max(cursor.selectionStart(), cursor.selectionEnd() - 1)
+        )
         return first.blockNumber(), last.blockNumber()
 
     def _selected_lines(self) -> list[str]:
         first, last = self._selected_blocks()
-        return [self.document().findBlockByNumber(i).text() for i in range(first, last + 1)]
+        return [
+            self.document().findBlockByNumber(i).text()
+            for i in range(first, last + 1)
+        ]
 
     def _each_line(self, change) -> None:
         first, last = self._selected_blocks()
@@ -352,7 +424,7 @@ class FileEditor(CodeView):
 
 
 class DiffView(CodeView):
-    """A proposed change: the whole file with removed and added lines coloured."""
+    """Show the file with proposed additions and removals highlighted."""
 
     def __init__(self, path: Path, before: str, after: str) -> None:
         self.names: list[str] = []
@@ -380,7 +452,9 @@ class DiffView(CodeView):
         self.setPlainText("\n".join(clean(s) for s in lines))
         self.tint(tints)
         if tints:
-            self.setTextCursor(QTextCursor(self.document().findBlockByNumber(min(tints))))
+            self.setTextCursor(
+                QTextCursor(self.document().findBlockByNumber(min(tints)))
+            )
 
     def line_name(self, index: int) -> str:
         return self.names[index] if index < len(self.names) else ""
@@ -391,7 +465,7 @@ class DiffView(CodeView):
 
 
 class ProjectFiles(QFileSystemModel):
-    """Look up badges at paint time so the model never caches old theme colours."""
+    """Look up badges at paint time to avoid caching old theme colours."""
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.DecorationRole and index.column() == 0:
@@ -403,7 +477,7 @@ class ProjectFiles(QFileSystemModel):
 
 
 class Blank(QWidget):
-    """A start page scoped to the project. Never open a recent file automatically."""
+    """Project start page. Recent files open only on request."""
 
     def __init__(self, pane: EditorPane) -> None:
         super().__init__()
@@ -412,7 +486,9 @@ class Blank(QWidget):
         self.recent.setAccessibleName("Recent files")
         self.recent.setFont(code_font())
         self.recent.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.recent.setMaximumHeight((S["list-row"] + S["gap-tight"]) * RECENT_LIMIT)
+        self.recent.setMaximumHeight(
+            (S["list-row"] + S["gap-tight"]) * RECENT_LIMIT
+        )
         self.recent.itemActivated.connect(
             lambda item: pane.open_async(item.data(Qt.ItemDataRole.UserRole))
         )
@@ -454,9 +530,11 @@ class Blank(QWidget):
 
 
 class EditorPane(QWidget):
-    """The code windows: each has a tab of its own, and they share the file list and buttons."""
+    """A tab per code window with a shared file list and toolbar."""
 
-    changed = Signal()  # the current file, its position or its saved state changed
+    changed = (
+        Signal()
+    )  # the current file, its position or its saved state changed
     attach = Signal(object)  # a Part to send along with the next request
     recovery_notice = Signal(str)
 
@@ -471,23 +549,56 @@ class EditorPane(QWidget):
         self.saved = settings()
         self.interactive = tabs is not None
         self.recovery: Recovery | None = None
+        self._setup_io()
+        self.zoom_percent = 100
+        self._setup_project_tree()
+        self.tabs = tabs or Tabs()
+        self.tabs.chosen.connect(self._chosen)
+        self.views = QStackedWidget()
+
+        self._setup_find_controls()
+        self._setup_find_bar()
+        self._setup_files_panel()
+        self._setup_splitter()
+        self.bar = EditBar(self)
+        self.changed.connect(self._refresh)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self.bar)
+        self.loading = button("Cancel opening", self.cancel_opens)
+        self.loading.hide()
+        outer.addWidget(self.loading)
+        outer.addWidget(self.splitter, 1)
+        changed(QApplication.instance()).connect(self._recolor)
+        self.new_window()
+
+    def _setup_io(self) -> None:
         self.saving = False
         self._writes: list[FileEditor] = []
         self.writer = Writer(self)
-        self.writer.finished.connect(self._written, Qt.ConnectionType.QueuedConnection)
+        self.writer.finished.connect(
+            self._written, Qt.ConnectionType.QueuedConnection
+        )
         self._save_feedback = QTimer(self)
         self._save_feedback.setSingleShot(True)
         self._save_feedback.timeout.connect(self._show_save)
         self.reader = Reader(self)
-        self.reader.finished.connect(self._read_done, Qt.ConnectionType.QueuedConnection)
+        self.reader.finished.connect(
+            self._read_done, Qt.ConnectionType.QueuedConnection
+        )
         self._ticket = 0
         self._pending: dict[int, tuple[Path, bytes | None]] = {}
-        self.zoom_percent = 100
 
+    def _setup_project_tree(self) -> None:
         self.model = ProjectFiles(self)
-        self.model.setOption(QFileSystemModel.Option.DontUseCustomDirectoryIcons)
+        self.model.setOption(
+            QFileSystemModel.Option.DontUseCustomDirectoryIcons
+        )
         self.model.setFilter(
-            QDir.Filter.AllEntries | QDir.Filter.NoDotAndDotDot | QDir.Filter.AllDirs
+            QDir.Filter.AllEntries
+            | QDir.Filter.NoDotAndDotDot
+            | QDir.Filter.AllDirs
         )
         self.tree = QTreeView()
         self.tree.setHeaderHidden(True)
@@ -496,23 +607,24 @@ class EditorPane(QWidget):
         self.tree.setIndentation(S["tree-indent"])
         self.tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.tree.setUniformRowHeights(True)
-        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.tree.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection
+        )
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
         self.tree.activated.connect(self._open_index)
         self.tree.clicked.connect(self._open_index)
 
-        self.projects = Combo(Qt.TextElideMode.ElideLeft)  # the end of a path says most
+        self.projects = Combo(
+            Qt.TextElideMode.ElideLeft
+        )  # the end of a path says most
         self.projects.setPlaceholderText("Choose a project folder")
         self.projects.setAccessibleName("Project folder")
         self.browse = button("Browse…")
         self.browse.setToolTip("Choose a project folder")
         self.browse.setAccessibleName("Choose a project folder")
 
-        self.tabs = tabs or Tabs()
-        self.tabs.chosen.connect(self._chosen)
-        self.views = QStackedWidget()
-
+    def _setup_find_controls(self) -> None:
         self.find_box, self.replace_box = QLineEdit(), QLineEdit()
         self.find_box.setPlaceholderText("Find")
         self.find_box.setAccessibleName("Find")
@@ -522,8 +634,13 @@ class EditorPane(QWidget):
         self.replace_box.setAccessibleName("Replace with")
         self.replace_box.returnPressed.connect(self.replace)
         self.found = label(dim=True)
-        self.found.setMinimumWidth(self.found.fontMetrics().horizontalAdvance("9999 of 9999+"))
-        self.match_case, self.whole_words = QCheckBox("Match case"), QCheckBox("Whole words")
+        self.found.setMinimumWidth(
+            self.found.fontMetrics().horizontalAdvance("9999 of 9999+")
+        )
+        self.match_case, self.whole_words = (
+            QCheckBox("Match case"),
+            QCheckBox("Whole words"),
+        )
         self.replace_row = QWidget()
         self.replace_row.setLayout(
             row(
@@ -532,20 +649,26 @@ class EditorPane(QWidget):
                 button("Replace all", self.replace_all),
             )
         )
+
+    def _setup_find_bar(self) -> None:
         bars = QVBoxLayout()
         bars.setContentsMargins(*([S["gap"]] * 4))
         bars.setSpacing(S["gap"])
         bars.addLayout(
             row(
-                self.find_box, self.found, button("Previous", self.find_back),
-                button("Next", self.find), button("Close", self.hide_find),
+                self.find_box,
+                self.found,
+                button("Previous", self.find_back),
+                button("Next", self.find),
+                button("Close", self.hide_find),
             )
-        )  # fmt: skip
+        )
         bars.addLayout(row(self.match_case, self.whole_words, None))
         bars.addWidget(self.replace_row)
         self.find_bar = panel("strip", bars)
         self.find_bar.hide()
 
+    def _setup_files_panel(self) -> None:
         files = QVBoxLayout()
         files.setContentsMargins(0, 0, 0, 0)
         files.setSpacing(0)
@@ -562,6 +685,8 @@ class EditorPane(QWidget):
         )
         files.addWidget(self.tree)
         self.files = panel("files", files)
+
+    def _setup_splitter(self) -> None:
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(0)
@@ -577,27 +702,19 @@ class EditorPane(QWidget):
         self.splitter.setStretchFactor(1, 1)
         width = self.saved.value("editor/width", S["side-panel"], type=int)
         width = max(S["rail"], min(width, S["page-fit"]))
-        self.splitter.setSizes([width, max(S["rail"], self.splitter.width() - width)])
+        self.splitter.setSizes(
+            [width, max(S["rail"], self.splitter.width() - width)]
+        )
         self.files.setVisible(self.saved.value("editor/files", True, type=bool))
         self.splitter.splitterMoved.connect(self._resized)
-        self.bar = EditBar(self)
-        self.changed.connect(self._refresh)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        outer.addWidget(self.bar)
-        self.loading = button("Cancel opening", self.cancel_opens)
-        self.loading.hide()
-        outer.addWidget(self.loading)
-        outer.addWidget(self.splitter, 1)
-        changed(QApplication.instance()).connect(self._recolor)
-        self.new_window()
 
     def _recolor(self) -> None:
         self.tree.viewport().update()
         for page in self.pages():
             if isinstance(page, CodeView):
-                self.tabs.set_icon(page, badge(page.path.suffix, page.language.key))
+                self.tabs.set_icon(
+                    page, badge(page.path.suffix, page.language.key)
+                )
 
     def _resized(self, *_args) -> None:
         self.saved.setValue("editor/width", self.splitter.sizes()[0])
@@ -621,7 +738,7 @@ class EditorPane(QWidget):
                 page.set_zoom(self.zoom_percent)
         self.changed.emit()
 
-    # --- project ----------------------------------------------------------------------
+    # --- project
 
     def set_project(self, root: Path) -> None:
         self.finish_recovery()
@@ -639,10 +756,14 @@ class EditorPane(QWidget):
             try:
                 self.recovery = Recovery(self.root)
             except (OSError, RuntimeError) as exc:
-                self.recovery_notice.emit(f"Crash recovery is unavailable. {exc}")
+                self.recovery_notice.emit(
+                    f"Crash recovery is unavailable. {exc}"
+                )
             else:
                 self.recovery.notice.connect(self.recovery_notice)
-                self.recovery.found.connect(self._recover, Qt.ConnectionType.QueuedConnection)
+                self.recovery.found.connect(
+                    self._recover, Qt.ConnectionType.QueuedConnection
+                )
                 self.recovery.scan()
 
     def finish_recovery(self) -> None:
@@ -656,9 +777,15 @@ class EditorPane(QWidget):
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText("Restore unsaved edits from the previous session?")
         box.setInformativeText("Files on disk stay unchanged until you save.")
-        box.setDetailedText("\n".join(clean(str(d.path.relative_to(self.root))) for d in drafts))
-        restore = box.addButton("Restore edits", QMessageBox.ButtonRole.AcceptRole)
-        discard = box.addButton("Discard edits", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDetailedText(
+            "\n".join(clean(str(d.path.relative_to(self.root))) for d in drafts)
+        )
+        restore = box.addButton(
+            "Restore edits", QMessageBox.ButtonRole.AcceptRole
+        )
+        discard = box.addButton(
+            "Discard edits", QMessageBox.ButtonRole.DestructiveRole
+        )
         later = box.addButton("Ask later", QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(restore)
         box.setEscapeButton(later)
@@ -715,13 +842,21 @@ class EditorPane(QWidget):
         if not self.root:
             return
         index = self.tree.indexAt(point)
-        chosen = Path(self.model.filePath(index)) if index.isValid() else self.root
+        chosen = (
+            Path(self.model.filePath(index)) if index.isValid() else self.root
+        )
         folder = chosen if chosen.is_dir() else chosen.parent
         menu = QMenu(self)
         if folder is not chosen:
-            menu.addAction("Send along with the request", lambda: self.attach.emit(Part(chosen)))
+            menu.addAction(
+                "Send along with the request",
+                lambda: self.attach.emit(Part(chosen)),
+            )
             menu.addSeparator()
-        for text, make in (("New file…", self.new_file), ("New folder…", self.new_folder)):
+        for text, make in (
+            ("New file…", self.new_file),
+            ("New folder…", self.new_folder),
+        ):
             action = QAction(text, menu)
             action.triggered.connect(lambda _=False, make=make: make(folder))
             menu.addAction(action)
@@ -736,7 +871,10 @@ class EditorPane(QWidget):
             return None
         path = folder / name
         if path.name != name or path.exists():
-            self.warn(f"{name} cannot be created: it exists already or is not a plain name.")
+            self.warn(
+                f"{name} cannot be created: it exists already "
+                "or is not a plain name."
+            )
             return None
         return path
 
@@ -746,7 +884,9 @@ class EditorPane(QWidget):
         return editor.path.parent if editor else self.root
 
     def new_file(self, folder: Path | None = None) -> None:
-        if self.root and (path := self._ask_name("New file", folder or self._folder())):
+        if self.root and (
+            path := self._ask_name("New file", folder or self._folder())
+        ):
             try:
                 path.touch(exist_ok=False)
             except OSError as e:
@@ -755,16 +895,20 @@ class EditorPane(QWidget):
                 self.open_async(path)
 
     def new_folder(self, folder: Path | None = None) -> None:
-        if self.root and (path := self._ask_name("New folder", folder or self._folder())):
+        if self.root and (
+            path := self._ask_name("New folder", folder or self._folder())
+        ):
             try:
                 path.mkdir()
             except OSError as e:
                 self.warn(str(e))
 
-    # --- files ------------------------------------------------------------------------
+    # --- files
 
     def warn(self, text: str) -> None:
-        box = QMessageBox(QMessageBox.Icon.Warning, "Bear Harness", text, parent=self)
+        box = QMessageBox(
+            QMessageBox.Icon.Warning, "Bear Harness", text, parent=self
+        )
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.exec()
 
@@ -789,13 +933,17 @@ class EditorPane(QWidget):
             self.views.setCurrentWidget(page)
             self.changed.emit()
 
-    def _add(self, page: QWidget, name: str, on_close, after: QWidget | None = None) -> None:
+    def _add(
+        self, page: QWidget, name: str, on_close, after: QWidget | None = None
+    ) -> None:
         if isinstance(page, CodeView):
             page.zoom_requested.connect(self.zoom_by)
             page.set_zoom(self.zoom_percent)
         self.views.addWidget(page)
         pages = self.pages()
-        self.tabs.add(page, name, on_close, after or (pages[-1] if pages else None))
+        self.tabs.add(
+            page, name, on_close, after or (pages[-1] if pages else None)
+        )
         self._tidy()
 
     def _remove(self, page: QWidget) -> None:
@@ -822,7 +970,7 @@ class EditorPane(QWidget):
                 page.populate(self.root, self.recent_files())
 
     def new_window(self) -> Blank:
-        """Add an empty code window. The next file that is opened there goes into it."""
+        """Add an empty code window for the next file opened here."""
         page = Blank(self)
         self._add(page, "Code", self.close_page)
         return page
@@ -840,7 +988,9 @@ class EditorPane(QWidget):
         """Show only files that belong to the open project."""
         if not self.root:
             return []
-        return [Path(p) for p in self._recent() if Path(p).is_relative_to(self.root)]
+        return [
+            Path(p) for p in self._recent() if Path(p).is_relative_to(self.root)
+        ]
 
     def open_file(self) -> None:
         if not self.root:
@@ -886,7 +1036,7 @@ class EditorPane(QWidget):
             self.tabs.choose(editor)
             editor.setFocus()
             return
-        # A refresh of a just-closed tab must not swallow a request to reopen it.
+        # A pending refresh must allow a closed tab to reopen.
         for ticket, (pending, data) in list(self._pending.items()):
             if path == pending and data is not None:
                 del self._pending[ticket]
@@ -895,12 +1045,14 @@ class EditorPane(QWidget):
         self.loading.show()
 
     def refresh_files_async(self) -> None:
-        """Reload unedited files on focus changes without blocking the event loop."""
+        """Reload unedited files asynchronously on focus changes."""
         for editor in self.editors():
             if not editor.dirty and editor not in self._writes:
                 self._schedule(editor.path, editor.disk)
 
-    def _read_done(self, ticket: int, path: Path, result: Source | Exception) -> None:
+    def _read_done(
+        self, ticket: int, path: Path, result: Source | Exception
+    ) -> None:
         if ticket not in self._pending:
             return  # a cancelled request or a previous project
         _, expected = self._pending.pop(ticket)
@@ -927,7 +1079,7 @@ class EditorPane(QWidget):
             self.changed.emit()
 
     def open(self, path: Path, source: Source | None = None) -> None:
-        """Use a completed read, or synchronously load a file needed immediately."""
+        """Use a completed read or load an urgent file synchronously."""
         if source is None:
             path = path.resolve()
         editor = self.editor_for(path)
@@ -944,14 +1096,22 @@ class EditorPane(QWidget):
             here = self.views.currentWidget()
             self._add(editor, path.name, self.close_page, here)
             self.tabs.set_icon(editor, badge(path.suffix, editor.language.key))
-            editor.document().modificationChanged.connect(lambda *_: self._title(editor))
+            editor.document().modificationChanged.connect(
+                lambda *_: self._title(editor)
+            )
             editor.textChanged.connect(lambda: self._draft(editor))
             editor.cursorPositionChanged.connect(self.changed.emit)
             editor.selectionChanged.connect(self.bar.refresh)
-            editor.document().undoAvailable.connect(lambda *_: self.bar.refresh())
-            editor.document().redoAvailable.connect(lambda *_: self.bar.refresh())
+            editor.document().undoAvailable.connect(
+                lambda *_: self.bar.refresh()
+            )
+            editor.document().redoAvailable.connect(
+                lambda *_: self.bar.refresh()
+            )
             editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            editor.customContextMenuRequested.connect(lambda at: self._right_click(editor, at))
+            editor.customContextMenuRequested.connect(
+                lambda at: self._right_click(editor, at)
+            )
             self._wrap(editor)
             self._title(editor)
             self.tabs.choose(editor)
@@ -962,7 +1122,11 @@ class EditorPane(QWidget):
 
     def _title(self, editor: FileEditor) -> None:
         self._draft(editor)
-        self.tabs.name(editor, editor.path.name + (" *" if editor.dirty else ""), str(editor.path))
+        self.tabs.name(
+            editor,
+            editor.path.name + (" *" if editor.dirty else ""),
+            str(editor.path),
+        )
         self.changed.emit()
 
     def save_async(self) -> None:
@@ -993,7 +1157,11 @@ class EditorPane(QWidget):
             tool.setText(action.text())
             return
         tool.setToolButtonStyle(style.ToolButtonTextOnly)
-        tool.setText({"busy": "◐ Saving…", "pass": "✓ Saved", "fail": "✕ Not saved"}[state])
+        tool.setText(
+            {"busy": "◐ Saving…", "pass": "✓ Saved", "fail": "✕ Not saved"}[
+                state
+            ]
+        )
         if state != "busy":
             self._save_feedback.start(M["outcome-ms"])
 
@@ -1005,19 +1173,23 @@ class EditorPane(QWidget):
             self._written(None, exc)
             return
         # Place Qt's undo marker at the snapshot, before any further typing.
-        # The pending flag keeps the tab visibly dirty until the commit succeeds.
+        # Keep the dirty marker visible until the commit succeeds.
         editor.saving = True
         editor.document().setModified(False)
         self.writer.start(editor.path, editor.disk, data)
 
     def _written(
-        self, data: bytes | None, error: OSError | UnicodeEncodeError | bytes | None
+        self,
+        data: bytes | None,
+        error: OSError | UnicodeEncodeError | bytes | None,
     ) -> None:
-        """A conflict is answered on the GUI thread and checked again before committing."""
+        """Resolve conflicts on the GUI thread and recheck before commit."""
         editor = self._writes[0]
         if isinstance(error, bytes):
             if self.confirm(
-                f"{editor.path.name} was changed outside the editor. Overwrite it?", "Overwrite"
+                f"{editor.path.name} was changed outside the editor. "
+                "Overwrite it?",
+                "Overwrite",
             ):
                 self.writer.start(editor.path, error, data)
                 return
@@ -1035,7 +1207,7 @@ class EditorPane(QWidget):
                 return
             state = "pass"
         if editor.saving:
-            # An aborted snapshot is never the saved position, including after Undo.
+            # Undo must never mark an aborted snapshot as saved.
             editor.saving = False
             editor.document().setModified(False)
             editor.document().setModified(True)
@@ -1051,7 +1223,9 @@ class EditorPane(QWidget):
         try:
             on_disk = read_bytes(editor.path) if editor.path.exists() else None
             if on_disk not in (None, editor.disk) and not self.confirm(
-                f"{editor.path.name} was changed outside the editor. Overwrite it?", "Overwrite"
+                f"{editor.path.name} was changed outside the editor. "
+                "Overwrite it?",
+                "Overwrite",
             ):
                 return False
             editor.save()
@@ -1064,7 +1238,9 @@ class EditorPane(QWidget):
         return all(self.save(e) for e in self.editors() if e.dirty)
 
     def confirm(self, text: str, yes: str) -> bool:
-        box = QMessageBox(QMessageBox.Icon.Question, "Bear Harness", text, parent=self)
+        box = QMessageBox(
+            QMessageBox.Icon.Question, "Bear Harness", text, parent=self
+        )
         box.setTextFormat(Qt.TextFormat.PlainText)
         accept = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
@@ -1082,7 +1258,10 @@ class EditorPane(QWidget):
             return True
         names = ", ".join(e.path.name for e in dirty)
         box = QMessageBox(
-            QMessageBox.Icon.Question, "Bear Harness", f"Save changes to {names}?", parent=self
+            QMessageBox.Icon.Question,
+            "Bear Harness",
+            f"Save changes to {names}?",
+            parent=self,
         )
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setInformativeText(why)
@@ -1098,7 +1277,9 @@ class EditorPane(QWidget):
 
     def can_close(self) -> bool:
         page = self.views.currentWidget()
-        return page is not self.diff and (len(self.pages()) > 1 or not isinstance(page, Blank))
+        return page is not self.diff and (
+            len(self.pages()) > 1 or not isinstance(page, Blank)
+        )
 
     def close_page(self, page: QWidget | None = None) -> None:
         page = page or self.views.currentWidget()
@@ -1111,7 +1292,8 @@ class EditorPane(QWidget):
             isinstance(page, FileEditor)
             and page.dirty
             and not self.confirm(
-                f"Close {page.path.name} and lose its unsaved changes?", "Close without saving"
+                f"Close {page.path.name} and lose its unsaved changes?",
+                "Close without saving",
             )
         ):
             return
@@ -1136,33 +1318,39 @@ class EditorPane(QWidget):
                 pass  # deleted; keep showing the text so it can be saved again
 
     def show_disk(self, path: Path) -> None:
-        """Show a file as it is on disk, dropping unsaved changes. Close it if it is gone."""
+        """Discard edits and reload from disk. Close a missing file."""
         if editor := self.editor_for(path):
             try:
                 editor.load()
             except FileNotFoundError:
                 self._remove(editor)
 
-    # --- proposed changes -------------------------------------------------------------
+    # --- proposed changes
 
     def show_diff(self, path: Path, before: str, after: str) -> DiffView:
         self.close_diff()
         self.diff = DiffView(path, before, after)
         self.diff.selectionChanged.connect(self.bar.refresh)
         self._wrap(self.diff)
-        self._add(self.diff, f"{path.name} (proposed)", None, self.editor_for(path))
-        self.tabs.set_icon(self.diff, badge(path.suffix, self.diff.language.key))
+        self._add(
+            self.diff, f"{path.name} (proposed)", None, self.editor_for(path)
+        )
+        self.tabs.set_icon(
+            self.diff, badge(path.suffix, self.diff.language.key)
+        )
         self.tabs.choose(self.diff)
         return self.diff
 
     def close_diff(self) -> None:
         if diff := self.diff:
-            if self.tabs.page() is diff and (editor := self.editor_for(diff.path)):
+            if self.tabs.page() is diff and (
+                editor := self.editor_for(diff.path)
+            ):
                 self.tabs.choose(editor)
             self.diff = None
             self._remove(diff)
 
-    # --- editing ----------------------------------------------------------------------
+    # --- editing
 
     def on(self, name: str):
         """A function that does something with the file that is open."""
@@ -1198,7 +1386,9 @@ class EditorPane(QWidget):
     def go_to_line(self) -> None:
         if tab := self.view():
             now, last = tab.textCursor().blockNumber() + 1, tab.blockCount()
-            line, ok = QInputDialog.getInt(self, "Go to line", f"Line, 1 to {last}:", now, 1, last)
+            line, ok = QInputDialog.getInt(
+                self, "Go to line", f"Line, 1 to {last}:", now, 1, last
+            )
             if ok:
                 tab.go_to(line)
                 tab.setFocus()
@@ -1207,14 +1397,18 @@ class EditorPane(QWidget):
         if editor := self.current():
             self.attach.emit(editor.part())
 
-    # --- find and replace -------------------------------------------------------------
+    # --- find and replace
 
     def show_find(self, replace: bool = False) -> None:
         self.find_bar.show()
         self.replace_row.setVisible(replace)
         self.found.setText("")
         tab = self.view()
-        if tab and "\u2029" not in (text := tab.textCursor().selectedText()) and text:
+        if (
+            tab
+            and "\u2029" not in (text := tab.textCursor().selectedText())
+            and text
+        ):
             self.find_box.setText(text)
         self.find_box.setFocus()
         self.find_box.selectAll()
@@ -1241,7 +1435,11 @@ class EditorPane(QWidget):
     def _flags(self) -> QTextDocument.FindFlag:
         """Qt goes by this, whatever the expression says."""
         case = self.match_case.isChecked()
-        return QTextDocument.FindFlag.FindCaseSensitively if case else QTextDocument.FindFlag(0)
+        return (
+            QTextDocument.FindFlag.FindCaseSensitively
+            if case
+            else QTextDocument.FindFlag(0)
+        )
 
     def find(self, back: bool = False) -> None:
         tab = self.view()
@@ -1280,9 +1478,14 @@ class EditorPane(QWidget):
         if not editor or not self.find_box.text():
             return
         cursor = editor.textCursor()
-        match = editor.document().find(self._sought(), cursor.selectionStart(), self._flags())
+        match = editor.document().find(
+            self._sought(), cursor.selectionStart(), self._flags()
+        )
         places = (cursor.selectionStart(), cursor.selectionEnd())
-        if cursor.hasSelection() and places == (match.selectionStart(), match.selectionEnd()):
+        if cursor.hasSelection() and places == (
+            match.selectionStart(),
+            match.selectionEnd(),
+        ):
             cursor.insertText(self.replace_box.text())
         self.find()
 

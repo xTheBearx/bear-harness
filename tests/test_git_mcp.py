@@ -16,9 +16,21 @@ from bear_harness.git_mcp import _Session, create_server
 from bear_harness.mcp_client import McpTools
 from bear_harness.tools import ToolError
 
-pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("git"), reason="Git is not installed"
+)
 
-READS = {"status", "diff", "log", "show", "conflict", "remotes", "branches", "tags", "stashes"}
+READS = {
+    "status",
+    "diff",
+    "log",
+    "show",
+    "conflict",
+    "remotes",
+    "branches",
+    "tags",
+    "stashes",
+}
 WRITES = {
     "init",
     "clone",
@@ -55,7 +67,12 @@ WRITES = {
 
 def git(folder, *args):
     return subprocess.run(
-        ["git", *args], cwd=folder, text=True, capture_output=True, check=True, timeout=10
+        ["git", *args],
+        cwd=folder,
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=10,
     ).stdout.strip()
 
 
@@ -88,7 +105,9 @@ async def error(client, tool_name, **kwargs):
     return result.content[0].text
 
 
-async def test_stdio_read_only_by_default_and_harness_approves_each_call(repo, tmp_path):
+async def test_stdio_read_only_by_default_and_harness_approves_each_call(
+    repo, tmp_path
+):
     class UI:
         approvals = []
 
@@ -100,8 +119,13 @@ async def test_stdio_read_only_by_default_and_harness_approves_each_call(repo, t
             pytest.fail(text)
 
     config = tmp_path / "mcp.json"
-    command = {"command": sys.executable, "args": ["-m", "bear_harness.git_mcp"]}
-    config.write_text(json.dumps({"mcpServers": {"git": command}}), encoding="utf-8")
+    command = {
+        "command": sys.executable,
+        "args": ["-m", "bear_harness.git_mcp"],
+    }
+    config.write_text(
+        json.dumps({"mcpServers": {"git": command}}), encoding="utf-8"
+    )
     ui = UI()
     async with McpTools(config, repo, ui) as tools:
         assert set(tools.tools) == {f"mcp:git:git_{name}" for name in READS}
@@ -132,7 +156,9 @@ async def test_harness_git_writes_require_individual_approval(repo, tmp_path):
         "command": sys.executable,
         "args": ["-I", "-m", "bear_harness.git_mcp", "--allow-write"],
     }
-    config.write_text(json.dumps({"mcpServers": {"custom": command}}), encoding="utf-8")
+    config.write_text(
+        json.dumps({"mcpServers": {"custom": command}}), encoding="utf-8"
+    )
     ui = UI()
     (repo / "new").write_text("new")
     async with McpTools(config, repo, ui) as tools:
@@ -145,7 +171,9 @@ async def test_harness_git_writes_require_individual_approval(repo, tmp_path):
         assert git(repo, "diff", "--cached", "--name-only") == "new"
 
 
-async def test_stdio_write_switch_uses_explicit_project_not_client_directory(tmp_path):
+async def test_stdio_write_switch_uses_explicit_project_not_client_directory(
+    tmp_path,
+):
     folder = tmp_path / "selected project"
     folder.mkdir()
     server = StdioServerParameters(
@@ -160,6 +188,33 @@ async def test_stdio_write_switch_uses_explicit_project_not_client_directory(tmp
         assert (folder / ".git").is_dir() and not (tmp_path / ".git").exists()
 
 
+async def test_every_registration_has_the_expected_permissions(repo):
+    network = {"clone", "fetch", "pull", "push"}
+    ordinary_writes = {
+        "init",
+        "stage",
+        "unstage",
+        "branch_create",
+        "branch_switch",
+        "branch_rename",
+        "tag_create",
+        "stash_save",
+        "stash_apply",
+    }
+    async with Client(create_server(repo, allow_write=True)) as client:
+        tools = (await client.list_tools()).tools
+        for tool in tools:
+            name = tool.name.removeprefix("git_")
+            hints = tool.annotations
+            assert hints.read_only_hint == (name in READS), name
+            assert hints.open_world_hint == (name in network), name
+            destructive = name in WRITES - ordinary_writes
+            assert hints.destructive_hint == destructive, name
+            if destructive:
+                confirm = tool.input_schema["properties"]["confirm"]
+                assert confirm["default"] is False, name
+
+
 async def test_typed_discovery_changes_and_confirmations(repo):
     async with Client(create_server(repo, allow_write=True)) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
@@ -167,7 +222,10 @@ async def test_typed_discovery_changes_and_confirmations(repo):
         assert tools["git_status"].annotations.read_only_hint
         assert tools["git_push"].annotations.open_world_hint
         assert tools["git_discard"].annotations.destructive_hint
-        assert "manual" in tools["git_resolve"].input_schema["properties"]["choice"]["enum"]
+        assert (
+            "manual"
+            in tools["git_resolve"].input_schema["properties"]["choice"]["enum"]
+        )
 
         path = repo / "test file"
         path.write_bytes(b"edited\n")
@@ -176,9 +234,13 @@ async def test_typed_discovery_changes_and_confirmations(repo):
         assert path.read_bytes() == b"edited\n"
         await ok(client, "stage", paths=[path.name])
         assert "+edited" in (await ok(client, "diff", mode="staged"))["text"]
-        assert "confirm" in await error(client, "commit", message="Replace", amend=True)
+        assert "confirm" in await error(
+            client, "commit", message="Replace", amend=True
+        )
         await ok(client, "commit", message="Update")
-        assert (await ok(client, "log", limit=1))["commits"][0]["subject"] == "Update"
+        assert (await ok(client, "log", limit=1))["commits"][0][
+            "subject"
+        ] == "Update"
         assert (await ok(client, "show"))["files"] == [path.name]
         assert git(repo, "rev-list", "--count", "HEAD") == "2"
 
@@ -196,7 +258,7 @@ async def test_project_scope_is_fixed_and_paths_cannot_escape(repo):
         assert git(repo, "status", "--porcelain") == ""
 
 
-async def test_remote_confirmation_pins_the_actual_destination_and_hides_credentials(
+async def test_remote_confirmation_pins_destination_and_hides_credentials(
     repo, monkeypatch
 ):
     pushes = []
@@ -206,22 +268,45 @@ async def test_remote_confirmation_pins_the_actual_destination_and_hides_credent
         return {"message": "sent"}
 
     monkeypatch.setattr(Repository, "_do_push", push)
-    git(repo, "remote", "add", "bad", "https://example:private@host.invalid/repo?key=value")
+    git(
+        repo,
+        "remote",
+        "add",
+        "bad",
+        "https://example:private@host.invalid/repo?key=value",
+    )
     target = "https://example.invalid/project.git"
     async with Client(create_server(repo, allow_write=True)) as client:
         remotes = await ok(client, "remotes")
         assert "private" not in str(remotes) and "key=value" not in str(remotes)
         refusal = await error(
-            client, "remote_add", name="origin", url="https://private@host.invalid/r", confirm=True
+            client,
+            "remote_add",
+            name="origin",
+            url="https://private@host.invalid/r",
+            confirm=True,
         )
         assert "private" not in refusal and git(repo, "remote") == "bad"
         await ok(client, "remote_add", name="origin", url=target, confirm=True)
-        assert "confirm" in await error(client, "push", remote="origin", destination=target)
+        assert "confirm" in await error(
+            client, "push", remote="origin", destination=target
+        )
         assert not pushes
-        await ok(client, "push", remote="origin", destination=target, confirm=True)
+        await ok(
+            client, "push", remote="origin", destination=target, confirm=True
+        )
         assert len(pushes) == 1 and pushes[0]["remote"] == "origin"
-        git(repo, "remote", "set-url", "--push", "origin", "https://other.invalid/repo")
-        why = await error(client, "push", remote="origin", destination=target, confirm=True)
+        git(
+            repo,
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "https://other.invalid/repo",
+        )
+        why = await error(
+            client, "push", remote="origin", destination=target, confirm=True
+        )
         assert "push_url" in why and len(pushes) == 1
 
 
@@ -237,17 +322,28 @@ async def test_resolve_conflict_requires_current_version_and_confirmation(repo):
         await error(client, "merge", ref="other", confirm=True)
         assert (await ok(client, "status"))["operation"] == "merge"
         current = await ok(client, "conflict", path=path.name)
-        assert current["ours"] == "our change\n" and current["theirs"] == "their change\n"
+        assert (
+            current["ours"] == "our change\n"
+            and current["theirs"] == "their change\n"
+        )
         resolution = dict(
-            path=path.name, choice="manual", text="merged\n", version=current["version"]
+            path=path.name,
+            choice="manual",
+            text="merged\n",
+            version=current["version"],
         )
         assert "confirm" in await error(client, "resolve", **resolution)
         path.write_bytes(b"my later edit\n")
         await error(client, "resolve", **resolution, confirm=True)
         assert path.read_bytes() == b"my later edit\n"
-        resolution["version"] = (await ok(client, "conflict", path=path.name))["version"]
+        resolution["version"] = (await ok(client, "conflict", path=path.name))[
+            "version"
+        ]
         await ok(client, "resolve", **resolution, confirm=True)
-        assert path.read_bytes() == b"merged\n" and git(repo, "ls-files", "-u") == ""
+        assert (
+            path.read_bytes() == b"merged\n"
+            and git(repo, "ls-files", "-u") == ""
+        )
         await ok(client, "continue", confirm=True)
         assert (await ok(client, "status"))["operation"] == ""
 

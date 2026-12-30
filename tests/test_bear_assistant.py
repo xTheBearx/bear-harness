@@ -10,7 +10,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractSlider, QApplication
 
 from bear_harness import debug, dialogs, theme
-from bear_harness.assistant import AskBox, AssistantPanel, Conversation, TextBlock
+from bear_harness.assistant import (
+    AskBox,
+    AssistantPanel,
+    Conversation,
+    TextBlock,
+)
 from bear_harness.attach import Part
 from bear_harness.hdl import HdlSettings
 from bear_harness.preferences import theme_mode
@@ -42,12 +47,18 @@ def test_settings_filters_and_only_applies_confirmed_changes():
     dialog.search.setText("vhdl standard")
     assert dialog.standard.isVisible()
     dialog.hcomp.setFocus()
-    QTest.keyClick(dialog.hcomp, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(
+        dialog.hcomp, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier
+    )
     assert dialog.search.hasSelectedText()
     dialog.search.setText("nonexistent")
     assert dialog.empty.isVisible()
     QTest.keyClick(dialog.search, Qt.Key.Key_Escape)
-    assert dialog.isVisible() and not dialog.search.text() and dialog.theme.isVisible()
+    assert (
+        dialog.isVisible()
+        and not dialog.search.text()
+        and dialog.theme.isVisible()
+    )
 
     applied = []
     dialog.applied.connect(lambda: applied.append(dialog.site_changed))
@@ -56,7 +67,10 @@ def test_settings_filters_and_only_applies_confirmed_changes():
     dialog.other.click()
     wait_for(lambda: applied)
     assert applied == [True] and dialog.isVisible()
-    assert theme_mode() == "light" and load_site("duck").url == "https://example.com/chat"
+    assert (
+        theme_mode() == "light"
+        and load_site("duck").url == "https://example.com/chat"
+    )
     dialog.theme.setCurrentText("Dark")
     dialog.reject()
     assert theme_mode() == "light"
@@ -105,7 +119,9 @@ def test_file_suggestion_after_emoji_keeps_text_to_right_of_cursor():
     ask.setPlainText("First line\nTry 🐻 @📁abTAIL")
     cursor = ask.textCursor()
     cursor.movePosition(QTextCursor.MoveOperation.End)
-    cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.MoveAnchor, 4)
+    cursor.movePosition(
+        QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.MoveAnchor, 4
+    )
     ask.setTextCursor(cursor)
     assert ask._typed() == "📁ab"
     ask._insert("📁abc file.vhd")
@@ -121,7 +137,9 @@ def test_many_parts_scroll_without_hiding_send(tmp_path):
         panel.add_part(Part(tmp_path / f"{'long' * 20}{i}.vhd"))
     wait_for(lambda: panel.attachments.verticalScrollBar().maximum() > 0)
     assert panel.ask.tabChangesFocus()
-    assert panel.height() <= 480 and panel.rect().contains(panel.send_button.geometry())
+    assert panel.height() <= 480 and panel.rect().contains(
+        panel.send_button.geometry()
+    )
     panel.set_problem("Select a project")
     assert panel.send_button.toolTip() == "Select a project"
     assert len(panel.take_parts()) == 9 and not panel.attachments.isVisible()
@@ -149,7 +167,9 @@ def test_conversation_follows_new_messages_only_when_at_bottom():
     convo.close()
 
 
-def test_debug_does_not_block_on_git_and_clear_works_with_selection(monkeypatch):
+def test_debug_does_not_block_on_git_and_clear_works_with_selection(
+    monkeypatch,
+):
     workers = []
 
     def version():

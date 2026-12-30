@@ -1,3 +1,5 @@
+"""Local MCP tools for testing success and failure responses."""
+
 from mcp.server import MCPServer
 
 server = MCPServer("demo")

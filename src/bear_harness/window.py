@@ -7,7 +7,12 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QDesktopServices,
+    QGuiApplication,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -25,7 +30,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
-)  # fmt: skip
+)
 from shiboken6 import delete
 
 from .assistant import AssistantPanel, ChangesCard
@@ -44,7 +49,18 @@ from .preferences import settings
 from .record import log
 from .sites import PLACES, Site, SiteError, load_site, site_names
 from .tabs import Tabs
-from .theme import Combo, Dot, Elided, S, app_icon, button, changed, label, panel, row
+from .theme import (
+    Combo,
+    Dot,
+    Elided,
+    S,
+    app_icon,
+    button,
+    changed,
+    label,
+    panel,
+    row,
+)
 from .tools import Change
 from .webview import Profiles, WebTab
 
@@ -64,16 +80,24 @@ LATER = {
 
 ELSEWHERE = {
     "edge": "This website is open in its own Edge window.\n\n"
-    "Sign in there, and keep that window open. Everything else works the same from here.",
+    "Sign in there, and keep that window open. Everything else works the "
+    "same from here.",
     "extension": "This website is open in your everyday browser.\n\n"
-    "Press Allow there to connect. That gives this program access to the whole browser,\n"
+    "Press Allow there to connect. That gives this program access to the "
+    "whole browser,\n"
     "with everything you are signed in to. It uses only this website's tab.",
-    "copy": "You carry the messages: paste each one into the AI's chat, then copy its reply.\n\n"
-    "Open the website in any browser and start a new chat there. Then type your request here.",
+    "copy": "You carry the messages: paste each one into the AI's chat, "
+    "then copy its reply.\n\n"
+    "Open the website in any browser and start a new chat there. Then "
+    "type your request here.",
 }
 
 
-DRIVERS = {"edge": WindowDriver, "extension": ExtensionDriver, "copy": PasteDriver}
+DRIVERS = {
+    "edge": WindowDriver,
+    "extension": ExtensionDriver,
+    "copy": PasteDriver,
+}
 
 
 class AwayTab(QWidget):
@@ -83,14 +107,20 @@ class AwayTab(QWidget):
         super().__init__()
         self.site_name = site.name if site else ""
         self.driver = DRIVERS[site.open_in](site) if site else None
-        words = label(ELSEWHERE[site.open_in] if site else "Choose a website above.", dim=True)
+        words = label(
+            ELSEWHERE[site.open_in] if site else "Choose a website above.",
+            dim=True,
+        )
         words.setWordWrap(True)
         words.setAlignment(Qt.AlignmentFlag.AlignCenter)
         column = QVBoxLayout(self)
         column.addStretch(1)
         column.addWidget(words)
         if site and site.open_in == "copy":
-            visit = button("Open the website", lambda: QDesktopServices.openUrl(QUrl(site.url)))
+            visit = button(
+                "Open the website",
+                lambda: QDesktopServices.openUrl(QUrl(site.url)),
+            )
             column.addWidget(visit, alignment=Qt.AlignmentFlag.AlignCenter)
         column.addStretch(1)
 
@@ -103,10 +133,14 @@ class PageBar(QFrame):
 
     def __init__(self, groups, stretch: int) -> None:
         super().__init__(objectName="strip")
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         self.parts = []
         self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(S["gap"], S["field-pad"], S["gap"], S["field-pad"])
+        self.grid.setContentsMargins(
+            S["gap"], S["field-pad"], S["gap"], S["field-pad"]
+        )
         self.grid.setSpacing(S["gap"])
         self.stretch = stretch
         self.columns = 0
@@ -154,9 +188,11 @@ class PageBar(QFrame):
 
 
 class BrowserPane(QWidget):
-    """The browser windows: each has a tab of its own, holds one chat and has its own website.
+    """The browser windows: each has a tab of its own, holds one chat and has
+    its own website.
 
-    They share the buttons, and the strip that shows which parts of the page are known.
+    They share the buttons, and the strip that shows which parts of the page are
+    known.
     """
 
     def __init__(self, tabs: Tabs) -> None:
@@ -192,15 +228,23 @@ class BrowserPane(QWidget):
         self.parts = {}
         strip = []
         for part, name in LABELS.items():
-            light, state, pick = Dot(), label("Looking", dim=True), button("Pick")
+            light, state, pick = (
+                Dot(),
+                label("Looking", dim=True),
+                button("Pick"),
+            )
             pick.setCheckable(True)
             pick.setAccessibleName(f"Pick {name.lower()}")
             pick.setToolTip(f"Pick the {name.lower()} on the page")
             self.parts[part] = (light, state, pick)
-            state.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            state.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
             strip.append(row(light, label(name, strong=True), state, pick))
         self.views = QStackedWidget(objectName="centre")
-        self.views.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # the editor is behind it
+        self.views.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground
+        )  # the editor is behind it
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -234,19 +278,29 @@ class BrowserPane(QWidget):
     def web(self) -> WebTab | None:
         return self.chat if isinstance(self.chat, WebTab) else None
 
-    def open(self, site: Site | None, on_close, after: QWidget | None = None) -> WebTab | AwayTab:
+    def open(
+        self, site: Site | None, on_close, after: QWidget | None = None
+    ) -> WebTab | AwayTab:
         """Add a tab without going to it."""
         if site and site.open_in == "app":
             page = WebTab(site.name, self.profiles.get(site.name), site.url)
-            page.titleChanged.connect(lambda title: self.tabs.name(page, title or site.name))
-            page.iconChanged.connect(lambda icon: self.tabs.set_icon(page, icon))
+            page.titleChanged.connect(
+                lambda title: self.tabs.name(page, title or site.name)
+            )
+            page.iconChanged.connect(
+                lambda icon: self.tabs.set_icon(page, icon)
+            )
             page.urlChanged.connect(lambda _url: self.show_address())
         else:
             page = AwayTab(site)
         pages = self.pages()
         self.views.addWidget(page)
-        self.tabs.add(page, site.name if site else "Browser", on_close,
-                      after or (pages[-1] if pages else None))  # fmt: skip
+        self.tabs.add(
+            page,
+            site.name if site else "Browser",
+            on_close,
+            after or (pages[-1] if pages else None),
+        )
         return page
 
     def remove(self, page: WebTab | AwayTab) -> None:
@@ -265,7 +319,9 @@ class BrowserPane(QWidget):
         self.retry.setVisible(place not in ("copy", ""))
         self.retry.setText("Retry card" if here else "Reopen")
         self.retry.setToolTip(
-            "Ask for your smart card or certificate again" if here else "Connect to it again"
+            "Ask for your smart card or certificate again"
+            if here
+            else "Connect to it again"
         )
         for widget in (self.back, self.reload, self.address):
             widget.setVisible(here)
@@ -277,14 +333,23 @@ class BrowserPane(QWidget):
             self.web.load(QUrl.fromUserInput(self.address.text().strip()))
 
     def show_address(self) -> None:
-        self.address.setText(self.web.url().toDisplayString() if self.web else "")
+        self.address.setText(
+            self.web.url().toDisplayString() if self.web else ""
+        )
         self.address.setCursorPosition(0)
 
     def retry_card(self, site: Site) -> None:
-        """Open the site's tabs again so that the browser asks for a certificate again."""
-        tabs = [p for p in self.pages() if isinstance(p, WebTab) and p.site_name == site.name]
+        """Open the site's tabs again so that the browser asks for a certificate
+        again."""
+        tabs = [
+            p
+            for p in self.pages()
+            if isinstance(p, WebTab) and p.site_name == site.name
+        ]
         urls = [
-            t.url().toString() if t.url().host() in site.hosts and t.title() else site.url
+            t.url().toString()
+            if t.url().host() in site.hosts and t.title()
+            else site.url
             for t in tabs
         ]
         for popup in self.window().findChildren(QDialog, "popup"):
@@ -297,7 +362,9 @@ class BrowserPane(QWidget):
 
     def show_report(self, report: dict) -> None:
         for part, (light, state, _) in self.parts.items():
-            color, text = LATER.get((part, report[part])) or STATES[report[part]]
+            color, text = (
+                LATER.get((part, report[part])) or STATES[report[part]]
+            )
             light.set(color)
             state.setText(text)
         self.strip.arrange(self.width())
@@ -310,6 +377,38 @@ class BrowserPane(QWidget):
         self.strip.arrange(self.width())
 
 
+def setup_problem(
+    project: Path | None, site: Site | None, report: dict | None
+) -> str:
+    """Explain the first missing prerequisite for sending a request."""
+    if not project:
+        return "Choose a project folder first."
+    if not site:
+        return "Choose a website first."
+    if not report:
+        return "Waiting for the website."
+    if not report["on_site"]:
+        host = report["host"]
+        problem = (
+            f"The browser is on {host or 'an empty page'}. If you are "
+            "signing in, carry on there. If this is the chat page, press "
+            "Pick for the message box."
+        )
+        if site.open_in == "app" and host.endswith("microsoftonline.com"):
+            problem += (
+                ' For a work account, set "Open in" on the browser tab to '
+                "Separate Edge window: this window cannot show that the "
+                "PC is your company's."
+            )
+        return problem
+    if report["input"] != "found":
+        return (
+            "The message box was not found. Sign in on the browser tab if "
+            "needed, or press Pick there and click the box."
+        )
+    return ""
+
+
 class MainWindow(QMainWindow):
     def __init__(self, project: Path | None = None) -> None:
         super().__init__()
@@ -320,7 +419,9 @@ class MainWindow(QMainWindow):
         self.project: Path | None = None
         self.known: dict[str, Site] = {}  # the websites that are or were open
         self.report: dict = {}
-        self._chat: WebTab | AwayTab | None = None  # the one the assistant works in
+        self._chat: WebTab | AwayTab | None = (
+            None  # the one the assistant works in
+        )
         self._picking = ""
         self._busy = False
         self._replacements: dict[Path, tuple[FileEditor, int]] = {}
@@ -358,10 +459,12 @@ class MainWindow(QMainWindow):
         """The website of the chat in use."""
         return self.known.get(self._chat.site_name) if self._chat else None
 
-    # --- layout -----------------------------------------------------------------------
+    # --- layout -------------------------------------------------------------
 
     def _build(self) -> None:
-        self.plus = QToolButton(objectName="close", text="+", toolTip="Add a window")
+        self.plus = QToolButton(
+            objectName="close", text="+", toolTip="Add a window"
+        )
         self.plus.setAccessibleName("Add a tab")
         self.plus.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.kinds = QMenu(self.plus)
@@ -370,8 +473,8 @@ class MainWindow(QMainWindow):
         self.settings.setToolTip("Settings (Ctrl+,)")
         self.tab_row = panel("bar", row(self.tabs))
         self.tab_row.setFixedHeight(S["tab-row"])
-        # The panes stay "visible", one covering the other. A browser that is really hidden
-        # stops drawing, and many chat sites then stop writing their reply.
+        # Keep covered panes visible. A hidden browser stops painting,
+        # which can interrupt replies on some chat sites.
         self.panes = QStackedLayout()
         self.panes.setStackingMode(QStackedLayout.StackingMode.StackAll)
         self.editor.setObjectName("centre")
@@ -398,12 +501,16 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([S["page-fit"], S["side-panel-media"]])
         if sizes := self.saved.value("splitter"):
             self.splitter.restoreState(sizes)
-        self.assistant.setVisible(self.saved.value("assistant", True, type=bool))
+        self.assistant.setVisible(
+            self.saved.value("assistant", True, type=bool)
+        )
 
         self.light = Dot()
         self.status = Elided("Ready")
         self.place = label(dim=True)
-        self.zoom = QToolButton(toolTip="Reset zoom (Ctrl+0)", accessibleName="Reset zoom")
+        self.zoom = QToolButton(
+            toolTip="Reset zoom (Ctrl+0)", accessibleName="Reset zoom"
+        )
         self.zoom.clicked.connect(lambda: self.editor.zoom_by(0))
         self.commands = Commands(self)
         self.setMenuBar(self.commands)
@@ -460,14 +567,17 @@ class MainWindow(QMainWindow):
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText("Choose File → Open project… to start.")
         box.setInformativeText(
-            "Use Ctrl+1 for Code, Ctrl+2 for Browser, Ctrl+3 for the debug log and Ctrl+4 for Git. "
+            "Use Ctrl+1 for Code, Ctrl+2 for Browser, Ctrl+3 for the "
+            "debug log and Ctrl+4 for Git. "
             "Press Ctrl+O to open a file in your project.\n\n"
             "Choose a website in Browser. Use Ctrl+Shift+L to write a request. "
             "Review the files attached to it before pressing Enter. "
             "The assistant sends project information to the site you choose."
         )
         box.addButton(QMessageBox.StandardButton.Close)
-        read = box.addButton("Open user guide", QMessageBox.ButtonRole.ActionRole)
+        read = box.addButton(
+            "Open user guide", QMessageBox.ButtonRole.ActionRole
+        )
         read.clicked.connect(
             lambda: QDesktopServices.openUrl(
                 QUrl("https://github.com/xTheBearx/bear-harness#readme")
@@ -486,7 +596,9 @@ class MainWindow(QMainWindow):
         )
         editor.browse.clicked.connect(self.browse_project)
         editor.changed.connect(self._show_place)
-        editor.recovery_notice.connect(self._recovery_notice, Qt.ConnectionType.QueuedConnection)
+        editor.recovery_notice.connect(
+            self._recovery_notice, Qt.ConnectionType.QueuedConnection
+        )
         editor.attach.connect(self.assistant.add_part)
 
         self.debug.describe_page.connect(backend.describe_page)
@@ -534,16 +646,28 @@ class MainWindow(QMainWindow):
         cancel.activated.connect(self._escape)
 
     def focusNextPrevChild(self, forward: bool) -> bool:
-        # StackAll keeps the website rendering during a reply. Qt would otherwise
-        # also include every covered view and its controls in the tab order.
+        # StackAll keeps the site rendering during a reply. Skip the
+        # covered views that Qt would otherwise include in the tab order.
         focus = QApplication.focusWidget()
-        if not hasattr(self, "panes") or not focus or focus.window() is not self:
+        if (
+            not hasattr(self, "panes")
+            or not focus
+            or focus.window() is not self
+        ):
             return super().focusNextPrevChild(forward)
         current = self.panes.currentWidget()
-        covered = [w for w in (self.editor, self.browser, self.debug, self.git) if w is not current]
+        covered = [
+            w
+            for w in (self.editor, self.browser, self.debug, self.git)
+            if w is not current
+        ]
         widget = focus
         while True:
-            widget = widget.nextInFocusChain() if forward else widget.previousInFocusChain()
+            widget = (
+                widget.nextInFocusChain()
+                if forward
+                else widget.previousInFocusChain()
+            )
             if widget is focus:
                 return False
             if (
@@ -551,10 +675,17 @@ class MainWindow(QMainWindow):
                 and widget.isVisible()
                 and widget.isEnabled()
                 and widget.window() is self
-                and not any(pane is widget or pane.isAncestorOf(widget) for pane in covered)
+                and not any(
+                    pane is widget or pane.isAncestorOf(widget)
+                    for pane in covered
+                )
             ):
                 reason = Qt.FocusReason
-                widget.setFocus(reason.TabFocusReason if forward else reason.BacktabFocusReason)
+                widget.setFocus(
+                    reason.TabFocusReason
+                    if forward
+                    else reason.BacktabFocusReason
+                )
                 return True
 
     def _escape(self) -> None:
@@ -565,16 +696,19 @@ class MainWindow(QMainWindow):
         elif self.editor.find_bar.isAncestorOf(QApplication.focusWidget()):
             self.editor.hide_find()
 
-    # --- tabs -------------------------------------------------------------------------
+    # --- tabs ---------------------------------------------------------------
 
     def _chosen(self, page: QWidget) -> None:
         chat, code = page in self.browser.pages(), page in self.editor.pages()
-        self.panes.setCurrentWidget(self.browser if chat else self.editor if code else page)
+        self.panes.setCurrentWidget(
+            self.browser if chat else self.editor if code else page
+        )
         if self.git.active != (page is self.git):
             if page is self.git:
                 self._normal_assistant = not self.assistant.isHidden()
                 self.assistant.setVisible(
-                    self._busy or self.saved.value("git/assistant", False, type=bool)
+                    self._busy
+                    or self.saved.value("git/assistant", False, type=bool)
                 )
                 self.git.setFocus()
             else:
@@ -594,7 +728,11 @@ class MainWindow(QMainWindow):
         pages = [current] if special else current.pages()
         for i, page in enumerate(self.tabs.pages()):
             self.tabs.setTabVisible(i, page in pages)
-        single_blank = current is self.editor and len(pages) == 1 and not self.editor.view()
+        single_blank = (
+            current is self.editor
+            and len(pages) == 1
+            and not self.editor.view()
+        )
         self.tab_row.setVisible(not special and not single_blank)
         self.commands.refresh()
         self.views._icons()
@@ -608,11 +746,14 @@ class MainWindow(QMainWindow):
     def _list_kinds(self) -> None:
         """What the + next to the tabs can add."""
         self.kinds.clear()
-        self.kinds.addAction("Code window", lambda: self.tabs.choose(self.editor.new_window()))
+        self.kinds.addAction(
+            "Code window", lambda: self.tabs.choose(self.editor.new_window())
+        )
         self.kinds.addSeparator()
         for name in site_names():
             action = self.kinds.addAction(
-                f"Browser window: {name}", lambda name=name: self.add_browser(name)
+                f"Browser window: {name}",
+                lambda name=name: self.add_browser(name),
             )
             action.setEnabled(not self._busy)
         self.kinds.addSeparator()
@@ -632,7 +773,11 @@ class MainWindow(QMainWindow):
     def _close_debug(self, _page: QWidget) -> None:
         self.debug.stop()
         if self.tabs.page() is self.debug:
-            self.tabs.choose(self.tabs.latest(p for p in self.tabs.pages() if p is not self.debug))
+            self.tabs.choose(
+                self.tabs.latest(
+                    p for p in self.tabs.pages() if p is not self.debug
+                )
+            )
         self.tabs.remove(self.debug)
 
     def _say(self, text: str, color: str = "accent") -> None:
@@ -646,7 +791,10 @@ class MainWindow(QMainWindow):
         self.assistant.add_problem(message, False)
 
     def _show_place(self) -> None:
-        self.zoom.setVisible(self.panes.currentWidget() is self.editor and bool(self.editor.view()))
+        self.zoom.setVisible(
+            self.panes.currentWidget() is self.editor
+            and bool(self.editor.view())
+        )
         self.zoom.setText(f"{self.editor.zoom_percent} %")
         if self.panes.currentWidget() is self.git:
             status = self.git.status
@@ -663,11 +811,12 @@ class MainWindow(QMainWindow):
         cursor = editor.textCursor()
         ending = "CRLF" if editor.newline == "\r\n" else "LF"
         self.place.setText(
-            f"Ln {cursor.blockNumber() + 1}, Col {cursor.positionInBlock() + 1}     "
+            f"Ln {cursor.blockNumber() + 1}, Col "
+            f"{cursor.positionInBlock() + 1}     "
             f"{editor.language.name}     {editor.encoding.upper()}     {ending}"
         )
 
-    # --- project ----------------------------------------------------------------------
+    # --- project ------------------------------------------------------------
 
     def recent(self) -> list[str]:
         value = self.saved.value("projects") or []
@@ -679,7 +828,9 @@ class MainWindow(QMainWindow):
         projects.clear()
         for path in self.recent():
             projects.addItem(path, Path(path))
-        projects.setCurrentIndex(projects.findText(str(self.project)) if self.project else -1)
+        projects.setCurrentIndex(
+            projects.findText(str(self.project)) if self.project else -1
+        )
         projects.setToolTip(html.escape(str(self.project or "")))
 
     def browse_project(self) -> None:
@@ -689,12 +840,18 @@ class MainWindow(QMainWindow):
         dialog.setFileMode(QFileDialog.FileMode.Directory)
         dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
         dialog.setOption(QFileDialog.Option.ShowDirsOnly)
-        dialog.fileSelected.connect(lambda folder: self.switch_project(Path(folder)))
+        dialog.fileSelected.connect(
+            lambda folder: self.switch_project(Path(folder))
+        )
         dialog.open()
 
     def switch_project(self, folder: Path) -> None:
         if self._busy or not folder.is_dir():
-            self._say("Wait for the assistant." if self._busy else "Choose an existing folder.")
+            self._say(
+                "Wait for the assistant."
+                if self._busy
+                else "Choose an existing folder."
+            )
             return
         folder = folder.resolve()
         if (
@@ -712,7 +869,9 @@ class MainWindow(QMainWindow):
     def open_project(self, folder: Path) -> None:
         self.project = folder.resolve()
         text = str(self.project)
-        self.saved.setValue("projects", [text, *(p for p in self.recent() if p != text)][:10])
+        self.saved.setValue(
+            "projects", [text, *(p for p in self.recent() if p != text)][:10]
+        )
         log.project = text
         self.editor.set_project(self.project)
         self.git.set_project(self.project)
@@ -720,18 +879,23 @@ class MainWindow(QMainWindow):
         self._fill_projects()
         self._check()
 
-    # --- browser windows: each one is a chat with its own conversation ----------------
+    # --- browser windows: each one is a chat with its own conversation ------
 
     def _fill_sites(self) -> None:
         sites = self.browser.sites
         sites.clear()
         sites.addItems(site_names())
-        sites.setCurrentIndex(sites.findText(self._chat.site_name) if self._chat else -1)
+        sites.setCurrentIndex(
+            sites.findText(self._chat.site_name) if self._chat else -1
+        )
 
     def _open_first(self) -> None:
-        """Open the website used last. If its file is broken, open another one."""
+        """Open the website used last. If its file is broken, open another
+        one."""
         problems, site = [], None
-        for name in dict.fromkeys([self.saved.value("site", "duck"), "duck", *site_names()]):
+        for name in dict.fromkeys(
+            [self.saved.value("site", "duck"), "duck", *site_names()]
+        ):
             try:
                 site = load_site(name) if name in site_names() else None
             except SiteError as e:
@@ -742,7 +906,9 @@ class MainWindow(QMainWindow):
         for problem in problems:
             self.assistant.add_problem(problem, False)
 
-    def _open(self, site: Site | None, after: QWidget | None = None) -> WebTab | AwayTab:
+    def _open(
+        self, site: Site | None, after: QWidget | None = None
+    ) -> WebTab | AwayTab:
         if site:
             self.known[site.name] = site
         page = self.browser.open(site, self.close_chat, after)
@@ -773,14 +939,21 @@ class MainWindow(QMainWindow):
             return None
 
     def _away(self, name: str) -> AwayTab | None:
-        """The tab of a website outside this window. There is one, as it has one window."""
-        pages = (p for p in self.browser.pages() if isinstance(p, AwayTab) and p.site_name)
+        """The tab of a website outside this window. There is one, as it has one
+        window."""
+        pages = (
+            p
+            for p in self.browser.pages()
+            if isinstance(p, AwayTab) and p.site_name
+        )
         return next((p for p in pages if p.site_name == name), None)
 
     def _replace(self, old: WebTab | AwayTab, site: Site) -> None:
         """Start a new chat in the place of another."""
         used, front = old is self._chat, old is self.tabs.page()
-        self.backend.forget(old.driver)  # first, as two windows cannot share a profile
+        self.backend.forget(
+            old.driver
+        )  # first, as two windows cannot share a profile
         new = self._open(site, after=old)
         if front:
             self.tabs.choose(new)
@@ -803,7 +976,8 @@ class MainWindow(QMainWindow):
         self._fill_sites()
 
     def _go_to(self, page: WebTab | AwayTab) -> None:
-        """Go to a browser window, or only use it if a code window is in front."""
+        """Go to a browser window, or only use it if a code window is in
+        front."""
         if self.tabs.page() in self.browser.pages():
             self.tabs.choose(page)
         else:
@@ -830,7 +1004,10 @@ class MainWindow(QMainWindow):
         if self._busy or not self.site:
             return
         if away := self._away(self.site.name):
-            old, away.conversation = away.conversation, self.assistant.open_conversation()
+            old, away.conversation = (
+                away.conversation,
+                self.assistant.open_conversation(),
+            )
             self.assistant.close_conversation(old)
             self._working(True)
             self.backend.new_window_tab()
@@ -925,34 +1102,16 @@ class MainWindow(QMainWindow):
 
     def _check(self) -> None:
         """Say what is still needed before a request can be sent."""
-        problem, r = "", self.report
-        if not self.project:
-            problem = "Choose a project folder first."
-        elif not self.site:
-            problem = "Choose a website first."
-        elif not r:
-            problem = "Waiting for the website."
-        elif not r["on_site"]:
-            problem = (
-                f"The browser is on {r['host'] or 'an empty page'}. If you are signing in, carry "
-                "on there. If this is the chat page, press Pick for the message box."
-            )
-            if self.site.open_in == "app" and r["host"].endswith("microsoftonline.com"):
-                problem += (
-                    ' For a work account, set "Open in" on the browser tab to Separate Edge '
-                    "window: this window cannot show that the PC is your company's."
-                )
-        elif r["input"] != "found":
-            problem = (
-                "The message box was not found. Sign in on the browser tab if needed, or press "
-                "Pick there and click the box."
-            )
+        problem = setup_problem(self.project, self.site, self.report)
         self.assistant.set_problem(problem)
         self.commands.refresh()
         if not self._busy and not self._picking:
-            self._say("Setup needed" if problem else "Ready", "warn" if problem else "ok")
+            self._say(
+                "Setup needed" if problem else "Ready",
+                "warn" if problem else "ok",
+            )
 
-    # --- picking ----------------------------------------------------------------------
+    # --- picking ------------------------------------------------------------
 
     def _pick(self, part: str) -> None:
         if self._picking:
@@ -964,22 +1123,36 @@ class MainWindow(QMainWindow):
         self._picking = part
         self.browser.show_picking(part)
         if part:
-            what = {"input": "message box", "send": "send button", "reply": "latest reply"}[part]
-            self._say(f"Click the {what} on the page. The click is caught, so nothing is sent")
+            what = {
+                "input": "message box",
+                "send": "send button",
+                "reply": "latest reply",
+            }[part]
+            self._say(
+                f"Click the {what} on the page. The click is caught, so "
+                f"nothing is sent"
+            )
         else:
             self._check()
 
-    # --- the AI's turn ----------------------------------------------------------------
+    # --- the AI's turn ------------------------------------------------------
 
     def send(self, text: str) -> None:
         if self.git.writing or self.git.conflict.dirty():
-            self._say("Finish the Git operation or stage your edited result first.", "warn")
+            self._say(
+                "Finish the Git operation or stage your edited result first.",
+                "warn",
+            )
             return
-        if not self.editor.settle_unsaved("The AI works on the files as they are on disk."):
+        if not self.editor.settle_unsaved(
+            "The AI works on the files as they are on disk."
+        ):
             return
         self.assistant.ask.clear()
         self.assistant.add_you(text)
-        self._working(True)  # at once, so the tab cannot be changed before the turn starts
+        self._working(
+            True
+        )  # at once, so the tab cannot be changed before the turn starts
         self.backend.send(text, self.assistant.take_parts())
 
     def _unsent(self, text: str, parts: list) -> None:
@@ -990,7 +1163,11 @@ class MainWindow(QMainWindow):
             self.assistant.add_part(part)
 
     def _read_again(self) -> None:
-        if not self._busy and not self.git.writing and not self.git.conflict.dirty():
+        if (
+            not self._busy
+            and not self.git.writing
+            and not self.git.conflict.dirty()
+        ):
             self._working(True)
             self.backend.read_again()
 
@@ -1001,10 +1178,19 @@ class MainWindow(QMainWindow):
         if not busy and self.git.active:
             self.git.refresh()
         editor, browser = self.editor, self.browser
-        for widget in (editor.projects, editor.browse, browser.sites, browser.add, browser.place,
-                       browser.retry, self.settings):  # fmt: skip
+        for widget in (
+            editor.projects,
+            editor.browse,
+            browser.sites,
+            browser.add,
+            browser.place,
+            browser.retry,
+            self.settings,
+        ):
             widget.setEnabled(not busy)
-        self.tabs.lock(p for p in browser.pages() if busy and p is not self._chat)
+        self.tabs.lock(
+            p for p in browser.pages() if busy and p is not self._chat
+        )
         self._replacements.clear()
         self.editor.refresh_files_async()
         if busy:
@@ -1021,7 +1207,10 @@ class MainWindow(QMainWindow):
         summary = ""
         if approval.change:
             view = self.editor.show_diff(*approval.change)
-            summary = f"{view.added} added, {view.removed} removed. Shown in the editor."
+            summary = (
+                f"{view.added} added, {view.removed} removed. Shown in the "
+                f"editor."
+            )
         self.assistant.show_approval(approval, summary)
         self._say("Waiting for your approval")
 
@@ -1031,11 +1220,16 @@ class MainWindow(QMainWindow):
         self._say("Waiting for the AI")
 
     def _may_replace(self, approval: Approval) -> bool:
-        """Check that allowing a change would not lose unsaved work in the editor."""
+        """Check that allowing a change would not lose unsaved work in the
+        editor."""
         if self.editor.saving:
             self._say("Wait for the files to finish saving.")
             return False
-        editor = self.editor.editor_for(approval.change[0]) if approval.change else None
+        editor = (
+            self.editor.editor_for(approval.change[0])
+            if approval.change
+            else None
+        )
         if not editor or not editor.dirty:
             return True
         box = QMessageBox(self)
@@ -1043,7 +1237,9 @@ class MainWindow(QMainWindow):
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText(f"You have unsaved changes in {editor.path.name}.")
         box.setInformativeText("Allowing this change discards them.")
-        discard = box.addButton("Discard mine and allow", QMessageBox.ButtonRole.DestructiveRole)
+        discard = box.addButton(
+            "Discard mine and allow", QMessageBox.ButtonRole.DestructiveRole
+        )
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(cancel)
         box.setEscapeButton(cancel)
@@ -1081,7 +1277,11 @@ class MainWindow(QMainWindow):
             self.backend.always_allow(approval)
 
     def _decline(self, approval: Approval, reason: str) -> None:
-        text = f"The user declined this and said: {reason}" if reason else "The user declined this."
+        text = (
+            f"The user declined this and said: {reason}"
+            if reason
+            else "The user declined this."
+        )
         self.backend.answer(approval.id, text)
 
     def _newer(self, change: Change) -> bool:
@@ -1099,11 +1299,13 @@ class MainWindow(QMainWindow):
         try:
             newer = ", ".join(c.name for c in changes if self._newer(c))
             if newer and not self.editor.confirm(
-                f"{newer} changed again after this. {verb} anyway and lose what is newer?",
+                f"{newer} changed again after this. {verb} anyway and lose "
+                f"what is newer?",
                 f"{verb} anyway",
             ):
                 return
-            # Backwards, so that a folder made for new files is empty when the first one goes.
+            # Backwards, so that a folder made for new files is empty when the
+            # first one goes.
             for change in changes if redo else reversed(changes):
                 change.switch()
                 done.append(change)
@@ -1122,7 +1324,7 @@ class MainWindow(QMainWindow):
         else:
             self._say("Waiting for the AI")
 
-    # --- copy and paste ---------------------------------------------------------------
+    # --- copy and paste -----------------------------------------------------
 
     def _copy(self, text: str) -> None:
         self._copied = text
@@ -1138,7 +1340,8 @@ class MainWindow(QMainWindow):
             changed.disconnect(self._clipboard_changed)
 
     def _clipboard_changed(self) -> None:
-        # A finished tool call can only be the reply. Anything else waits for the button.
+        # A finished tool call can only be the reply. Anything else waits for
+        # the button.
         text = QGuiApplication.clipboard().text()
         if "@@tool" in text and re.search(r"(?m)^\W*@@end", text):
             self._use_copied(False)
@@ -1149,9 +1352,11 @@ class MainWindow(QMainWindow):
         if found and not (own and own[:200] in found):
             self.backend.use_copied(text)
         elif asked:
-            self.assistant.add_problem("Copy the AI's reply on the website first.", False)
+            self.assistant.add_problem(
+                "Copy the AI's reply on the website first.", False
+            )
 
-    # --- window -----------------------------------------------------------------------
+    # --- window -------------------------------------------------------------
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -1175,7 +1380,9 @@ class MainWindow(QMainWindow):
         self.editor.cancel_opens()
         self.saved.setValue(
             "assistant",
-            self._normal_assistant if self.git.active else not self.assistant.isHidden(),
+            self._normal_assistant
+            if self.git.active
+            else not self.assistant.isHidden(),
         )
         self.saved.setValue("splitter", self.splitter.saveState())
         self.saved.setValue("geometry", self.saveGeometry())

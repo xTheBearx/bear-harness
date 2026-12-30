@@ -17,17 +17,28 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QVBoxLayout,
     QWidget,
-)  # fmt: skip
+)
 
 from .attach import Part
 from .backend import Approval
-from .theme import S, button, close_button, code_font, elided, label, panel, refresh_state, row
+from .theme import (
+    S,
+    button,
+    close_button,
+    code_font,
+    elided,
+    label,
+    panel,
+    refresh_state,
+    row,
+)
 from .tools import Change
 from .ui import clean
 
 
 class TextBlock(QTextEdit):
-    """Selectable plain text that wraps anywhere and is as tall as its content."""
+    """Selectable plain text that wraps anywhere and is as tall as its
+    content."""
 
     def __init__(self, text: str) -> None:
         super().__init__(objectName="block")
@@ -37,13 +48,16 @@ class TextBlock(QTextEdit):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.document().setDocumentMargin(0)
         self.document().documentLayout().documentSizeChanged.connect(self._fit)
         self.setPlainText(clean(text))
 
     def _fit(self, size) -> None:
-        # Text can change without a resize, e.g. "(undone)" on a wrapped file name.
+        # Text can change without a resize, e.g. "(undone)" on a wrapped file
+        # name.
         self.setFixedHeight(int(size.height()) + S["gap-tight"])
 
     def wheelEvent(self, event) -> None:
@@ -60,7 +74,9 @@ class AskBox(QPlainTextEdit):
         super().__init__(**options)
         self.setAccessibleName("Request")
         self.setTabChangesFocus(True)
-        self.setAccessibleDescription("Enter sends. Shift+Enter starts a new line. @ adds a file.")
+        self.setAccessibleDescription(
+            "Enter sends. Shift+Enter starts a new line. @ adds a file."
+        )
         self._names = QStringListModel(self)
         self.completer = QCompleter(self._names, self)
         self.completer.setWidget(self)
@@ -80,8 +96,11 @@ class AskBox(QPlainTextEdit):
         """What stands between an @ and the cursor."""
         cursor = self.textCursor()
         # QTextCursor indexes UTF-16 units. Slicing a Python str by that
-        # index would also take characters *after* the cursor following an emoji.
-        cursor.setPosition(cursor.block().position(), QTextCursor.MoveMode.KeepAnchor)
+        # index would also take characters *after* the cursor following an
+        # emoji.
+        cursor.setPosition(
+            cursor.block().position(), QTextCursor.MoveMode.KeepAnchor
+        )
         before = cursor.selectedText()
         found = re.search(r'(?:^|[\s(,])@("[^"]*|[^\s"@()]*)$', before)
         return found[1] if found else None
@@ -97,28 +116,39 @@ class AskBox(QPlainTextEdit):
             self.naming.emit()
         name = typed.lstrip('"')
         self.completer.setCompletionPrefix(name)
-        if not self.completer.completionCount() or self.completer.currentCompletion() == name:
+        if (
+            not self.completer.completionCount()
+            or self.completer.currentCompletion() == name
+        ):
             self.completer.popup().hide()
             return
         area = self.cursorRect()
         area.setLeft(0)
         area.setWidth(self.width())
         self.completer.complete(area)
-        self.completer.popup().setCurrentIndex(self.completer.completionModel().index(0, 0))
+        self.completer.popup().setCurrentIndex(
+            self.completer.completionModel().index(0, 0)
+        )
 
     def _insert(self, name: str) -> None:
         typed = self._typed()
         if typed is not None:
             cursor = self.textCursor()
             length = len(typed.encode("utf-16-le")) // 2
-            cursor.setPosition(cursor.position() - length, QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(
+                cursor.position() - length, QTextCursor.MoveMode.KeepAnchor
+            )
             cursor.insertText(f'"{name}" ' if " " in name else f"{name} ")
 
     def keyPressEvent(self, event) -> None:
         enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-        if self.completer.popup().isVisible() and (enter or event.key() == Qt.Key.Key_Tab):
+        if self.completer.popup().isVisible() and (
+            enter or event.key() == Qt.Key.Key_Tab
+        ):
             event.ignore()  # it chooses the suggestion
-        elif enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+        elif (
+            enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        ):
             self.submitted.emit()
         else:
             super().keyPressEvent(event)
@@ -141,7 +171,9 @@ class ChangesCard(QFrame):
             name = TextBlock("")
             name.setFont(code_font())
             name.setProperty("filename", True)
-            undo = button("Undo", lambda change=change: self.switch.emit([change]))
+            undo = button(
+                "Undo", lambda change=change: self.switch.emit([change])
+            )
             self.rows.append((name, undo))
             layout.addLayout(row(name, undo))
         self.every = button("Undo all", lambda: self.switch.emit(self._next()))
@@ -154,12 +186,24 @@ class ChangesCard(QFrame):
 
     def refresh(self) -> None:
         for change, (name, undo) in zip(self.changes, self.rows, strict=True):
-            what = "undone" if change.undone else "new" if change.before is None else ""
-            name.setPlainText(clean(change.name) + (f" ({what})" if what else ""))
+            what = (
+                "undone"
+                if change.undone
+                else "new"
+                if change.before is None
+                else ""
+            )
+            name.setPlainText(
+                clean(change.name) + (f" ({what})" if what else "")
+            )
             name.setToolTip(html.escape(clean(str(change.path))))
             undo.setText("Redo" if change.undone else "Undo")
-            undo.setAccessibleName(f"{undo.text()} changes to {clean(change.name)}")
-        self.every.setText("Redo all" if all(c.undone for c in self.changes) else "Undo all")
+            undo.setAccessibleName(
+                f"{undo.text()} changes to {clean(change.name)}"
+            )
+        self.every.setText(
+            "Redo all" if all(c.undone for c in self.changes) else "Undo all"
+        )
 
 
 class Conversation(QScrollArea):
@@ -169,7 +213,9 @@ class Conversation(QScrollArea):
         self.lines = QVBoxLayout()
         self.lines.setContentsMargins(0, 0, S["gap"], 0)
         self.lines.setSpacing(S["gap-group"])
-        self.empty = label("This chat is empty. Type a request below to start.", dim=True)
+        self.empty = label(
+            "This chat is empty. Type a request below to start.", dim=True
+        )
         self.empty.setWordWrap(True)
         self.lines.addWidget(self.empty)
         self.lines.addStretch(1)
@@ -182,7 +228,9 @@ class Conversation(QScrollArea):
         self._follow = True
         bar = self.verticalScrollBar()
         bar.actionTriggered.connect(self._scrolling)
-        bar.rangeChanged.connect(lambda _low, high: self._follow and bar.setValue(high))
+        bar.rangeChanged.connect(
+            lambda _low, high: self._follow and bar.setValue(high)
+        )
 
     def _scrolling(self, _action) -> None:
         bar = self.verticalScrollBar()
@@ -195,7 +243,9 @@ class Conversation(QScrollArea):
 
     def _to_end(self) -> None:
         if self._follow:
-            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+            self.verticalScrollBar().setValue(
+                self.verticalScrollBar().maximum()
+            )
 
 
 class AssistantPanel(QFrame):
@@ -208,7 +258,9 @@ class AssistantPanel(QFrame):
     decline = Signal(object, str)
     use_copied = Signal()
     copy_again = Signal()
-    switch = Signal(object, object)  # a ChangesCard, and which of its changes to undo or redo
+    switch = Signal(
+        object, object
+    )  # a ChangesCard, and which of its changes to undo or redo
 
     def __init__(self) -> None:
         super().__init__(objectName="assistant")
@@ -232,7 +284,9 @@ class AssistantPanel(QFrame):
         self.tags.setSpacing(S["gap-tight"])
         self.attachments = QScrollArea(objectName="attachments")
         self.attachments.setAccessibleName("Files to send")
-        self.attachments.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.attachments.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self.attachments.setWidgetResizable(True)
         self.attachments.setWidget(panel("tagList", self.tags))
         self.attachments.hide()
@@ -240,13 +294,17 @@ class AssistantPanel(QFrame):
         self.stop_button = button("Stop", self.stop.emit)
         self.send_button = button("Send", self._submit, primary=True)
         for control in (self.reset, self.stop_button, self.send_button):
-            control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+            control.setSizePolicy(
+                QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+            )
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*([S["gap-group"]] * 4))
         layout.setSpacing(S["gap"])
         self.website = elided(dim=True)
-        layout.addLayout(row(label("Assistant", heading=True), self.website, self.reset))
+        layout.addLayout(
+            row(label("Assistant", heading=True), self.website, self.reset)
+        )
         layout.addWidget(self.conversations, 1)
         layout.addWidget(self.notice)
         layout.addWidget(self.attachments)
@@ -258,7 +316,7 @@ class AssistantPanel(QFrame):
     def sizeHint(self) -> QSize:
         return QSize(S["side-panel-media"], 2 * S["side-panel-media"])
 
-    # --- conversation -----------------------------------------------------------------
+    # --- conversation -------------------------------------------------------
 
     def _add(self, widget: QWidget) -> QWidget:
         self.conversations.currentWidget().add(widget)
@@ -283,7 +341,9 @@ class AssistantPanel(QFrame):
         layout.setContentsMargins(*([S["gap"]] * 4))
         layout.setSpacing(S["gap"])
         for item in items:
-            layout.addWidget(item) if isinstance(item, QWidget) else layout.addLayout(item)
+            layout.addWidget(item) if isinstance(
+                item, QWidget
+            ) else layout.addLayout(item)
         return panel(name, layout)
 
     def add_you(self, text: str) -> None:
@@ -294,9 +354,12 @@ class AssistantPanel(QFrame):
 
     def add_did(self, text: str, result: str, ok: bool) -> None:
         line = QWidget()
-        words = TextBlock(clean(text) if ok else f"{clean(text)}: {clean(result)[:300]}")
+        words = TextBlock(
+            clean(text) if ok else f"{clean(text)}: {clean(result)[:300]}"
+        )
         line.setLayout(row(self._result(ok), words))
-        line.setToolTip(f"<p>{html.escape(clean(result)[:1500]).replace(chr(10), '<br>')}</p>")
+        preview = html.escape(clean(result)[:1500]).replace("\n", "<br>")
+        line.setToolTip(f"<p>{preview}</p>")
         self._add(line)
 
     @staticmethod
@@ -314,7 +377,9 @@ class AssistantPanel(QFrame):
         layout.setSpacing(S["gap"])
         layout.addLayout(row(self._result(False), TextBlock(text)))
         if can_read:
-            layout.addLayout(row(button("Read latest reply", self.read_again.emit), None))
+            layout.addLayout(
+                row(button("Read latest reply", self.read_again.emit), None)
+            )
         self._add(line)
 
     def add_changes(self, changes: list[Change]) -> None:
@@ -322,7 +387,7 @@ class AssistantPanel(QFrame):
         card.switch.connect(lambda which: self.switch.emit(card, which))
         self._add(card)
 
-    # --- approvals --------------------------------------------------------------------
+    # --- approvals ----------------------------------------------------------
 
     def show_approval(self, approval: Approval, summary: str) -> None:
         self.close_approval()
@@ -342,14 +407,23 @@ class AssistantPanel(QFrame):
             detail.setTabChangesFocus(True)
             detail.setFont(code_font())
             lines = min(12, approval.detail.count("\n") + 2)
-            detail.setFixedHeight(lines * detail.fontMetrics().height() + 2 * S["gap-group"])
+            detail.setFixedHeight(
+                lines * detail.fontMetrics().height() + 2 * S["gap-group"]
+            )
             items.append(detail)
-        self.allow_button = button("Allow", lambda: self.allow.emit(approval), primary=True)
+        self.allow_button = button(
+            "Allow", lambda: self.allow.emit(approval), primary=True
+        )
         refuse = button("Decline", lambda: self.decline.emit(approval, ""))
         items.append(row(self.allow_button, refuse, None))
         if approval.can_always:
             what = "all edits" if approval.change else "this tool"
-            items.append(button(f"Allow {what} this session", lambda: self.always.emit(approval)))
+            items.append(
+                button(
+                    f"Allow {what} this session",
+                    lambda: self.always.emit(approval),
+                )
+            )
         self._card = self._add(self._boxed("card", *items))
         self._refresh()
 
@@ -361,14 +435,20 @@ class AssistantPanel(QFrame):
         self._refresh()
 
     def show_press_send(self, wanted: bool, name: str = "") -> None:
-        """Ask the user to press send on the page, or the button for the rest of an answer."""
+        """Ask the user to press send on the page, or the button for the rest of
+        an answer."""
         if self._send_card:
             self._send_card.deleteLater()
             self._send_card = None
         if wanted:
-            title = "The answer was cut off" if name else "Message ready in the browser"
+            title = (
+                "The answer was cut off"
+                if name
+                else "Message ready in the browser"
+            )
             text = label(
-                f'Press "{clean(name)}" on the website for the rest. To use the answer as it is, '
+                f'Press "{clean(name)}" on the website for the rest. To '
+                f"use the answer as it is, "
                 'press Stop and then "Read latest reply".'
                 if name
                 else "Press the website's send button to continue.",
@@ -384,19 +464,28 @@ class AssistantPanel(QFrame):
             self._copy_card = None
         if wanted:
             text = label(
-                "Paste it into the AI's chat and send it. When the AI has finished, copy its "
+                "Paste it into the AI's chat and send it. When the AI has "
+                "finished, copy its "
                 "whole reply with the website's copy button.",
                 dim=True,
             )
             text.setWordWrap(True)
-            self.use_button = button("Use the copied reply", self.use_copied.emit, primary=True)
+            self.use_button = button(
+                "Use the copied reply", self.use_copied.emit, primary=True
+            )
             again = button("Copy message again", self.copy_again.emit)
             title = label("Message copied", strong=True)
             self._copy_card = self._add(
-                self._boxed("card", title, text, row(self.use_button, None), row(again, None))
+                self._boxed(
+                    "card",
+                    title,
+                    text,
+                    row(self.use_button, None),
+                    row(again, None),
+                )
             )
 
-    # --- request box ------------------------------------------------------------------
+    # --- request box --------------------------------------------------------
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -405,7 +494,8 @@ class AssistantPanel(QFrame):
         self._refresh()
 
     def set_problem(self, text: str) -> None:
-        """Say what must be set up before a request can be sent; empty when all is ready."""
+        """Say what must be set up before a request can be sent; empty when all
+        is ready."""
         if text != self._problem:
             self._problem = text
             self._refresh()
@@ -415,7 +505,9 @@ class AssistantPanel(QFrame):
         self.notice.setText(self._problem if not self._busy else "")
         self.notice.setVisible(bool(self._problem) and not self._busy)
         waiting = self._busy and not answering
-        self.send_button.setEnabled(answering or not (self._busy or self._problem))
+        self.send_button.setEnabled(
+            answering or not (self._busy or self._problem)
+        )
         self.send_button.setText("◐ Waiting…" if waiting else "Send")
         self.send_button.setToolTip(
             "Wait for a reply or press Stop."
@@ -426,17 +518,24 @@ class AssistantPanel(QFrame):
         )
         refresh_state(self.send_button, "busy" if waiting else "")
         self.stop_button.setEnabled(self._busy)
-        self.stop_button.setToolTip("Stop this request" if self._busy else "No request is running.")
+        self.stop_button.setToolTip(
+            "Stop this request" if self._busy else "No request is running."
+        )
         self.reset.setEnabled(not self._busy)
         self.reset.setToolTip(
-            "Wait for a reply or press Stop." if self._busy else "Start a new chat"
+            "Wait for a reply or press Stop."
+            if self._busy
+            else "Start a new chat"
         )
         self.ask.setPlaceholderText(
             "Or type what to do instead, and press Send"
             if answering
             else "Say what to do with it"
             if self.parts
-            else "Describe what you want done in this project. Type @ to send a file along"
+            else (
+                "Describe what you want done in this project. Type @ to send "
+                "a file along"
+            )
         )
 
     def add_part(self, part: Part) -> None:
@@ -457,13 +556,20 @@ class AssistantPanel(QFrame):
         for part in parts:
             name = elided(clean(part.title), filename=True)
             name.setToolTip(html.escape(clean(str(part.path))))
-            name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            name.setSizePolicy(
+                QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed
+            )
             drop = close_button(
-                lambda part=part: self._set_parts([p for p in self.parts if p is not part]),
+                lambda part=part: self._set_parts(
+                    [p for p in self.parts if p is not part]
+                ),
                 f"Remove {clean(part.title)} from the request",
             )
             drop.setAccessibleName(drop.toolTip())
-            part_row = panel("part", row(name, drop, margins=(S["gap"], 0, S["gap-tight"], 0)))
+            part_row = panel(
+                "part",
+                row(name, drop, margins=(S["gap"], 0, S["gap-tight"], 0)),
+            )
             part_row.setFixedHeight(S["bar-button"])
             self.tags.addWidget(part_row)
         self.attachments.setVisible(bool(parts))
@@ -479,8 +585,11 @@ class AssistantPanel(QFrame):
             return
         if self.approval:
             self.ask.clear()
-            # An answer carries no files, but the AI can read what it is pointed to.
-            text += "".join(f"\nSee {part.title}." for part in self.take_parts())
+            # An answer carries no files, but the AI can read what it is
+            # pointed to.
+            text += "".join(
+                f"\nSee {part.title}." for part in self.take_parts()
+            )
             self.add_you(text)
             self.decline.emit(self.approval, text)
         else:

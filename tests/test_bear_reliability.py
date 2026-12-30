@@ -1,4 +1,5 @@
-"""Error paths should leave the project usable and previous file contents intact."""
+"""Error paths should leave the project usable and previous file contents
+intact."""
 
 import asyncio
 import os
@@ -37,7 +38,11 @@ def test_mcp_start_failure_releases_project_lock(tmp_path, monkeypatch):
         setup()
         assert backend.agent is not None
         with monkeypatch.context() as patch:
-            patch.setattr(McpTools, "__aenter__", AsyncMock(side_effect=OSError("setup failed")))
+            patch.setattr(
+                McpTools,
+                "__aenter__",
+                AsyncMock(side_effect=OSError("setup failed")),
+            )
             with pytest.raises(OSError, match="setup failed"):
                 setup()
         assert not backend._lock.locked() and backend.agent is None
@@ -49,13 +54,18 @@ def test_mcp_start_failure_releases_project_lock(tmp_path, monkeypatch):
 
 
 async def test_ambiguous_whitespace_cannot_change_unrelated_lines(tmp_path):
-    source = 'def work():\n    x = "a b"\n    print(x)\n    x = "a  b"\n    print(x)\n'
+    source = (
+        'def work():\n    x = "a b"\n    print(x)\n    x = "a  b"\n    '
+        "print(x)\n"
+    )
     path = tmp_path / "work.py"
     path.write_text(source)
     project = tools.ProjectTools(tmp_path, FakeUI())
     old = source.replace('"a  b"', '"a b"')
     with pytest.raises(tools.ToolError, match="must occur exactly once"):
-        await project.edit_file(path.name, old, old.replace("work()", "compute()"))
+        await project.edit_file(
+            path.name, old, old.replace("work()", "compute()")
+        )
     assert path.read_text() == source
     assert not project.take_changes()
 
@@ -74,10 +84,14 @@ async def test_stop_still_cleans_up_when_shell_exited_and_output_is_open(
     # The shell exited, but a child still holds stdout open.
     proc = SimpleNamespace(returncode=0, stdout=SimpleNamespace(read=read))
     stop = AsyncMock()
-    monkeypatch.setattr(asyncio, "create_subprocess_shell", AsyncMock(return_value=proc))
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_shell", AsyncMock(return_value=proc)
+    )
     monkeypatch.setattr(tools, "_kill_tree", stop)
     if cancel:
-        running = asyncio.create_task(tools.run_shell("test", tmp_path, timeout=10))
+        running = asyncio.create_task(
+            tools.run_shell("test", tmp_path, timeout=10)
+        )
         await asyncio.wait_for(reading.wait(), timeout=2)
         running.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -88,7 +102,9 @@ async def test_stop_still_cleans_up_when_shell_exited_and_output_is_open(
     stop.assert_awaited_once_with(proc)
 
 
-async def test_failed_assistant_write_and_undo_leave_original_intact(tmp_path, monkeypatch):
+async def test_failed_assistant_write_and_undo_leave_original_intact(
+    tmp_path, monkeypatch
+):
     path = tmp_path / "test.txt"
     path.write_bytes(b"first\n")
     project = tools.ProjectTools(tmp_path, FakeUI([None, None]))

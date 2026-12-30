@@ -34,18 +34,27 @@ def settings(app):
 def wait_for(check, timeout=20):
     end = time.monotonic() + timeout
     while not check():
-        assert time.monotonic() < end, "Timed out waiting for the Git MCP server"
+        assert time.monotonic() < end, (
+            "Timed out waiting for the Git MCP server"
+        )
         QTest.qWait(20)
         time.sleep(0.005)
 
 
-def test_add_git_defaults_to_read_only_preserves_other_servers_and_supports_undo(settings):
-    before = '{"other":42,"mcpServers":{"files":{"command":"files","args":["a b"]}}}'
+def test_add_git_read_only_default_preserves_servers_and_supports_undo(
+    settings,
+):
+    before = (
+        '{"other":42,"mcpServers":{"files":{"command":"files","args":["a b"]}}}'
+    )
     settings.mcp.setPlainText(before)
     settings.git_add.click()
     result = json.loads(settings.mcp.toPlainText())
     entry = result["mcpServers"].pop("git")
-    assert entry == {"command": sys.executable, "args": ["-I", "-m", "bear_harness.git_mcp"]}
+    assert entry == {
+        "command": sys.executable,
+        "args": ["-I", "-m", "bear_harness.git_mcp"],
+    }
     assert result == json.loads(before)
     assert not settings.git_add.isEnabled()
     settings.mcp.undo()
@@ -77,21 +86,32 @@ def test_git_write_warning_and_reverting_to_read_only(settings):
     "entry",
     [
         {"command": "custom", "args": ["--profile", "work"]},
-        {"command": sys.executable, "args": ["-I", "-m", "bear_harness.git_mcp"], "cwd": "/demo"},
+        {
+            "command": sys.executable,
+            "args": ["-I", "-m", "bear_harness.git_mcp"],
+            "cwd": "/demo",
+        },
         None,
     ],
 )
 def test_existing_custom_server_untouched(settings, entry):
     text = json.dumps({"mcpServers": {"git": entry}})
     settings.mcp.setPlainText(text)
-    assert not settings.git_add.isEnabled() and not settings.git_access.isEnabled()
+    assert (
+        not settings.git_add.isEnabled() and not settings.git_access.isEnabled()
+    )
     assert "custom" in settings.git_notice.text()
     settings.git_add.click()
     assert settings.mcp.toPlainText() == text
 
 
 @pytest.mark.parametrize(
-    "text", ["{broken", '{"mcpServers":[]}', '{"mcpServers":{"custom":{},"custom":{}}}']
+    "text",
+    [
+        "{broken",
+        '{"mcpServers":[]}',
+        '{"mcpServers":{"custom":{},"custom":{}}}',
+    ],
 )
 def test_add_git_does_not_overwrite_invalid_or_ambiguous_json(settings, text):
     settings.mcp.setPlainText(text)
@@ -101,7 +121,9 @@ def test_add_git_does_not_overwrite_invalid_or_ambiguous_json(settings, text):
 
 
 @pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
-def test_saved_server_follows_project_switch_and_asks_for_approval(settings, tmp_path):
+def test_saved_server_follows_project_switch_and_asks_for_approval(
+    settings, tmp_path
+):
     settings.git_add.click()
     settings.ok.click()
     wait_for(lambda: not settings.isVisible())
@@ -125,7 +147,11 @@ def test_saved_server_follows_project_switch_and_asks_for_approval(settings, tmp
                 timeout=10,
             )
             backend.set_project(folder)
-            wait_for(lambda folder=folder: backend.agent and backend.agent.project == folder)
+            wait_for(
+                lambda folder=folder: (
+                    backend.agent and backend.agent.project == folder
+                )
+            )
             assert backend.mcp.connected == 1 and len(backend.mcp.tools) == 9
             call = backend.mcp.call("mcp:git:git_status", {})
             result = asyncio.run_coroutine_threadsafe(call, backend.loop)

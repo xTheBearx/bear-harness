@@ -69,16 +69,7 @@ def _stop(process: subprocess.Popen) -> None:
         process.wait()
 
 
-def command(
-    folder: Path,
-    args: tuple[str, ...],
-    cancel: threading.Event,
-    deadline: float,
-    *,
-    accepted: tuple[int, ...] = (0,),
-    limit: int = OUTPUT_LIMIT,
-    allow_truncated: bool = False,
-) -> Result:
+def _environment(args: tuple[str, ...]) -> dict[str, str]:
     env = dict(os.environ)
     for name in (
         "GIT_DIR",
@@ -126,12 +117,12 @@ def command(
         "log",
     }:
         env["GIT_LITERAL_PATHSPECS"] = "1"
-    if cancel.is_set():
-        raise GitError("Git operation cancelled.")
-    if time.monotonic() >= deadline:
-        raise GitError("Git operation timed out.")
+    return env
+
+
+def _launch(folder: Path, args: tuple[str, ...]) -> subprocess.Popen:
     try:
-        process = subprocess.Popen(
+        return subprocess.Popen(
             [
                 "git",
                 "--no-pager",
@@ -144,7 +135,7 @@ def command(
                 *args,
             ],
             cwd=folder,
-            env=env,
+            env=_environment(args),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -153,29 +144,75 @@ def command(
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except FileNotFoundError as exc:
-        raise GitError("Git is unavailable. Install Git and check the project folder.") from exc
+        raise GitError(
+            "Git is unavailable. Install Git and check the project folder."
+        ) from exc
 
+
+def _check_deadline(cancel: threading.Event, deadline: float) -> None:
+    if cancel.is_set():
+        raise GitError("Git operation cancelled.")
+    if time.monotonic() >= deadline:
+        raise GitError("Git operation timed out.")
+
+
+def _read_output(
+    process: subprocess.Popen,
+    cancel: threading.Event,
+    deadline: float,
+    limit: int,
+) -> Result:
+    """Collect bounded output while draining both streams until Git exits."""
     out, err = bytearray(), bytearray()
     readers = []
-    for stream, buf, size in ((process.stdout, out, limit), (process.stderr, err, 65536)):
-        reader = threading.Thread(target=_capture, args=(stream, buf, size), daemon=True)
+    for stream, buf, size in (
+        (process.stdout, out, limit),
+        (process.stderr, err, 65536),
+    ):
+        reader = threading.Thread(
+            target=_capture, args=(stream, buf, size), daemon=True
+        )
         reader.start()
         readers.append(reader)
     while process.poll() is None or any(r.is_alive() for r in readers):
-        if cancel.is_set() or time.monotonic() >= deadline:
-            _stop(process)
-            raise GitError(
-                "Git operation cancelled." if cancel.is_set() else "Git operation timed out."
-            )
+        _check_deadline(cancel, deadline)
         for reader in readers:
             reader.join(timeout=0.025)
         if not any(r.is_alive() for r in readers) and process.poll() is None:
             cancel.wait(0.01)
     warning = redact(err.decode("utf-8", "replace").strip())
-    result = Result(process.returncode, bytes(out[:limit]), warning, len(out) > limit)
+    return Result(
+        process.returncode, bytes(out[:limit]), warning, len(out) > limit
+    )
+
+
+def command(
+    folder: Path,
+    args: tuple[str, ...],
+    cancel: threading.Event,
+    deadline: float,
+    *,
+    accepted: tuple[int, ...] = (0,),
+    limit: int = OUTPUT_LIMIT,
+    allow_truncated: bool = False,
+) -> Result:
+    """Run one Git command and enforce the caller's output and exit policy."""
+    _check_deadline(cancel, deadline)
+    process = _launch(folder, args)
+    try:
+        result = _read_output(process, cancel, deadline, limit)
+    except GitError:
+        _stop(process)
+        raise
     if result.code not in accepted:
-        reason = warning or redact(result.text.strip()) or f"Git exited with code {result.code}."
+        reason = (
+            result.warning
+            or redact(result.text.strip())
+            or f"Git exited with code {result.code}."
+        )
         raise GitError(reason[:65536])
     if result.truncated and not allow_truncated:
-        raise GitError("Git output exceeds the size limit. Choose fewer files or commits.")
+        raise GitError(
+            "Git output exceeds the size limit. Choose fewer files or commits."
+        )
     return result

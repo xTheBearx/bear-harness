@@ -1,4 +1,5 @@
-"""Closing a window must let Qt dispose its pages without waiting on the backend."""
+"""Closing a window must let Qt dispose its pages without waiting on the
+backend."""
 
 import asyncio
 import threading
@@ -38,7 +39,9 @@ class SlowDriver(Driver):
 
 
 @pytest.mark.parametrize("already_closing", [False, True])
-def test_close_returns_before_driver_cleanup_and_only_closes_once(app, already_closing):
+def test_close_returns_before_driver_cleanup_and_only_closes_once(
+    app, already_closing
+):
     backend = Backend()
     driver = SlowDriver()
     try:
@@ -102,7 +105,9 @@ def test_dispose_with_embedded_page_request_pending_does_not_pump_qt(app):
         QTimer.singleShot(0, lambda: touched.append("timer"))
         backend.close()
         assert not touched
-        tab.site_page = None  # WebTab.drop_page does this before deleting the page
+        tab.site_page = (
+            None  # WebTab.drop_page does this before deleting the page
+        )
     finally:
         backend.close()
         assert backend.wait_closed(timeout=3)

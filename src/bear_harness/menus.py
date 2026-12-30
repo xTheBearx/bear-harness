@@ -39,7 +39,8 @@ ICONS = {
     "comment": "M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5",
     "code": "M7 6l-6 6 6 6M17 6l6 6-6 6M14 3l-4 18",
     "browser": "M2 4h20v16H2zM2 9h20M6 6.5h.4M10 6.5h.4",
-    "git": "M6 3a2 2 0 1 0 0 4a2 2 0 1 0 0-4M6 7v10M6 17a2 2 0 1 0 0 4a2 2 0 1 0 0-4"
+    "git": "M6 3a2 2 0 1 0 0 4a2 2 0 1 0 0-4M6 7v10"
+    "M6 17a2 2 0 1 0 0 4a2 2 0 1 0 0-4"
     "M18 3a2 2 0 1 0 0 4a2 2 0 1 0 0-4M18 7c0 8-12 3-12 10",
     "debug": "M5 2h10l4 4v16H5zM15 2v5h4M8 11h8M8 15h8M8 19h4",
     "forward": "M14 5l7 7-7 7M21 12H3",
@@ -57,17 +58,22 @@ def icon(name: str, *, color_key: str = "text") -> QIcon:
 @lru_cache(maxsize=128)
 def _render_icon(name: str, normal: str, disabled: str) -> QIcon:
     out = QIcon()
-    for mode, color in ((QIcon.Mode.Normal, normal), (QIcon.Mode.Disabled, disabled)):
+    for mode, color in (
+        (QIcon.Mode.Normal, normal),
+        (QIcon.Mode.Disabled, disabled),
+    ):
         for scale in (1, 2, 3):
             pixmap = QPixmap(S["icon-view"] * scale, S["icon-view"] * scale)
             pixmap.fill(Qt.GlobalColor.transparent)
             painter = QPainter(pixmap)
             QSvgRenderer(
                 QByteArray(
-                    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path '
+                    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '
+                    f'24 24"><path '
                     f'd="{ICONS[name]}" fill="none" stroke="{color}" '
                     f'stroke-width="{S["icon-line"] * 24 / S["icon"]}" '
-                    'stroke-linecap="round" stroke-linejoin="round"/></svg>'.encode()
+                    'stroke-linecap="round" '
+                    'stroke-linejoin="round"/></svg>'.encode()
                 )
             ).render(painter)
             painter.end()
@@ -84,13 +90,16 @@ class Entry(NamedTuple):
     needs: str  # what must be true for it to be of use; see EditBar.refresh
 
 
-# The text areas handle these keys themselves, each for the one that is being typed in.
+# The text areas handle these keys themselves, each for the one that is being
+# typed in.
 OWN_KEYS = {"undo", "redo", "cut", "copy", "paste", "all"}
 BUTTONS = (
-    "new save - undo redo - cut copy paste - find replace - indent unindent comment - wrap"
+    "new save - undo redo - cut copy paste - find replace - indent "
+    "unindent comment - wrap"
 ).split()
 RIGHT_CLICK = (
-    "undo redo - cut copy paste all - comment indent unindent - duplicate up down delete - "
+    "undo redo - cut copy paste all - comment indent unindent - duplicate "
+    "up down delete - "
     "find goto - ask"
 ).split()
 
@@ -110,8 +119,131 @@ REASONS = {
 }
 
 
+def _file_entries(pane) -> tuple[Entry | None, ...]:
+    save = pane.save_async if pane.interactive else pane.save
+    save_all = pane.save_all_async if pane.interactive else pane.save_all
+    return (
+        Entry("new", "New file...", "Ctrl+N", pane.new_file, "project"),
+        Entry(
+            "folder",
+            "New folder...",
+            "",
+            pane.new_folder,
+            "project",
+        ),
+        None,
+        Entry("save", "Save", "Ctrl+S", save, "unsaved"),
+        Entry(
+            "save_all",
+            "Save all",
+            "Ctrl+Shift+S",
+            save_all,
+            "any unsaved",
+        ),
+        None,
+        Entry("close", "Close", "Ctrl+W", pane.close_page, "closable"),
+    )
+
+
+def _edit_entries(pane) -> tuple[Entry | None, ...]:
+    on = pane.on
+    return (
+        Entry("undo", "Undo", "Ctrl+Z", on("undo"), "undo"),
+        Entry("redo", "Redo", "Ctrl+Y", on("redo"), "redo"),
+        None,
+        Entry("cut", "Cut", "Ctrl+X", on("cut"), "selected in file"),
+        Entry("copy", "Copy", "Ctrl+C", on("copy"), "selected"),
+        Entry("paste", "Paste", "Ctrl+V", on("paste"), "file"),
+        Entry("all", "Select all", "Ctrl+A", on("selectAll"), "tab"),
+        None,
+        Entry(
+            "wrap",
+            "Wrap long lines",
+            "Alt+Z",
+            pane.toggle_wrap,
+            "tab",
+        ),
+        None,
+        Entry(
+            "ask",
+            "Ask the assistant about this",
+            "Ctrl+L",
+            pane.ask_about,
+            "file",
+        ),
+    )
+
+
+def _search_entries(pane) -> tuple[Entry | None, ...]:
+    return (
+        Entry("find", "Find...", "Ctrl+F", pane.show_find, "tab"),
+        Entry(
+            "replace",
+            "Replace...",
+            "Ctrl+H",
+            pane.show_replace,
+            "file",
+        ),
+        Entry("next", "Find next", "F3", pane.find, "tab"),
+        Entry(
+            "previous",
+            "Find previous",
+            "Shift+F3",
+            pane.find_back,
+            "tab",
+        ),
+        None,
+        Entry(
+            "goto",
+            "Go to line...",
+            "Ctrl+G",
+            pane.go_to_line,
+            "tab",
+        ),
+    )
+
+
+def _line_entries(pane) -> tuple[Entry | None, ...]:
+    on = pane.on
+    return (
+        Entry("indent", "Indent", "Ctrl+]", on("indent"), "file"),
+        Entry("unindent", "Unindent", "Ctrl+[", on("unindent"), "file"),
+        Entry(
+            "comment",
+            "Comment or uncomment",
+            "Ctrl+/",
+            on("toggle_comment"),
+            "comments",
+        ),
+        None,
+        Entry(
+            "duplicate",
+            "Duplicate",
+            "Ctrl+D",
+            on("duplicate_lines"),
+            "file",
+        ),
+        Entry("up", "Move up", "Alt+Up", on("move_lines_up"), "file"),
+        Entry(
+            "down",
+            "Move down",
+            "Alt+Down",
+            on("move_lines_down"),
+            "file",
+        ),
+        Entry(
+            "delete",
+            "Delete lines",
+            "Ctrl+Shift+K",
+            on("delete_lines"),
+            "file",
+        ),
+    )
+
+
 class EditBar(QFrame):
-    """The menus and buttons. The same actions are in the menu of a right click."""
+    """The menus and buttons. The same actions are in the menu of a right
+    click."""
 
     def __init__(self, pane: QWidget) -> None:
         super().__init__(objectName="strip")
@@ -120,53 +252,15 @@ class EditBar(QFrame):
         self.needs: dict[str, str] = {}
         self.menus = QMenuBar()
         self.menus.setNativeMenuBar(False)
-        self.menus.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-        on = pane.on
-        save = pane.save_async if pane.interactive else pane.save
-        save_all = pane.save_all_async if pane.interactive else pane.save_all
+        self.menus.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred
+        )
         for title, entries in (
-            ("&File", (
-                Entry("new", "New file...", "Ctrl+N", pane.new_file, "project"),
-                Entry("folder", "New folder...", "", pane.new_folder, "project"),
-                None,
-                Entry("save", "Save", "Ctrl+S", save, "unsaved"),
-                Entry("save_all", "Save all", "Ctrl+Shift+S", save_all, "any unsaved"),
-                None,
-                Entry("close", "Close", "Ctrl+W", pane.close_page, "closable"),
-            )),
-            ("&Edit", (
-                Entry("undo", "Undo", "Ctrl+Z", on("undo"), "undo"),
-                Entry("redo", "Redo", "Ctrl+Y", on("redo"), "redo"),
-                None,
-                Entry("cut", "Cut", "Ctrl+X", on("cut"), "selected in file"),
-                Entry("copy", "Copy", "Ctrl+C", on("copy"), "selected"),
-                Entry("paste", "Paste", "Ctrl+V", on("paste"), "file"),
-                Entry("all", "Select all", "Ctrl+A", on("selectAll"), "tab"),
-                None,
-                Entry("wrap", "Wrap long lines", "Alt+Z", pane.toggle_wrap, "tab"),
-                None,
-                Entry("ask", "Ask the assistant about this", "Ctrl+L", pane.ask_about, "file"),
-            )),
-            ("&Search", (
-                Entry("find", "Find...", "Ctrl+F", pane.show_find, "tab"),
-                Entry("replace", "Replace...", "Ctrl+H", pane.show_replace, "file"),
-                Entry("next", "Find next", "F3", pane.find, "tab"),
-                Entry("previous", "Find previous", "Shift+F3", pane.find_back, "tab"),
-                None,
-                Entry("goto", "Go to line...", "Ctrl+G", pane.go_to_line, "tab"),
-            )),
-            ("&Lines", (
-                Entry("indent", "Indent", "Ctrl+]", on("indent"), "file"),
-                Entry("unindent", "Unindent", "Ctrl+[", on("unindent"), "file"),
-                Entry("comment", "Comment or uncomment", "Ctrl+/", on("toggle_comment"),
-                      "comments"),
-                None,
-                Entry("duplicate", "Duplicate", "Ctrl+D", on("duplicate_lines"), "file"),
-                Entry("up", "Move up", "Alt+Up", on("move_lines_up"), "file"),
-                Entry("down", "Move down", "Alt+Down", on("move_lines_down"), "file"),
-                Entry("delete", "Delete lines", "Ctrl+Shift+K", on("delete_lines"), "file"),
-            )),
-        ):  # fmt: skip
+            ("&File", _file_entries(pane)),
+            ("&Edit", _edit_entries(pane)),
+            ("&Search", _search_entries(pane)),
+            ("&Lines", _line_entries(pane)),
+        ):
             menu = self.menus.addMenu(title)
             for entry in entries:
                 if entry:
@@ -190,10 +284,14 @@ class EditBar(QFrame):
         more.setIconSize(QSize(S["icon-bar"], S["icon-bar"]))
         self.setLayout(
             row(
-                self.menus, self.buttons, label("Project", dim=True), pane.projects, pane.browse,
+                self.menus,
+                self.buttons,
+                label("Project", dim=True),
+                pane.projects,
+                pane.browse,
                 margins=(S["gap"], S["field-pad"], S["gap"], S["field-pad"]),
             )
-        )  # fmt: skip
+        )
         self.layout().setStretch(1, 1)
         self.refresh()
 
@@ -201,7 +299,9 @@ class EditBar(QFrame):
         for name in BUTTONS:
             if name != "-":
                 self.actions_[name].setIcon(icon(name))
-        self.buttons.findChild(QToolButton, "qt_toolbar_ext_button").setIcon(icon("more"))
+        self.buttons.findChild(QToolButton, "qt_toolbar_ext_button").setIcon(
+            icon("more")
+        )
 
     def _action(self, entry: Entry) -> QAction:
         action = QAction(entry.text.replace("...", "…"), self)
@@ -215,7 +315,9 @@ class EditBar(QFrame):
         if entry.name in OWN_KEYS:  # the keys are only shown
             action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
         else:
-            action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            action.setShortcutContext(
+                Qt.ShortcutContext.WidgetWithChildrenShortcut
+            )
             self.pane.addAction(action)
         self.actions_[entry.name], self.needs[entry.name] = action, entry.needs
         return action
@@ -230,7 +332,8 @@ class EditBar(QFrame):
             "file": file is not None,
             "closable": pane.can_close(),
             "unsaved": not pane.saving and bool(file and file.dirty),
-            "any unsaved": not pane.saving and any(e.dirty for e in pane.editors()),
+            "any unsaved": not pane.saving
+            and any(e.dirty for e in pane.editors()),
             "undo": bool(file and file.document().isUndoAvailable()),
             "redo": bool(file and file.document().isRedoAvailable()),
             "selected": selected,
@@ -241,7 +344,9 @@ class EditBar(QFrame):
             need = self.needs[name]
             active = self.menus.isEnabled() and can[need]
             action.setEnabled(active)
-            action.setToolTip(action.property("tip") if active else REASONS[need])
+            action.setToolTip(
+                action.property("tip") if active else REASONS[need]
+            )
 
     def right_click_menu(self) -> QMenu:
         menu = QMenu(self)

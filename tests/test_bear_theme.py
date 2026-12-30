@@ -37,15 +37,25 @@ def test_fonts_and_palette_follow_the_guide(app):
     assert QFontInfo(theme.code_font()).family() == "JetBrains Mono NL"
     assert app.font().pixelSize() == theme.code_font().pixelSize() == T["body"]
     for family in ("Inter", "JetBrainsMonoNL"):
-        license_path = Path(theme.__file__).parent / "fonts" / f"{family}-OFL.txt"
-        assert "SIL OPEN FONT LICENSE" in license_path.read_text(encoding="utf-8")
+        license_path = (
+            Path(theme.__file__).parent / "fonts" / f"{family}-OFL.txt"
+        )
+        assert "SIL OPEN FONT LICENSE" in license_path.read_text(
+            encoding="utf-8"
+        )
     spy = QSignalSpy(theme.changed(app))
     for mode in ("light", "dark"):
         theme.apply(app, mode)
         assert theme.TOKENS["colors"][mode].items() <= C.items()
         assert theme.TOKENS["code"][mode].items() <= C.items()
-        assert app.palette().color(QPalette.ColorRole.Highlight).name() == C["selection"]
-        assert app.palette().color(QPalette.ColorRole.HighlightedText).name() == C["on-selection"]
+        assert (
+            app.palette().color(QPalette.ColorRole.Highlight).name()
+            == C["selection"]
+        )
+        assert (
+            app.palette().color(QPalette.ColorRole.HighlightedText).name()
+            == C["on-selection"]
+        )
         theme.apply(app, mode)
     assert spy.count() == 2
     theme.apply(app, "system")
@@ -62,7 +72,9 @@ def test_option_group_has_one_tab_stop_and_full_labels(app):
     frame = QFrame()
     choices = theme.Options(["System", "Light", "Dark"], name="Theme")
     field = QLineEdit()
-    name = theme.elided("a_very_long_subdirectory_name/rtl/project/top.vhd", filename=True)
+    name = theme.elided(
+        "a_very_long_subdirectory_name/rtl/project/top.vhd", filename=True
+    )
     frame.setLayout(theme.row(choices, field, name))
     name.setFixedWidth(100)
     frame.show()
@@ -99,7 +111,9 @@ def test_bar_toggle_keeps_its_width_and_result_text_is_readable(app):
                 assert toggle.width() == width
             for state in ("pass", "fail", "warn"):
                 theme.refresh_state(copy, state)
-                assert copy.palette().buttonText().color().name() == C["on-state"]
+                assert (
+                    copy.palette().buttonText().color().name() == C["on-state"]
+                )
                 assert copy.palette().button().color().name() == C[state]
     finally:
         strip.close()
@@ -131,9 +145,13 @@ def test_control_sizes_and_live_recoloring(app):
             for widget, edge in ((view, "bottom"), (tabs, "top")):
                 image = widget.grab().toImage()
                 y = image.height() - 1 if edge == "bottom" else 0
-                assert image.pixelColor(image.width() // 2, y).name() == C["accent"]
+                assert (
+                    image.pixelColor(image.width() // 2, y).name()
+                    == C["accent"]
+                )
         assert (
-            app.style().styleHint(QStyle.StyleHint.SH_ToolTip_WakeUpDelay) == M["tooltip-delay-ms"]
+            app.style().styleHint(QStyle.StyleHint.SH_ToolTip_WakeUpDelay)
+            == M["tooltip-delay-ms"]
         )
     finally:
         frame.close()

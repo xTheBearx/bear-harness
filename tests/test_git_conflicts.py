@@ -1,4 +1,4 @@
-"""Interact with the same conflict buttons, shortcuts and menu as the Git pane."""
+"""Exercise conflict buttons, shortcuts and the Git menu."""
 
 import shutil
 import subprocess
@@ -13,7 +13,10 @@ from bear_harness import theme
 from bear_harness.git_api import Repository
 from bear_harness.git_conflicts import ConflictEditor
 
-FIRST = "<<<<<<< HEAD\nleft 😀\n||||||| base\nold\n=======\nright\n>>>>>>> incoming\n"
+FIRST = (
+    "<<<<<<< HEAD\nleft 😀\n||||||| base\n"
+    "old\n=======\nright\n>>>>>>> incoming\n"
+)
 SECOND = "<<<<<<<<< HEAD\nlocal\n=========\nremote\n>>>>>>>>> branch\n"
 WORKING = "start 😀\u00a0here\n" + FIRST + "middle\n" + SECOND + "end"
 
@@ -56,17 +59,23 @@ def test_navigation_keyboard_mouse_and_versioned_result(editor):
     assert not editor.buttons["manual"].isEnabled()
     for key, area in editor.sources.items():
         assert area.isReadOnly() and area.extraSelections()
-        assert area.document().toRawText().replace("\u2029", "\n") == detail()[key]
+        assert (
+            area.document().toRawText().replace("\u2029", "\n") == detail()[key]
+        )
 
     QTest.keyClick(editor.result, Qt.Key.Key_F7)
     assert editor.position.text() == "2 of 2"
-    QTest.keyClick(editor.result, Qt.Key.Key_F7, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(
+        editor.result, Qt.Key.Key_F7, Qt.KeyboardModifier.ShiftModifier
+    )
     assert editor.position.text() == "1 of 2"
     QTest.mouseClick(editor.buttons["next"], Qt.MouseButton.LeftButton)
     QTest.mouseClick(editor.buttons["theirs"], Qt.MouseButton.LeftButton)
     assert editor.dirty() and editor.position.text() == "1 of 1"
     assert not requests and not editor.commands["manual"].isEnabled()
-    modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+    modifiers = (
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+    )
     QTest.keyClick(editor.result, Qt.Key.Key_3, modifiers)
     assert editor.commands["manual"].isEnabled()
     assert not editor.commands["next"].isEnabled()
@@ -79,10 +88,12 @@ def test_navigation_keyboard_mouse_and_versioned_result(editor):
             "text": "start 😀\u00a0here\nleft 😀\nright\nmiddle\nremote\nend",
         }
     ]
-    # A failed save can be retried. Only the owning pane clears a successful resolution.
+    # On success the owner clears the result. On failure we can retry.
     assert editor.dirty()
     editor.load({})
-    assert not editor.dirty() and all(not action.isEnabled() for action in editor.commands.values())
+    assert not editor.dirty() and all(
+        not action.isEnabled() for action in editor.commands.values()
+    )
 
 
 def test_menu_choice_is_undoable_and_preserves_manual_edits_and_crlf(editor):
@@ -100,15 +111,22 @@ def test_menu_choice_is_undoable_and_preserves_manual_edits_and_crlf(editor):
     editor.result.moveCursor(end)
     editor.result.insertPlainText("!")
     # Clicking inside a hunk selects that one, including after an undo.
-    editor.result.setTextCursor(QTextCursor(editor.result.document().findBlockByNumber(2)))
+    editor.result.setTextCursor(
+        QTextCursor(editor.result.document().findBlockByNumber(2))
+    )
     assert editor.position.text() == "1 of 2"
     editor.commands["ours"].trigger()
     editor.commands["theirs"].trigger()
     editor.buttons["manual"].click()
-    assert requests[-1]["text"] == "start 😀\u00a0here\r\nleft 😀\r\nmiddle\r\nremote\r\nend!"
+    assert (
+        requests[-1]["text"]
+        == "start 😀\u00a0here\r\nleft 😀\r\nmiddle\r\nremote\r\nend!"
+    )
 
 
-@pytest.mark.parametrize("marker", ["<<<<<<< HEAD", "||||||| base", "=======", ">>>>>>> branch"])
+@pytest.mark.parametrize(
+    "marker", ["<<<<<<< HEAD", "||||||| base", "=======", ">>>>>>> branch"]
+)
 def test_manual_edits_with_stray_markers_cannot_be_staged(editor, marker):
     requests = []
     editor.resolve.connect(requests.append)
@@ -124,7 +142,9 @@ def test_manual_edits_with_stray_markers_cannot_be_staged(editor, marker):
 
 
 def test_empty_side_does_not_lose_the_next_line(editor):
-    editor.load(detail(working="a\n<<<<<<< ours\n=======\nnew\n>>>>>>> topic\nb"))
+    editor.load(
+        detail(working="a\n<<<<<<< ours\n=======\nnew\n>>>>>>> topic\nb")
+    )
     editor.buttons["ours"].click()
     assert editor.result.toPlainText() == "a\nb"
 
@@ -139,7 +159,9 @@ def test_byte_order_mark_and_line_endings_survive_a_text_choice(editor):
     assert requests[-1]["text"] == "\ufeffleft 😀\r\n"
 
 
-def test_repeated_hunks_focus_the_selected_occurrence_and_keep_missing_newline(editor):
+def test_repeated_hunks_focus_the_selected_occurrence_and_keep_missing_newline(
+    editor,
+):
     hunk = "<<<<<<< ours\nsame\n=======\nother\n>>>>>>> theirs\n"
     editor.load(
         detail(
@@ -169,7 +191,9 @@ def test_real_index_stages_and_resolution(editor, tmp_path):
     git("init", "-q")
     git("config", "core.autocrlf", "false")
     stages = []
-    for stage, content in enumerate((b"original\n", b"local\n", b"remote\n"), 1):
+    for stage, content in enumerate(
+        (b"original\n", b"local\n", b"remote\n"), 1
+    ):
         oid = git("hash-object", "-w", "--stdin", data=content).strip().decode()
         stages.append(f"100644 {oid} {stage}\tfile.txt\n")
     git("update-index", "--index-info", data="".join(stages).encode())
@@ -191,14 +215,27 @@ def test_real_index_stages_and_resolution(editor, tmp_path):
 def test_binary_and_deleted_versions_have_explicit_whole_file_choices(editor):
     requests = []
     editor.resolve.connect(requests.append)
-    editor.load(detail(binary=True, working="", base="", ours=None, theirs="", version="image"))
+    editor.load(
+        detail(
+            binary=True,
+            working="",
+            base="",
+            ours=None,
+            theirs="",
+            version="image",
+        )
+    )
     assert not editor.result.isVisible()
     assert editor.sources["ours"].placeholderText() == "Deleted"
     assert not editor.commands["manual"].isEnabled()
     assert not editor.commands["file_ours"].isEnabled()
     for choice in ("theirs", "delete", "mark"):
         editor.commands["file_" + choice].trigger()
-        assert requests[-1] == {"path": detail()["path"], "choice": choice, "version": "image"}
+        assert requests[-1] == {
+            "path": detail()["path"],
+            "choice": choice,
+            "version": "image",
+        }
 
     editor.load(detail(working=None, theirs=None))
     assert editor.result.isVisible() and not editor.dirty()
@@ -218,7 +255,10 @@ def test_theme_switch_keeps_resolution_and_fits_narrow_pane(editor):
         assert editor.width() == width and editor.height() == 400
         assert editor.dirty() and editor.position.text() == "1 of 1"
         assert (
-            editor.result.extraSelections()[0].format.background().color().name()
+            editor.result.extraSelections()[0]
+            .format.background()
+            .color()
+            .name()
             == theme.C["chosen-bg"]
         )
         for name in ("ours", "theirs", "both", "manual", "next", "previous"):

@@ -41,12 +41,10 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 100
+line-length = 80
 target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["UP031"]  # the style sheet is full of braces, so % formatting is clearer there
-
-[tool.ruff.lint.per-file-ignores]
-"src/bear_harness/highlight.py" = ["E501"]
+# Percent formatting keeps the braces in the style sheet readable.
+ignore = ["UP031"]

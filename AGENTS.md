@@ -1,5 +1,9 @@
 # Bear Harness
 
+Follow the [source quality rules and project map](DEVELOPMENT.md#source-quality).
+Run the shared checker with its parsers enabled. Keep the baseline at zero
+required findings. Test affected behavior along with the source checks.
+
 Before changing the interface, read [Bear Design](https://github.com/xTheBearx/bear-design/blob/main/DESIGN.md)
 and check the light and dark control samples. Use the shared controls in
 `src/bear_harness/theme.py` and the named values in `src/bear_harness/tokens.json`.

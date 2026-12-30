@@ -1,4 +1,5 @@
-"""Browser regressions and optional local chat integrations. See README for setup."""
+"""Browser regressions and optional local chat integrations. See README for
+setup."""
 
 import asyncio
 import os
@@ -14,12 +15,15 @@ from bear_harness.sites import Site
 
 HTML = """
 <main></main>
-<form><textarea placeholder="Message"></textarea><button type="submit">Send</button></form>
+<form><textarea placeholder="Message"></textarea><button \
+type="submit">Send</button></form>
 <script>
-const form=document.querySelector("form"), box=document.querySelector("textarea"),
+const form=document.querySelector("form"), \
+box=document.querySelector("textarea"),
       main=document.querySelector("main");
 window.sent=null;
-if(location.hash==="#collapse")box.oninput=()=>box.value=box.value.replace(/\\s+/g," ");
+if(location.hash==="#collapse")\
+box.oninput=()=>box.value=box.value.replace(/\\s+/g," ");
 form.onsubmit=e=>{
   e.preventDefault();
   window.sent=box.value;
@@ -69,7 +73,9 @@ class Page(Driver):
 
     async def evaluate(self, code):
         result = asyncio.get_running_loop().create_future()
-        self.view.page().runJavaScript(code, lambda r: result.done() or result.set_result(r))
+        self.view.page().runJavaScript(
+            code, lambda r: result.done() or result.set_result(r)
+        )
         return await asyncio.wait_for(result, 10)
 
     async def call(self, frame, function, *args):
@@ -101,7 +107,16 @@ async def pump(qt):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case",
-    ["control", "hidden", "hidden_call", "collapse", "late_change", "busy", "busy_learn", "pause"],
+    [
+        "control",
+        "hidden",
+        "hidden_call",
+        "collapse",
+        "late_change",
+        "busy",
+        "busy_learn",
+        "pause",
+    ],
 )
 async def test_interface(qt, case, monkeypatch):
     view = QWebEngineView()
@@ -111,13 +126,17 @@ async def test_interface(qt, case, monkeypatch):
     try:
         url = "http://127.0.0.1/#" + case
         ready = asyncio.get_running_loop().create_future()
-        view.loadFinished.connect(lambda ok: ready.done() or ready.set_result(ok))
+        view.loadFinished.connect(
+            lambda ok: ready.done() or ready.set_result(ok)
+        )
         view.setHtml(HTML, QUrl(url))
         assert await asyncio.wait_for(ready, 8)
         page = Page(view)
         selector = "" if case == "busy_learn" else ".assistant-message"
         timeout = 1 if case.startswith("busy") else 6
-        site = Site("fixture", url, submit="auto", reply=selector, reply_timeout=timeout)
+        site = Site(
+            "fixture", url, submit="auto", reply=selector, reply_timeout=timeout
+        )
         chat = Chat(site, page, UI())
         assert (await chat.survey())["input"] == "found"
         msg = "Check this VHDL.\n  q <= d; -- comment\n  x <= q;"
@@ -125,7 +144,9 @@ async def test_interface(qt, case, monkeypatch):
             press = chat._press_send
 
             async def reformat(expected):
-                await page.evaluate("box.value = box.value.trimStart().replaceAll('  ', ' ')")
+                await page.evaluate(
+                    "box.value = box.value.trimStart().replaceAll('  ', ' ')"
+                )
                 await press(expected)
 
             monkeypatch.setattr(chat, "_press_send", reformat)
@@ -157,25 +178,31 @@ async def test_interface(qt, case, monkeypatch):
         qt.processEvents()
 
 
-# Optional integration cases. Both chat apps run on loopback with scripted replies.
+# Optional integration cases. Both chat apps run on loopback with scripted
+# replies.
 GRADIO_APP = """
 import gradio as gr
 
 def answer(message, history):
     if history:
-        return "Verified 2718" if "test_marker" in message and "2718" in message else "Missing"
-    return 'Reading.\\n\\n```text\\n@@tool read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
+        return "Verified 2718" if "test_marker" in message and "2718" in \
+message else "Missing"
+    return 'Reading.\\n\\n```text\\n@@tool \
+read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
 
-gr.ChatInterface(answer).launch(server_name="127.0.0.1", server_port=PORT_NUMBER, share=False)
+gr.ChatInterface(answer).launch(server_name="127.0.0.1", \
+server_port=PORT_NUMBER, share=False)
 """
 STREAMLIT_APP = """
 import streamlit as st
 
 messages = st.session_state.setdefault("messages", [])
 if text := st.chat_input("Message"):
-    reply = 'Reading.\\n\\n```text\\n@@tool read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
+    reply = 'Reading.\\n\\n```text\\n@@tool \
+read_file\\n{"path":"a.vhd"}\\n@@end\\n```'
     if messages:
-        reply = "Verified 2718" if "test_marker" in text and "2718" in text else "Missing"
+        reply = "Verified 2718" if "test_marker" in text and "2718" in text \
+else "Missing"
     messages.extend([("user", text), ("assistant", reply)])
 for role, content in messages:
     st.chat_message(role).markdown(content)
@@ -215,7 +242,9 @@ async def test_framework_loop(qt, tmp_path, framework):
     app = tmp_path / "local_chat.py"
     command = [sys.executable]
     if framework == "gradio":
-        app.write_text(GRADIO_APP.replace("PORT_NUMBER", str(port)), encoding="utf-8")
+        app.write_text(
+            GRADIO_APP.replace("PORT_NUMBER", str(port)), encoding="utf-8"
+        )
         command.append(str(app))
     else:
         app.write_text(STREAMLIT_APP, encoding="utf-8")
@@ -229,10 +258,16 @@ async def test_framework_loop(qt, tmp_path, framework):
             "--server.headless=true",
             "--browser.gatherUsageStats=false",
         ]
-    env = dict(os.environ, GRADIO_ANALYTICS_ENABLED="False", NO_PROXY="localhost,127.0.0.1")
+    env = dict(
+        os.environ,
+        GRADIO_ANALYTICS_ENABLED="False",
+        NO_PROXY="localhost,127.0.0.1",
+    )
     project = tmp_path / "project"
     project.mkdir()
-    (project / "a.vhd").write_text("signal test_marker : integer := 2718;", encoding="utf-8")
+    (project / "a.vhd").write_text(
+        "signal test_marker : integer := 2718;", encoding="utf-8"
+    )
     view = QWebEngineView()
     view.resize(1100, 780)
     view.show()
@@ -243,7 +278,9 @@ async def test_framework_loop(qt, tmp_path, framework):
             while True:
                 assert proc.poll() is None, f"{framework} exited during startup"
                 try:
-                    with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    with socket.create_connection(
+                        ("127.0.0.1", port), timeout=0.2
+                    ):
                         break
                 except OSError:
                     await asyncio.sleep(0.2)
@@ -255,7 +292,9 @@ async def test_framework_loop(qt, tmp_path, framework):
             await asyncio.sleep(1)
             await chat.survey()
             agent = Agent(chat, SimpleNamespace(tools={}), project, ui)
-            await agent.turn("Read the VHDL file in this folder and report the integer.")
+            await agent.turn(
+                "Read the VHDL file in this folder and report the integer."
+            )
             print(framework, chat.site.reply, ui.messages)
             assert len(ui.results) == 1 and ui.results[0][2]
             assert "test_marker" in ui.results[0][1]

@@ -1,3 +1,5 @@
+"""Exercise request processing, project edits and browser helpers."""
+
 import contextlib
 import json
 import os
@@ -10,7 +12,12 @@ from conftest import FakeUI
 from bear_harness.agent import Agent, shares, shorten
 from bear_harness.attach import Part, matches, mentioned
 from bear_harness.chat import same_answer
-from bear_harness.driver import EXTENSION, BrowserError, find_extension, refuse_if_blocked
+from bear_harness.driver import (
+    EXTENSION,
+    BrowserError,
+    find_extension,
+    refuse_if_blocked,
+)
 from bear_harness.mcp_client import McpTools
 from bear_harness.protocol import (
     ATTACHED,
@@ -27,15 +34,30 @@ from bear_harness.protocol import (
     unread,
 )
 from bear_harness.sites import Site, SiteError, load_site, site_names
-from bear_harness.tools import Change, ProjectTools, ToolError, check_args, file_filter, fit, tidy
+from bear_harness.tools import (
+    Change,
+    ProjectTools,
+    ToolError,
+    check_args,
+    file_filter,
+    fit,
+    tidy,
+)
 from bear_harness.ui import clean
 
 
 def test_parse_sections_keep_text_exactly():
-    text = '@@tool edit_file\n{"path": "a.py"}\n@@old\n    "x\\n"\n\n@@new\n@@ -1 +1 @@\n@@end\nbye'
+    text = (
+        '@@tool edit_file\n{"path": "a.py"}\n@@old\n    "x\\n"\n\n@@new\n@@ '
+        "-1 +1 @@\n@@end\nbye"
+    )
     (call,) = parse(text)
     assert not call.error
-    assert call.args == {"path": "a.py", "old": '    "x\\n"\n', "new": "@@ -1 +1 @@"}
+    assert call.args == {
+        "path": "a.py",
+        "old": '    "x\\n"\n',
+        "new": "@@ -1 +1 @@",
+    }
     assert prose("hi\n" + text) == "hi\n\nbye"
 
 
@@ -55,7 +77,9 @@ def test_bad_calls_carry_an_error_and_no_args(text):
 
 def test_incomplete_and_block_preference():
     assert incomplete("@@tool x\n{}") and not incomplete("@@tool x\n{}\n@@end")
-    assert [c.name for c in parse_reply("@@tool a\n@@end", ["@@tool b\n@@end"])] == ["b"]
+    assert [
+        c.name for c in parse_reply("@@tool a\n@@end", ["@@tool b\n@@end"])
+    ] == ["b"]
     assert [c.name for c in parse_reply("@@tool a\n@@end", ["code"])] == ["a"]
 
 
@@ -64,11 +88,16 @@ def test_clean_reveals_hidden_characters():
 
 
 def test_sites_round_trip_and_override():
-    site = Site(name="w", url="https://ai.example/", input='a[b="c\\"é"]', reply="x")
+    site = Site(
+        name="w", url="https://ai.example/", input='a[b="c\\"é"]', reply="x"
+    )
     path = site.save()
     assert load_site("w") == site
     path.with_name("duck.toml").write_text("max_chars = 9000\n")
-    assert load_site("duck").max_chars == 9000 and load_site("duck").submit == "manual"
+    assert (
+        load_site("duck").max_chars == 9000
+        and load_site("duck").submit == "manual"
+    )
     assert site_names() == ["duck", "w"]
     for bad in ("../w", "nope"):
         with pytest.raises(SiteError):
@@ -145,8 +174,17 @@ async def test_command_output_and_timeout_kills_children(project):
 
 
 def test_argument_checks(project):
-    tool = next(t for t in ProjectTools(project, FakeUI()).all() if t.name == "read_file")
-    for args in ({}, {"path": "a", "x": "1"}, {"path": 1}, {"path": "a", "start": True}):
+    tool = next(
+        t
+        for t in ProjectTools(project, FakeUI()).all()
+        if t.name == "read_file"
+    )
+    for args in (
+        {},
+        {"path": "a", "x": "1"},
+        {"path": 1},
+        {"path": "a", "start": True},
+    ):
         with pytest.raises(ToolError):
             check_args(tool, args)
 
@@ -169,7 +207,9 @@ async def test_mcp_calls_and_a_broken_server(tmp_path, monkeypatch):
             await mcp.call("mcp:demo:fail", {})
         with pytest.raises(ToolError, match="declined"):
             await mcp.call("mcp:demo:add", {"a": 1, "b": 1})
-    assert "broken is unavailable" in ui.output and "NOT_SET_ANYWHERE" in ui.output
+    assert (
+        "broken is unavailable" in ui.output and "NOT_SET_ANYWHERE" in ui.output
+    )
 
 
 def test_samples_in_the_instructions_are_recognised():
@@ -178,7 +218,9 @@ def test_samples_in_the_instructions_are_recognised():
     assert [c.name for c in calls] == ["write_file", "edit_file"]
     assert all(is_sample(c) and not c.error for c in calls)
     assert not is_sample(
-        parse('@@tool write_file\n{"path": "example.txt"}\n@@content\nx\n@@end')[0]
+        parse(
+            '@@tool write_file\n{"path": "example.txt"}\n@@content\nx\n@@end'
+        )[0]
     )
 
 
@@ -192,13 +234,18 @@ def test_samples_in_the_instructions_are_recognised():
 )
 def test_untidy_calls_are_understood(text):
     (call,) = parse(text)
-    assert (call.name, call.args, call.error) == ("read_file", {"path": "a"}, "")
+    assert (call.name, call.args, call.error) == (
+        "read_file",
+        {"path": "a"},
+        "",
+    )
     assert prose(f"Reading.\n~~~~\n{text}\n~~~~\nWait.") == "Reading.\n\nWait."
 
 
 def test_indented_call_keeps_relative_indentation():
     text = (
-        '  @@tool write_file\n  {"path": "a"}\n  @@content\n  if x:\n    y\n    @@tool z\n  @@end'
+        '  @@tool write_file\n  {"path": "a"}\n  @@content\n  if x:\n    y\n '
+        "   @@tool z\n  @@end"
     )
     (call,) = parse(text)
     assert call.args["content"] == "if x:\n  y\n  @@tool z"
@@ -213,30 +260,42 @@ async def test_edit_with_other_spaces_and_tabs(tmp_path):
         "    clk : in bit;\n    d : in bit",
         "    clk : in bit;\n    en : in bit;\n        x",
     )
-    # The kept line is untouched, and new lines are indented with tabs like the rest.
-    after = b"port (\r\n\tclk   : in bit;  \r\n\ten : in bit;\r\n\t\tx\r\n);\r\n"
+    # The kept line is untouched, and new lines are indented with tabs like
+    # the rest.
+    after = (
+        b"port (\r\n\tclk   : in bit;  \r\n\ten : in bit;\r\n\t\tx\r\n);\r\n"
+    )
     assert file.read_bytes() == after
     file.write_text("if a:\n    b\nif a:\n\tb\n")
     with pytest.raises(ToolError, match="0 times"):  # fits two places
         await tools.edit_file("a.vhd", "if a:\n  b", "c")
     file.write_text("one\n  two = 2\n  three\n")
-    with pytest.raises(ToolError, match="closest part of the file is:\n  two = 2\n  three"):
+    with pytest.raises(
+        ToolError, match="closest part of the file is:\n  two = 2\n  three"
+    ):
         await tools.edit_file("a.vhd", "  two = 2\n  tree", "c")
 
 
 def test_fit_refuses_unclear_indentation():
-    assert fit("  a\n    b\n", "a\nb", "a\nc") is None  # the AI dropped the structure
+    assert (
+        fit("  a\n    b\n", "a\nb", "a\nc") is None
+    )  # the AI dropped the structure
     # Blank lines that the AI or the page dropped or added.
     text = "import os\n\n\nprint(1)\nx = 1\n"
     for gap in ("\n", "\n\n", "\n\n\n\n\n"):
         old = f"import os{gap}print(1)"
-        assert fit(text, old, old + "\nprint(2)") == text.replace("x", "print(2)\nx")
+        assert fit(text, old, old + "\nprint(2)") == text.replace(
+            "x", "print(2)\nx"
+        )
     assert fit(text, "import os\n\nprint(1)", "import os\n\nimport re") == (
         "import os\n\nimport re\nx = 1\n"
     )
     assert fit(text, "import os\n\nx = 1", "y") is None
     assert fit("a\n\n\nb\na\n\n\nb\n", "a\nb", "c") is None  # two places
-    assert fit("  a\n    b\n", "\ta\n\t\tb", "\ta\n\t\tc\n\t\t\td") == "  a\n    c\n      d\n"
+    assert (
+        fit("  a\n    b\n", "\ta\n\t\tb", "\ta\n\t\tc\n\t\t\td")
+        == "  a\n    c\n      d\n"
+    )
 
 
 async def test_latin1_files(tmp_path):
@@ -245,7 +304,9 @@ async def test_latin1_files(tmp_path):
     assert "Z\u00e4hler" in await tools.read_file("z.vhd")
     assert "z.vhd\n2: old" in await tools.search_files("old")
     await tools.edit_file("z.vhd", "old", "\u00fc")
-    assert (tmp_path / "z.vhd").read_bytes() == "-- Z\u00e4hler\n\u00fc\n".encode("latin-1")
+    assert (
+        tmp_path / "z.vhd"
+    ).read_bytes() == "-- Z\u00e4hler\n\u00fc\n".encode("latin-1")
     with pytest.raises(ToolError, match="Latin-1"):
         await tools.edit_file("z.vhd", "\u00fc", "\u2192")
     (tmp_path / "b.bin").write_bytes(b"a\0b")
@@ -262,20 +323,34 @@ async def test_stopped_command_shows_its_output(tmp_path):
 
 def test_long_results_keep_the_end_of_command_output():
     text = "start" + "x" * 1000 + "the error"
-    assert shorten(text, 300, 7).endswith("the error") and shorten(text, 300, 7)[:5] == "start"
+    assert (
+        shorten(text, 300, 7).endswith("the error")
+        and shorten(text, 300, 7)[:5] == "start"
+    )
     assert "the error" not in shorten(text, 300) and shorten("ab", 3, 7) == "ab"
-    log = "\n".join(f"line {i}" if i != 40 else "ERROR: no clock" for i in range(1, 101))
+    log = "\n".join(
+        f"line {i}" if i != 40 else "ERROR: no clock" for i in range(1, 101)
+    )
     cut = shorten(log, 150, 7)
-    assert "with errors in line 40." in cut and '{"id": 7, "start": 40, "count": 60}' in cut
-    assert shares([10, 500, 300], 400) == [10, 195, 195] and shares([5, 5], 100) == [5, 5]
+    assert (
+        "with errors in line 40." in cut
+        and '{"id": 7, "start": 40, "count": 60}' in cut
+    )
+    assert shares([10, 500, 300], 400) == [10, 195, 195] and shares(
+        [5, 5], 100
+    ) == [5, 5]
 
 
 def test_old_window_setting(tmp_path):
     folder = tmp_path / "home" / "sites"
     folder.mkdir(parents=True)
-    (folder / "old.toml").write_text('url = "https://a.example"\nwindow = true\n')
+    (folder / "old.toml").write_text(
+        'url = "https://a.example"\nwindow = true\n'
+    )
     assert load_site("old").open_in == "edge"
-    (folder / "old.toml").write_text('url = "https://a.example"\nwindow = false\n')
+    (folder / "old.toml").write_text(
+        'url = "https://a.example"\nwindow = false\n'
+    )
     assert load_site("old").open_in == "app"
 
 
@@ -298,7 +373,9 @@ def test_company_policy_is_explained(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "winreg", Winreg)
     monkeypatch.setattr(sys, "platform", "win32")
-    with pytest.raises(BrowserError, match="turned off remote debugging.*Copy and paste"):
+    with pytest.raises(
+        BrowserError, match="turned off remote debugging.*Copy and paste"
+    ):
         refuse_if_blocked("C:/Edge/msedge.exe")
     Winreg.value = 1
     refuse_if_blocked("C:/Edge/msedge.exe")
@@ -316,20 +393,41 @@ def test_extension_is_found_in_the_profile_used_last(tmp_path, monkeypatch):
     assert find_extension("edge") == "Profile 1"
 
 
-NAMES = ["rtl/uart.vhd", "sim/uart.vhd", "rtl/counter.vhd", "my docs/a b.txt", "Makefile"]
+NAMES = [
+    "rtl/uart.vhd",
+    "sim/uart.vhd",
+    "rtl/counter.vhd",
+    "my docs/a b.txt",
+    "Makefile",
+]
 
 
 def test_files_named_in_a_request():
     assert mentioned("Fix @rtl/uart.vhd and counter.vhd.", NAMES) == (
-        ["rtl/uart.vhd"], ["rtl/counter.vhd"],
-    )  # fmt: skip
-    assert mentioned('See @"my docs/a b.txt", @makefile and (@counter.vhd).', NAMES)[0] == [
-        "my docs/a b.txt", "Makefile", "rtl/counter.vhd",
-    ]  # fmt: skip
-    # None of these ask for a file, and a name that fits two files is not guessed at.
-    for text in ("always @(posedge clk) x", "@posedge clk", "me@x.com", "uart.vhd", "new.vhd"):
+        ["rtl/uart.vhd"],
+        ["rtl/counter.vhd"],
+    )
+    assert mentioned(
+        'See @"my docs/a b.txt", @makefile and (@counter.vhd).', NAMES
+    )[0] == [
+        "my docs/a b.txt",
+        "Makefile",
+        "rtl/counter.vhd",
+    ]
+    # None of these ask for a file, and a name that fits two files is not
+    # guessed at.
+    for text in (
+        "always @(posedge clk) x",
+        "@posedge clk",
+        "me@x.com",
+        "uart.vhd",
+        "new.vhd",
+    ):
         assert mentioned(text, NAMES) == ([], [])
-    for text, problem in (("@uart.vhd", "could be rtl/uart.vhd, sim/"), ("@no.vhd", "no file no")):
+    for text, problem in (
+        ("@uart.vhd", "could be rtl/uart.vhd, sim/"),
+        ("@no.vhd", "no file no"),
+    ):
         with pytest.raises(ToolError, match=problem):
             mentioned(text, NAMES)
     assert matches("RTL\\Counter.vhd", NAMES) == ["rtl/counter.vhd"]
@@ -337,7 +435,10 @@ def test_files_named_in_a_request():
 
 def test_chosen_lines_are_found_after_an_edit():
     part = Part(Path("a.vhd"), 2, ["b", "c"])
-    assert part.title == "a.vhd, lines 2-3" and Part(Path("a.vhd")).title == "a.vhd"
+    assert (
+        part.title == "a.vhd, lines 2-3"
+        and Part(Path("a.vhd")).title == "a.vhd"
+    )
     assert part.find_in(["a", "b", "c"]) == (2, ["b", "c"])
     assert part.find_in(["new", "a", "b", "c"]) == (3, ["b", "c"])  # moved
     assert part.find_in(["a", "B", "c"]) == (2, ["B", "c"])  # changed
@@ -346,17 +447,32 @@ def test_chosen_lines_are_found_after_an_edit():
 async def test_search_with_patterns_files_and_context(project):
     tools = ProjectTools(project, FakeUI())
     (project / "rtl").mkdir()
-    (project / "rtl/a.vhd").write_text("one\n  clk <= x;\nthree\nfour\n  CLK  <= y;\nsix\n")
+    (project / "rtl/a.vhd").write_text(
+        "one\n  clk <= x;\nthree\nfour\n  CLK  <= y;\nsix\n"
+    )
     (project / "rtl/b.v").write_text("clk <= z;\n")
     find = tools.search_files
-    assert await find("clk", files="*.vhd") == "rtl/a.vhd\n2:   clk <= x;\n5:   CLK  <= y;"
-    around = "rtl/a.vhd\n1- one\n2:   clk <= x;\n3- three\n4- four\n5:   CLK  <= y;\n6- six"
-    assert await find("clk", "rtl", "**/*.vhd", 1) == around
-    assert await find("one", "rtl/a.vhd", context=1) == "rtl/a.vhd\n1: one\n2-   clk <= x;"
     assert (
-        await find(r"\bclk\s{2}<=", files="*.{v,vhd}", regex=True) == "rtl/a.vhd\n5:   CLK  <= y;"
+        await find("clk", files="*.vhd")
+        == "rtl/a.vhd\n2:   clk <= x;\n5:   CLK  <= y;"
     )
-    assert await find("\bclk\b", files="*.v", regex=True) == "rtl/b.v\n1: clk <= z;"  # JSON's \b
+    around = (
+        "rtl/a.vhd\n1- one\n2:   clk <= x;\n3- three\n4- four\n5:   CLK  <= "
+        "y;\n6- six"
+    )
+    assert await find("clk", "rtl", "**/*.vhd", 1) == around
+    assert (
+        await find("one", "rtl/a.vhd", context=1)
+        == "rtl/a.vhd\n1: one\n2-   clk <= x;"
+    )
+    assert (
+        await find(r"\bclk\s{2}<=", files="*.{v,vhd}", regex=True)
+        == "rtl/a.vhd\n5:   CLK  <= y;"
+    )
+    assert (
+        await find("\bclk\b", files="*.v", regex=True)
+        == "rtl/b.v\n1: clk <= z;"
+    )  # JSON's \b
     with pytest.raises(ToolError, match="not a valid regular expression"):
         await find("(", regex=True)
     assert await tools.list_files(files="*.v") == "rtl/b.v"
@@ -373,19 +489,26 @@ async def test_a_pattern_that_never_ends_is_stopped(project, monkeypatch):
 
 
 def test_arguments_are_understood_as_the_ai_writes_them(project):
-    tool = next(t for t in ProjectTools(project, None).all() if t.name == "search_files")
+    tool = next(
+        t for t in ProjectTools(project, None).all() if t.name == "search_files"
+    )
     args = {"text": "x", "context": "2", "regex": "true"}
     check_args(tool, args)
     assert args == {"text": "x", "context": 2, "regex": True}
     with pytest.raises(ToolError, match="context must be"):
         check_args(tool, {"text": "x", "context": "few"})
-    (call,) = parse('@@tool search_files\n{"text": "clk\\s+<=", "path": "a\\\\b"}\n@@end')
+    (call,) = parse(
+        '@@tool search_files\n{"text": "clk\\s+<=", "path": "a\\\\b"}\n@@end'
+    )
     assert call.args == {"text": "clk\\s+<=", "path": "a\\b"}
 
 
 def test_output_is_tidied():
     assert tidy("10%\r50%\r100%\r\n\x1b[31mred\x1b[0m\n") == "100%\nred\n"
-    assert tidy("a\na\na\nb\nb\n\n\n") == "a\n[the line above came 3 times]\nb\nb\n\n\n"
+    assert (
+        tidy("a\na\na\nb\nb\n\n\n")
+        == "a\n[the line above came 3 times]\nb\nb\n\n\n"
+    )
 
 
 async def test_changes_can_be_undone_and_made_again(project):
@@ -395,11 +518,16 @@ async def test_changes_can_be_undone_and_made_again(project):
     await tools.edit_file("a.txt", "two", "three")
     await tools.write_file("new/deep/b.txt", "b")
     changes = tools.take_changes()
-    assert [c.path.name for c in changes] == ["a.txt", "b.txt"] and not tools.take_changes()
+    assert [c.path.name for c in changes] == [
+        "a.txt",
+        "b.txt",
+    ] and not tools.take_changes()
     assert all(c.expected() for c in changes)
     for c in changes:
         c.switch()
-    assert (project / "a.txt").read_bytes() == b"one\r\n" and not (project / "new").exists()
+    assert (project / "a.txt").read_bytes() == b"one\r\n" and not (
+        project / "new"
+    ).exists()
     for c in changes:
         assert c.undone and c.expected()
         c.switch()
@@ -436,14 +564,24 @@ class NoMcp:
 
 
 async def test_long_output_can_be_looked_into(project):
-    run = "@@tool run_command\n@@command\nseq 1 9000; echo ERROR: bad pin; seq 1 9000\n@@end"
-    look = '@@tool read_output\n{"id": 1, "text": "bad pin", "context": 1}\n@@end'
+    run = (
+        "@@tool run_command\n@@command\nseq 1 9000; echo ERROR: bad pin; seq "
+        "1 9000\n@@end"
+    )
+    look = (
+        '@@tool read_output\n{"id": 1, "text": "bad pin", "context": 1}\n@@end'
+    )
     part = '@@tool read_output\n{"id": 1, "start": 9002, "count": 2}\n@@end'
     chat = FakeChat([run, look + "\n" + part, "Done."])
     await Agent(chat, NoMcp(), project, FakeUI([None])).turn("Run it")
-    assert "with errors in line 9002" in chat.sent[1] and len(chat.sent[1]) > 10_000
+    assert (
+        "with errors in line 9002" in chat.sent[1]
+        and len(chat.sent[1]) > 10_000
+    )
     assert "9001- 9000\n9002: ERROR: bad pin\n9003- 1" in chat.sent[2]
-    assert "output 1, lines 9002-9003 of 18003:\nERROR: bad pin\n1" in chat.sent[2]
+    assert (
+        "output 1, lines 9002-9003 of 18003:\nERROR: bad pin\n1" in chat.sent[2]
+    )
 
 
 async def test_files_go_along_with_a_request(project):
@@ -452,8 +590,12 @@ async def test_files_go_along_with_a_request(project):
     (project / "a.vhd").write_text("one\ntwo\nthree\n")
     (project / "big.vhd").write_text("line\n" * 5000)
     await agent.turn("Fix @a.vhd")
-    assert chat.sent[0] == f"Fix @a.vhd\n\n{ATTACHED}\n\na.vhd, lines 1-3 of 3:\none\ntwo\nthree"
-    await agent.turn("Now a.vhd and big.vhd")  # known already, and too big to send unasked
+    assert chat.sent[0] == (
+        f"Fix @a.vhd\n\n{ATTACHED}\n\na.vhd, lines 1-3 of 3:\none\ntwo\nthree"
+    )
+    await agent.turn(
+        "Now a.vhd and big.vhd"
+    )  # known already, and too big to send unasked
     assert chat.sent[1] == "Now a.vhd and big.vhd"
     (project / "a.vhd").write_text("changed\n")
     chat.switched.append(Change(project / "b", "b", None, b"", [], undone=True))
@@ -461,7 +603,10 @@ async def test_files_go_along_with_a_request(project):
     assert chat.sent[2].startswith("Note: I undid your changes to b, so")
     assert "before.\n\nAnd a.vhd\n\n" in chat.sent[2] and not chat.switched
     await agent.turn("See @big.vhd")
-    assert "The rest of big.vhd did not fit" in chat.sent[3] and len(chat.sent[3]) > 11_000
+    assert (
+        "The rest of big.vhd did not fit" in chat.sent[3]
+        and len(chat.sent[3]) > 11_000
+    )
     (project / ".env").write_text("TOKEN=1")
     with pytest.raises(ToolError, match="Nothing was sent"):
         await agent.turn("Use @.env")
@@ -471,8 +616,10 @@ async def test_files_go_along_with_a_request(project):
 @pytest.mark.parametrize(
     "text",
     [
-        "I'll check the file first, then make the smallest change to include the current time.",
-        "Not yet\u2014I haven\u2019t read the project file. I\u2019ll check it now.",
+        "I'll check the file first, then make the smallest change to "
+        "include the current time.",
+        "Not yet\u2014I haven\u2019t read the project file. I\u2019ll "
+        "check it now.",
         "Sure! Let me take a look at the file you attached.",
         "I will now quickly read a.vhd",
         "I'm going to add the reset.",
@@ -508,9 +655,16 @@ def test_a_reply_that_is_finished(text):
 async def test_an_ai_that_only_promises_is_asked_once(project):
     look = '@@tool read_file\n{"path": "a.txt"}\n@@end'
     (project / "a.txt").write_text("hi\n")
-    chat, ui = FakeChat(["I'll check it.", look, "Now I'll fix it.", "Done."]), FakeUI()
+    chat, ui = (
+        FakeChat(["I'll check it.", look, "Now I'll fix it.", "Done."]),
+        FakeUI(),
+    )
     await Agent(chat, NoMcp(), project, ui).turn("Fix it")
-    assert chat.sent[1] == chat.sent[3] == GO_ON and "hi" in chat.sent[2] and chat.rested
+    assert (
+        chat.sent[1] == chat.sent[3] == GO_ON
+        and "hi" in chat.sent[2]
+        and chat.rested
+    )
     assert "asked to do it now ok" in ui.output
 
     chat = FakeChat(["I'll check it."] * 3)
@@ -530,16 +684,29 @@ def test_text_the_page_did_not_show_is_never_used():
     assert "could not be read" in first.error and not first.args
     assert second.args == {"path": "a", "content": "x"} and not second.error
     # With the end missing as well, waiting for more would not help.
-    assert not incomplete(text[: text.index("@@end")]) and unread(text) and not unread(whole)
-    assert prose("Look:\n@@cut 90").endswith("(The website does not show the rest of this text.)")
-    assert parse(whole.replace("x\n", "@@cut it\n"))[0].args["content"] == "@@cut it"
+    assert (
+        not incomplete(text[: text.index("@@end")])
+        and unread(text)
+        and not unread(whole)
+    )
+    assert prose("Look:\n@@cut 90").endswith(
+        "(The website does not show the rest of this text.)"
+    )
+    assert (
+        parse(whole.replace("x\n", "@@cut it\n"))[0].args["content"]
+        == "@@cut it"
+    )
 
 
 async def test_an_answer_in_a_panel_or_partly_shown_is_asked_for_once(project):
     from bear_harness.chat import Reply
 
     for reply, message, problem in (
-        (Reply("Here it is.", [], panel="entity a is"), IN_PANEL, "Turn that feature off"),
+        (
+            Reply("Here it is.", [], panel="entity a is"),
+            IN_PANEL,
+            "Turn that feature off",
+        ),
         (Reply("Here:\n@@cut 90", []), NOT_SHOWN, "Ask for smaller changes"),
     ):
         chat = FakeChat([reply, "It was an example."])
@@ -561,12 +728,19 @@ def test_a_saved_place_gets_places_found_since():
 
 
 def test_a_touched_up_answer_is_not_a_new_one():
-    look, name = '@@tool read_file\n{"path": "a.vhd"}\n@@end', "Second Opinion\n\n"
+    look, name = (
+        '@@tool read_file\n{"path": "a.vhd"}\n@@end',
+        "Second Opinion\n\n",
+    )
     assert same_answer(name + look, name + "Gemma 4 31B\n\n" + look)
     assert not same_answer(name + look, name + look.replace("a.vhd", "b.vhd"))
     assert not same_answer("I'll check it.", look) and not same_answer("", look)
-    assert same_answer("It prints the folder.", "Gemma 4 31B\nIt prints the folder.")
-    assert not same_answer(name + "It prints the folder.", name + "It prints a name.")
+    assert same_answer(
+        "It prints the folder.", "Gemma 4 31B\nIt prints the folder."
+    )
+    assert not same_answer(
+        name + "It prints the folder.", name + "It prints a name."
+    )
 
 
 def test_debug_log_is_tidy():
@@ -575,20 +749,78 @@ def test_debug_log_is_tidy():
     log = Log()
     log.project = "/work/secret plans"
     log.note(
-        "x", "in /work/secret plans/a.py at https://user@host.example/chat/12?t=1, a.b@c.example"
+        "x",
+        "in /work/secret plans/a.py at "
+        "https://user@host.example/chat/12?t=1, a.b@c.example",
     )
     log.note("x", "same")
     log.note("x", "same", "")
     log.note("x", "same", "words")
     log.website("sid=" + "a1" * 20)
     text = log.text()
-    assert "in <project>/a.py at https://" in text and "secret" not in text and "12?" not in text
+    assert (
+        "in <project>/a.py at https://" in text
+        and "secret" not in text
+        and "12?" not in text
+    )
     assert "a.b@" not in text and "same  (x2)" in text and "words" not in text
     assert "a1a1" not in text and "| words" in log.text(private=True)
     for i in range(400):
         log.website(f"noise {i}")
     assert "same" in log.text() and "noise 1\n" not in log.text()
-    error = "@@old occurs 0 times in a.py; it must occur once.\nThe closest part is:\nx = 1"
+    error = (
+        "@@old occurs 0 times in a.py; it must occur once.\nThe closest part "
+        "is:\nx = 1"
+    )
     assert first_sentence(error) == "@@old occurs 0 times in a.py;"
     log.clear()
     assert log.text() == ""
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        True,
+        False,
+        "²",
+        pytest.param(
+            "2" * (sys.get_int_max_str_digits() + 1),
+            marks=pytest.mark.skipif(
+                not sys.get_int_max_str_digits(),
+                reason="Python has no limit on integer input length",
+            ),
+            id="over-python-digit-limit",
+        ),
+    ],
+)
+def test_invalid_counts_always_report_a_tool_error(project, invalid):
+    tool = next(
+        t for t in ProjectTools(project, None).all() if t.name == "read_file"
+    )
+    with pytest.raises(ToolError, match="count must be an integer"):
+        check_args(tool, {"path": "notes", "count": invalid})
+
+
+def test_fit_preserves_context_and_converts_new_indentation():
+    source = "before\n\tif ready:\n\t\told()\nafter"
+    wanted = "    if ready:\n        old()"
+    update = "    if ready:\n        if ok:\n            new()"
+    assert fit(source, wanted, update) == (
+        "before\n\tif ready:\n\t\tif ok:\n\t\t\tnew()\nafter"
+    )
+    assert fit("\tx\n  x", "x\nx", "y") is None
+
+
+async def test_attachment_budget_keeps_an_explicit_file_once(project):
+    path = project / "item.vhd"
+    path.write_text("abc\ndef\nghi\n")
+    agent = Agent(FakeChat([]), NoMcp(), project, FakeUI())
+    result = await agent._attached("@item.vhd", [Part(path)], 107)
+    assert result.count("item.vhd, lines") == 1
+    assert "abc\ndef" in result and "ghi" not in result
+    assert "did not fit" in result
+    assert not agent._showing
+    # A partial send must leave the complete file eligible for next time.
+    complete = await agent._attached("look at item.vhd", [], 1000)
+    assert "ghi" in complete
+    assert agent._showing == {"item.vhd": "abc\ndef\nghi"}

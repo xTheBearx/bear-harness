@@ -14,7 +14,8 @@ from .ui import clean
 
 
 class Tabs(QTabBar):
-    """One tab for each page: a file, a proposed change or a chat with a website."""
+    """One tab for each page: a file, a proposed change or a chat with a
+    website."""
 
     updated = Signal()
     chosen = Signal(object)  # the page that is in front now
@@ -42,11 +43,19 @@ class Tabs(QTabBar):
         """The page in front."""
         return self.tabData(self.currentIndex()) if self.count() else None
 
-    def add(self, page: QWidget, name: str, on_close=None, after: QWidget | None = None) -> None:
+    def add(
+        self,
+        page: QWidget,
+        name: str,
+        on_close=None,
+        after: QWidget | None = None,
+    ) -> None:
         """Add a tab without going to it."""
         pages = self.pages()
         blocker = QSignalBlocker(self)
-        index = self.insertTab(pages.index(after) + 1 if after in pages else len(pages), "")
+        index = self.insertTab(
+            pages.index(after) + 1 if after in pages else len(pages), ""
+        )
         self.setTabData(index, page)
         if on_close:
             close = close_button(lambda: on_close(page))
@@ -74,7 +83,9 @@ class Tabs(QTabBar):
             self.setTabIcon(self.pages().index(page), icon)
 
     def closer(self, page: QWidget) -> QWidget | None:
-        return self.tabButton(self.pages().index(page), QTabBar.ButtonPosition.RightSide)
+        return self.tabButton(
+            self.pages().index(page), QTabBar.ButtonPosition.RightSide
+        )
 
     def choose(self, page: QWidget) -> None:
         if page not in self.pages():
@@ -127,14 +138,20 @@ class Tabs(QTabBar):
     def destination(self, forward: bool) -> QWidget | None:
         pages = self.pages()
         for page in reversed(self._next if forward else self._trail[:-1]):
-            if page is not self.page() and page in pages and self.isTabEnabled(pages.index(page)):
+            if (
+                page is not self.page()
+                and page in pages
+                and self.isTabEnabled(pages.index(page))
+            ):
                 return page
         return None
 
     def navigate(self, forward: bool) -> None:
         if not (page := self.destination(forward)):
             return
-        source, target = (self._next, self._trail) if forward else (self._trail, self._next)
+        source, target = (
+            (self._next, self._trail) if forward else (self._trail, self._next)
+        )
         while source[-1] is not page:
             target.append(source.pop())
         if forward:
@@ -146,7 +163,10 @@ class Tabs(QTabBar):
             self._navigating = False
 
     def event(self, event) -> bool:
-        if event.type() in (QEvent.Type.WindowDeactivate, QEvent.Type.UngrabMouse):
+        if event.type() in (
+            QEvent.Type.WindowDeactivate,
+            QEvent.Type.UngrabMouse,
+        ):
             self._pressed = None
         return super().event(event)
 

@@ -1,4 +1,4 @@
-"""A local, project-scoped Git MCP server. Only named Git operations are exposed."""
+"""Project-scoped MCP server for named Git operations."""
 
 from __future__ import annotations
 
@@ -31,8 +31,15 @@ def _remote_url(url: str) -> None:
             or parsed.fragment
             or (parsed.scheme == "https" and parsed.username is not None)
         ):
-            raise ToolError("Remove credentials and URL parameters. Use Git's credential helper.")
-        if parsed.scheme in ("https", "ssh") and parsed.hostname and parsed.path:
+            raise ToolError(
+                "Remove credentials and URL parameters. "
+                "Use Git's credential helper."
+            )
+        if (
+            parsed.scheme in ("https", "ssh")
+            and parsed.hostname
+            and parsed.path
+        ):
             return
         if re.fullmatch(r"[\w.-]+@[\w.-]+:[^\s?#]+", url):
             return
@@ -52,12 +59,14 @@ class _Session:
     async def run(self, action: str, **args) -> dict:
         if args.pop("confirm", True) is not True:
             raise ToolError(_CONFIRM)
-        # Each request has its own cancellation target. If its client cancels, the
-        # worker keeps the lock until Git has actually stopped and released the index.
+        # Each request has a cancellation target. Hold the lock until Git
+        # stops and releases the index, even if the client cancels.
         repo = Repository(self.project, root_only=True)
         cancelled = threading.Event()
         try:
-            return await asyncio.to_thread(self._execute, repo, cancelled, action, args)
+            return await asyncio.to_thread(
+                self._execute, repo, cancelled, action, args
+            )
         except asyncio.CancelledError:
             cancelled.set()
             repo.cancel()
@@ -69,7 +78,13 @@ class _Session:
                 "Cannot access the selected project. Check the folder and Git."
             ) from None
 
-    def _execute(self, repo: Repository, cancelled: threading.Event, action: str, args: dict):
+    def _execute(
+        self,
+        repo: Repository,
+        cancelled: threading.Event,
+        action: str,
+        args: dict,
+    ):
         def call(name, /, **options):
             if cancelled.is_set():
                 raise GitError("Cancelled.")
@@ -77,18 +92,23 @@ class _Session:
 
         with self._lock:
             if not os.path.samestat(self._identity, self.project.stat()):
-                raise ToolError("The selected folder has changed. Restart the server.")
+                raise ToolError(
+                    "The selected folder has changed. Restart the server."
+                )
             if "url" in args:
                 _remote_url(args["url"])
             if action in ("fetch", "pull", "push"):
                 destination = args.pop("destination")
                 _remote_url(destination)
                 remotes = call("remotes")["remotes"]
-                remote = next((r for r in remotes if r["name"] == args["remote"]), None)
+                remote = next(
+                    (r for r in remotes if r["name"] == args["remote"]), None
+                )
                 key = "push_url" if action == "push" else "url"
                 if not remote or remote[key + "s"] != [destination]:
                     raise ToolError(
-                        f"Specify one configured remote and its exact {key} from git_remotes."
+                        f"Specify one configured remote and its exact "
+                        f"{key} from git_remotes."
                     )
             return call(action, **args)
 
@@ -100,12 +120,17 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         "bear-harness",
         title="Bear Harness Git",
         instructions=(
-            "Use git_status first. File paths are literal and relative to the repository root. "
+            "Use git_status first. File paths are literal and "
+            "relative to the repository root. "
             "After any change or conflict, check git_status again. "
             + (
-                "Ask the user before sending confirm=true. Check destinations with git_remotes."
+                "Ask the user before sending confirm=true. "
+                "Check destinations with git_remotes."
                 if allow_write
-                else "Read-only. Writes require starting the server with --allow-write."
+                else (
+                    "Read-only. Writes require starting the server "
+                    "with --allow-write."
+                )
             )
         ),
         log_level="WARNING",
@@ -115,24 +140,42 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         return server.tool(
             structured_output=True,
             annotations=ToolAnnotations(
-                readOnlyHint=read, destructiveHint=destructive, openWorldHint=network
+                readOnlyHint=read,
+                destructiveHint=destructive,
+                openWorldHint=network,
             ),
         )
 
-    read = tools(read=True)
+    _register_reads(run, tools(read=True))
+    if allow_write:
+        write = tools()
+        risky = tools(destructive=True)
+        network = tools(destructive=True, network=True)
+        _register_changes(run, write, risky)
+        _register_refs(run, write, risky)
+        _register_stashes(run, write, risky)
+        _register_operations(run, risky)
+        _register_remotes(run, risky, network)
+    return server
 
+
+def _register_reads(run, read):
     @read
     async def git_status() -> dict:
-        """Show the branch, upstream, changed files, conflicts and operation in progress."""
+        """Show the branch, upstream, changed files, conflicts and operation
+        in progress."""
         return await run("status")
 
     @read
     async def git_diff(
-        mode: Literal["worktree", "staged", "untracked", "commit", "stash"] = "worktree",
+        mode: Literal[
+            "worktree", "staged", "untracked", "commit", "stash"
+        ] = "worktree",
         path: str = "",
         ref: str = "HEAD",
     ) -> dict:
-        """Untracked diffs need a path. Commit and stash diffs use ref, e.g. stash@{0}."""
+        """Untracked diffs need a path. Commit and stash diffs use ref, e.g.
+        stash@{0}."""
         return await run("diff", mode=mode, path=path, ref=ref)
 
     @read
@@ -143,9 +186,15 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         path: str = "",
         all_branches: bool = False,
     ) -> dict:
-        """Page through commit history, optionally for one file or across all branches."""
+        """Page through commit history, optionally for one file or across all
+        branches."""
         return await run(
-            "log", limit=limit, skip=skip, ref=ref, path=path, all_branches=all_branches
+            "log",
+            limit=limit,
+            skip=skip,
+            ref=ref,
+            path=path,
+            all_branches=all_branches,
         )
 
     @read
@@ -155,7 +204,8 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
 
     @read
     async def git_conflict(path: str) -> dict:
-        """Read the base, ours, theirs, working file and version for git_resolve."""
+        """Read the base, ours, theirs, working file and version for
+        git_resolve."""
         return await run("conflict", path=path)
 
     @read
@@ -170,7 +220,8 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
 
     @read
     async def git_remotes() -> dict:
-        """List configured remotes and their fetch and push URLs with credentials redacted."""
+        """List configured remotes and their fetch and push URLs with
+        credentials redacted."""
         return await run("remotes")
 
     @read
@@ -178,37 +229,42 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         """List saved stashes with their names and summaries."""
         return await run("stashes")
 
-    if not allow_write:
-        return server
 
-    write = tools()
-    risky = tools(destructive=True)
-    network = tools(destructive=True, network=True)
-
+def _register_changes(run, write, risky):
     @write
     async def git_init(branch: str = "main") -> dict:
         """Initialize a repository in this project."""
         return await run("init", branch=branch)
 
     @write
-    async def git_stage(paths: list[str] | None = None, all: bool = False) -> dict:
+    async def git_stage(
+        paths: list[str] | None = None, all: bool = False
+    ) -> dict:
         """Stage literal paths, or use all=true for the entire project."""
         return await run("stage", paths=paths or [], all=all)
 
     @write
-    async def git_unstage(paths: list[str] | None = None, all: bool = False) -> dict:
+    async def git_unstage(
+        paths: list[str] | None = None, all: bool = False
+    ) -> dict:
         """Unstage paths or all changes, keeping working files."""
         return await run("unstage", paths=paths or [], all=all)
 
     @risky
     async def git_discard(paths: list[str], confirm: bool = False) -> dict:
-        """Discard unstaged edits to tracked files. Confirm before restoring from the index."""
+        """Discard unstaged edits to tracked files. Confirm before restoring
+        from the index."""
         return await run("discard", paths=paths, confirm=confirm)
 
     @risky
-    async def git_commit(message: str, amend: bool = False, confirm: bool = False) -> dict:
-        """Commit staged changes. Replacing the latest commit with amend=true needs confirmation."""
-        return await run("commit", message=message, amend=amend, confirm=not amend or confirm)
+    async def git_commit(
+        message: str, amend: bool = False, confirm: bool = False
+    ) -> dict:
+        """Commit staged changes. Replacing the latest commit with amend=true
+        needs confirmation."""
+        return await run(
+            "commit", message=message, amend=amend, confirm=not amend or confirm
+        )
 
     @risky
     async def git_resolve(
@@ -218,13 +274,23 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         text: str | None = None,
         confirm: bool = False,
     ) -> dict:
-        """Confirm and stage a resolution using git_conflict's version. Manual needs full text."""
+        """Confirm and stage a resolution using git_conflict's version.
+        Manual needs full text."""
         return await run(
-            "resolve", path=path, choice=choice, version=version, text=text, confirm=confirm
+            "resolve",
+            path=path,
+            choice=choice,
+            version=version,
+            text=text,
+            confirm=confirm,
         )
 
+
+def _register_refs(run, write, risky):
     @write
-    async def git_branch_create(name: str, start: str = "", switch: bool = False) -> dict:
+    async def git_branch_create(
+        name: str, start: str = "", switch: bool = False
+    ) -> dict:
         """Create a branch, optionally from a starting ref and switch to it."""
         return await run("branch_create", name=name, start=start, switch=switch)
 
@@ -244,7 +310,9 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         return await run("branch_delete", name=name, confirm=confirm)
 
     @write
-    async def git_tag_create(name: str, ref: str = "HEAD", message: str = "") -> dict:
+    async def git_tag_create(
+        name: str, ref: str = "HEAD", message: str = ""
+    ) -> dict:
         """Create a tag. A message makes it an annotated tag."""
         return await run("tag_create", name=name, ref=ref, message=message)
 
@@ -253,10 +321,17 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         """Confirm and delete a local tag."""
         return await run("tag_delete", name=name, confirm=confirm)
 
+
+def _register_stashes(run, write, risky):
     @write
-    async def git_stash_save(message: str = "", include_untracked: bool = False) -> dict:
-        """Save local changes to a stash, optionally including untracked files."""
-        return await run("stash_save", message=message, include_untracked=include_untracked)
+    async def git_stash_save(
+        message: str = "", include_untracked: bool = False
+    ) -> dict:
+        """Save local changes to a stash, optionally including untracked
+        files."""
+        return await run(
+            "stash_save", message=message, include_untracked=include_untracked
+        )
 
     @write
     async def git_stash_apply(name: str = "stash@{0}") -> dict:
@@ -264,15 +339,21 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         return await run("stash_apply", name=name)
 
     @risky
-    async def git_stash_pop(name: str = "stash@{0}", confirm: bool = False) -> dict:
+    async def git_stash_pop(
+        name: str = "stash@{0}", confirm: bool = False
+    ) -> dict:
         """Confirm before applying and removing a stash."""
         return await run("stash_pop", name=name, confirm=confirm)
 
     @risky
-    async def git_stash_drop(name: str = "stash@{0}", confirm: bool = False) -> dict:
+    async def git_stash_drop(
+        name: str = "stash@{0}", confirm: bool = False
+    ) -> dict:
         """Confirm and permanently drop a stash."""
         return await run("stash_drop", name=name, confirm=confirm)
 
+
+def _register_operations(run, risky):
     @risky
     async def git_merge(ref: str, confirm: bool = False) -> dict:
         """Confirm and merge a ref into the current branch."""
@@ -295,12 +376,14 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
 
     @risky
     async def git_continue(confirm: bool = False) -> dict:
-        """Confirm and continue the current operation after resolving conflicts."""
+        """Confirm and continue the current operation after resolving
+        conflicts."""
         return await run("continue", confirm=confirm)
 
     @risky
     async def git_abort(confirm: bool = False) -> dict:
-        """Confirm and abort the current operation, losing in-progress resolutions."""
+        """Confirm and abort the current operation, losing in-progress
+        resolutions."""
         return await run("abort", confirm=confirm)
 
     @risky
@@ -308,13 +391,20 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         """Confirm and skip the current commit when the operation allows it."""
         return await run("skip", confirm=confirm)
 
+
+def _register_remotes(run, risky, network):
     @risky
-    async def git_remote_add(name: str, url: str, confirm: bool = False) -> dict:
-        """Confirm and add an HTTPS or SSH remote without embedded credentials."""
+    async def git_remote_add(
+        name: str, url: str, confirm: bool = False
+    ) -> dict:
+        """Confirm and add an HTTPS or SSH remote without embedded
+        credentials."""
         return await run("remote_add", name=name, url=url, confirm=confirm)
 
     @risky
-    async def git_remote_set_url(name: str, url: str, confirm: bool = False) -> dict:
+    async def git_remote_set_url(
+        name: str, url: str, confirm: bool = False
+    ) -> dict:
         """Confirm changing a remote's URL. Use credential-free HTTPS or SSH."""
         return await run("remote_set_url", name=name, url=url, confirm=confirm)
 
@@ -325,23 +415,37 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
 
     @network
     async def git_clone(url: str, confirm: bool = False) -> dict:
-        """Confirm cloning an HTTPS or SSH repository into the empty selected project."""
+        """Confirm cloning an HTTPS or SSH repository into the empty selected
+        project."""
         return await run("clone", url=url, confirm=confirm)
 
     @network
     async def git_fetch(
-        remote: str, destination: str, prune: bool = False, confirm: bool = False
+        remote: str,
+        destination: str,
+        prune: bool = False,
+        confirm: bool = False,
     ) -> dict:
-        """Confirm fetching one remote. Set destination to its exact url from git_remotes."""
+        """Confirm fetching one remote. Set destination to its exact url from
+        git_remotes."""
         return await run(
-            "fetch", remote=remote, destination=destination, prune=prune, confirm=confirm
+            "fetch",
+            remote=remote,
+            destination=destination,
+            prune=prune,
+            confirm=confirm,
         )
 
     @network
     async def git_pull(
-        remote: str, destination: str, branch: str = "", rebase: bool = False, confirm: bool = False
+        remote: str,
+        destination: str,
+        branch: str = "",
+        rebase: bool = False,
+        confirm: bool = False,
     ) -> dict:
-        """Confirm pulling one remote. Set destination to its exact url from git_remotes."""
+        """Confirm pulling one remote. Set destination to its exact url from
+        git_remotes."""
         return await run(
             "pull",
             remote=remote,
@@ -360,7 +464,8 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
         tags: bool = False,
         confirm: bool = False,
     ) -> dict:
-        """Confirm publishing commits or tags to the exact push_url from git_remotes."""
+        """Confirm publishing commits or tags to the exact push_url from
+        git_remotes."""
         return await run(
             "push",
             remote=remote,
@@ -371,16 +476,22 @@ def create_server(project: Path, *, allow_write: bool = False) -> MCPServer:
             confirm=confirm,
         )
 
-    return server
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Serve Bear Harness Git tools over local MCP stdio."
     )
-    parser.add_argument("project", type=Path, nargs="?", default=Path.cwd(), help="Repository root")
     parser.add_argument(
-        "--allow-write", action="store_true", help="Also expose tools that change Git or files"
+        "project",
+        type=Path,
+        nargs="?",
+        default=Path.cwd(),
+        help="Repository root",
+    )
+    parser.add_argument(
+        "--allow-write",
+        action="store_true",
+        help="Also expose tools that change Git or files",
     )
     options = parser.parse_args()
     try:

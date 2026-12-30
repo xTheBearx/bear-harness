@@ -9,9 +9,11 @@ from PySide6.QtCore import QObject, Signal
 
 
 class Task(QObject):
-    """Keep the sender alive only through the worker and dispatch to a bound Qt slot.
+    """Keep the sender alive only through the worker and dispatch to a bound Qt
+    slot.
 
-    Capture immutable inputs before calling start. The worker must never access a
+    Capture immutable inputs before calling start. The worker must never access
+    a
     widget. Qt automatically disconnects the slot if its receiver is destroyed.
     """
 

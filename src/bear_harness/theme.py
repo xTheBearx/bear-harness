@@ -77,7 +77,10 @@ def _colors(scheme: str) -> dict[str, str]:
     for key, state in (("added", "pass"), ("removed", "fail")):
         base, tint = QColor(colors["content"]), QColor(colors[state])
         colors[key] = QColor(
-            *(round((a * 4 + b) / 5) for a, b in zip(base.getRgb(), tint.getRgb(), strict=True))
+            *(
+                round((a * 4 + b) / 5)
+                for a, b in zip(base.getRgb(), tint.getRgb(), strict=True)
+            )
         ).name()
     return colors
 
@@ -143,7 +146,8 @@ class _Style(QProxyStyle):
 
     def sizeFromContents(self, kind, option, size, widget=None):
         result = super().sizeFromContents(kind, option, size, widget)
-        # A list can calculate its row positions before Qt polishes its style sheet.
+        # A list can calculate its row positions before Qt polishes its style
+        # sheet.
         if kind == QStyle.ContentsType.CT_ItemViewItem:
             result.setHeight(max(result.height(), S["list-row"]))
         return result
@@ -154,18 +158,28 @@ class _Style(QProxyStyle):
             painter.save()
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setBrush(
-                QColor(C["text" if option.state & state.State_Enabled else "disabled"])
+                QColor(
+                    C[
+                        "text"
+                        if option.state & state.State_Enabled
+                        else "disabled"
+                    ]
+                )
             )
             painter.setPen(Qt.PenStyle.NoPen)
             painter.translate(QRectF(option.rect).center())
             if element == pe.PE_IndicatorSpinDown:
                 painter.rotate(180)
-            painter.drawPolygon(QPolygonF([QPointF(-4, 2), QPointF(0, -2), QPointF(4, 2)]))
+            painter.drawPolygon(
+                QPolygonF([QPointF(-4, 2), QPointF(0, -2), QPointF(4, 2)])
+            )
             painter.restore()
             return
         if element not in (pe.PE_IndicatorCheckBox, pe.PE_IndicatorRadioButton):
             return super().drawPrimitive(element, option, painter, widget)
-        if isinstance(widget, QRadioButton) and isinstance(widget.parentWidget(), Options):
+        if isinstance(widget, QRadioButton) and isinstance(
+            widget.parentWidget(), Options
+        ):
             return
         marked = option.state & (state.State_On | state.State_NoChange)
         focused = option.state & state.State_HasFocus
@@ -184,16 +198,22 @@ class _Style(QProxyStyle):
             if marked:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(C["on-accent"]))
-                painter.drawEllipse(rect.center(), S["field-pad"], S["field-pad"])
+                painter.drawEllipse(
+                    rect.center(), S["field-pad"], S["field-pad"]
+                )
         else:
-            painter.drawRoundedRect(rect, S["radius-control"], S["radius-control"])
+            painter.drawRoundedRect(
+                rect, S["radius-control"], S["radius-control"]
+            )
             if marked:
                 painter.translate(rect.center())
                 painter.setPen(QPen(QColor(C["on-accent"]), S["mark-line"]))
                 if option.state & state.State_NoChange:
                     painter.drawLine(-4, 0, 4, 0)
                 else:
-                    tick = QPolygonF([QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)])
+                    tick = QPolygonF(
+                        [QPointF(-4, 0), QPointF(-1, 3), QPointF(4, -3)]
+                    )
                     painter.drawPolyline(tick)
         painter.restore()
 
@@ -229,7 +249,13 @@ class _Theme(QObject):
         C.update(_colors(scheme))
         _BADGES.clear()
         palette, role = QPalette(), QPalette.ColorRole
-        words = (role.Text, role.WindowText, role.ButtonText, role.ToolTipText, role.BrightText)
+        words = (
+            role.Text,
+            role.WindowText,
+            role.ButtonText,
+            role.ToolTipText,
+            role.BrightText,
+        )
         for roles, name in (
             ((role.Window,), "window"),
             ((role.Base, role.ToolTipBase), "panel"),
@@ -244,7 +270,9 @@ class _Theme(QObject):
             for one in roles:
                 palette.setColor(one, QColor(C[name]))
         for one in (role.Text, role.WindowText, role.ButtonText):
-            palette.setColor(QPalette.ColorGroup.Disabled, one, QColor(C["disabled"]))
+            palette.setColor(
+                QPalette.ColorGroup.Disabled, one, QColor(C["disabled"])
+            )
         self.app.setPalette(palette)
         self.app.setStyleSheet(_sheet())
         self.changed.emit()
@@ -257,12 +285,14 @@ def _theme(app: QApplication) -> _Theme:
 
 
 def changed(app: QApplication):
-    """Connect a no-argument slot for icons or highlighting outside the stylesheet."""
+    """Connect a no-argument slot for icons or highlighting outside the
+    stylesheet."""
     return _theme(app).changed
 
 
 def apply(app: QApplication, mode: str = "system") -> None:
-    """Select light, dark or live system colours without recreating the window."""
+    """Select light, dark or live system colours without recreating the
+    window."""
     theme = _theme(app)
     theme.mode = mode if mode in ("dark", "light") else "system"
     theme.refresh()
@@ -293,7 +323,9 @@ def refresh_state(widget: QWidget, state: str) -> None:
         widget.update()
 
 
-def _label_style(out: QLabel, dim: bool, heading: bool, strong: bool = False) -> None:
+def _label_style(
+    out: QLabel, dim: bool, heading: bool, strong: bool = False
+) -> None:
     out.setTextFormat(Qt.TextFormat.PlainText)
     out.setProperty("dim", dim)
     out.setProperty("strong", strong)
@@ -301,13 +333,19 @@ def _label_style(out: QLabel, dim: bool, heading: bool, strong: bool = False) ->
     if heading:
         font = out.font()
         font.setCapitalization(QFont.Capitalization.AllUppercase)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, T["heading-spacing"])
+        font.setLetterSpacing(
+            QFont.SpacingType.AbsoluteSpacing, T["heading-spacing"]
+        )
         font.setPixelSize(T["small"])
         out.setFont(font)
 
 
 def label(
-    text: str = "", *, dim: bool = False, strong: bool = False, heading: bool = False
+    text: str = "",
+    *,
+    dim: bool = False,
+    strong: bool = False,
+    heading: bool = False,
 ) -> QLabel:
     """Treat names and messages supplied by files or websites as plain text."""
     out = QLabel(text)
@@ -319,12 +357,23 @@ class Elided(QLabel):
     """Keep the full name available for the tooltip and accessibility."""
 
     def __init__(
-        self, text: str = "", *, filename: bool = False, dim: bool = False, heading: bool = False
+        self,
+        text: str = "",
+        *,
+        filename: bool = False,
+        dim: bool = False,
+        heading: bool = False,
     ) -> None:
         super().__init__()
         _label_style(self, dim, heading)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self._mode = Qt.TextElideMode.ElideMiddle if filename else Qt.TextElideMode.ElideRight
+        self.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        self._mode = (
+            Qt.TextElideMode.ElideMiddle
+            if filename
+            else Qt.TextElideMode.ElideRight
+        )
         if filename:
             self.setFont(code_font())
             self.setProperty("filename", True)
@@ -339,9 +388,13 @@ class Elided(QLabel):
         return self._full
 
     def _fit(self) -> None:
-        display = self.fontMetrics().elidedText(self._full, self._mode, self.contentsRect().width())
+        display = self.fontMetrics().elidedText(
+            self._full, self._mode, self.contentsRect().width()
+        )
         super().setText(display)
-        self.setToolTip(html.escape(self._full) if display != self._full else "")
+        self.setToolTip(
+            html.escape(self._full) if display != self._full else ""
+        )
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -351,7 +404,9 @@ class Elided(QLabel):
 elided = Elided
 
 
-def button(text: str, on_click=None, *, primary: bool = False, toggle: bool = False) -> QPushButton:
+def button(
+    text: str, on_click=None, *, primary: bool = False, toggle: bool = False
+) -> QPushButton:
     out = QPushButton(text)
     out.setProperty("primary", primary)
     out.setAutoDefault(False)
@@ -363,7 +418,9 @@ def button(text: str, on_click=None, *, primary: bool = False, toggle: bool = Fa
         checked = f"✓ {text}"
         # Keep the neighbouring buttons in place when the check mark appears.
         padding = 2 * (S["button-pad-x"] + S["line"])
-        out.setMinimumWidth(out.fontMetrics().horizontalAdvance(checked) + padding)
+        out.setMinimumWidth(
+            out.fontMetrics().horizontalAdvance(checked) + padding
+        )
         out.toggled.connect(lambda on: out.setText(checked if on else text))
     if on_click:
         out.clicked.connect(lambda *_: on_click())
@@ -371,7 +428,9 @@ def button(text: str, on_click=None, *, primary: bool = False, toggle: bool = Fa
 
 
 def close_button(on_click, tip: str = "Close") -> QToolButton:
-    out = QToolButton(objectName="close", text="✕", toolTip=tip, accessibleName=tip)
+    out = QToolButton(
+        objectName="close", text="✕", toolTip=tip, accessibleName=tip
+    )
     out.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     out.clicked.connect(lambda *_: on_click())
     return out
@@ -395,7 +454,9 @@ def panel(name: str, layout) -> QFrame:
     out = QFrame(objectName=name)
     out.setLayout(layout)
     if name in ("views", "status"):
-        out.setFixedHeight(S[{"views": "views-bar", "status": "status-bar"}[name]])
+        out.setFixedHeight(
+            S[{"views": "views-bar", "status": "status-bar"}[name]]
+        )
     return out
 
 
@@ -417,7 +478,9 @@ class Options(QFrame):
         self.setFixedHeight(S["bar-button"])
         for index, choice in enumerate(choices):
             item = QRadioButton(choice)
-            item.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+            item.setSizePolicy(
+                QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding
+            )
             item.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self._group.addButton(item, index)
             self._row.addWidget(item)
@@ -453,8 +516,15 @@ class Options(QFrame):
         hints = QApplication.styleHints()
         accessibility = getattr(hints, "accessibility", lambda: None)()
         if hasattr(accessibility, "motionPreference"):
-            animate = animate and accessibility.motionPreference().name != "ReducedMotion"
-        if animate and self.isVisible() and QApplication.isEffectEnabled(Qt.UIEffect.UI_General):
+            animate = (
+                animate
+                and accessibility.motionPreference().name != "ReducedMotion"
+            )
+        if (
+            animate
+            and self.isVisible()
+            and QApplication.isEffectEnabled(Qt.UIEffect.UI_General)
+        ):
             self._animation.setStartValue(self._pill.geometry())
             self._animation.setEndValue(item.geometry())
             self._animation.start()
@@ -492,23 +562,31 @@ class Dot(QWidget):
 class Combo(QComboBox):
     """A compact selector with a single-line, elided value."""
 
-    def __init__(self, elide: Qt.TextElideMode = Qt.TextElideMode.ElideRight) -> None:
+    def __init__(
+        self, elide: Qt.TextElideMode = Qt.TextElideMode.ElideRight
+    ) -> None:
         super().__init__()
         self.elide = elide
         self.setMinimumContentsLength(12)
         self.setMaxVisibleItems(20)
-        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.view().setTextElideMode(elide)
         self.view().setMouseTracking(True)
 
     def showPopup(self) -> None:
         wanted = self.view().sizeHintForColumn(0) + S["menu-row"]
-        self.view().setMinimumWidth(min(max(wanted, self.width()), S["page-fit"]))
+        self.view().setMinimumWidth(
+            min(max(wanted, self.width()), S["page-fit"])
+        )
         super().showPopup()
 
     def _display(self) -> str:
         text = self.currentText() or self.placeholderText()
-        available = self.width() - S["list-row"] - 2 * (S["line"] + S["field-pad"])
+        available = (
+            self.width() - S["list-row"] - 2 * (S["line"] + S["field-pad"])
+        )
         return self.fontMetrics().elidedText(text, self.elide, available)
 
     def event(self, event) -> bool:
@@ -526,10 +604,21 @@ class Combo(QComboBox):
         painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(C["muted" if self.isEnabled() else "disabled"]), S["icon-line"]))
+        painter.setPen(
+            QPen(
+                QColor(C["muted" if self.isEnabled() else "disabled"]),
+                S["icon-line"],
+            )
+        )
         x, y = self.width() - S["list-row"] / 2, self.height() / 2
         painter.drawPolyline(
-            QPolygonF([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)])
+            QPolygonF(
+                [
+                    QPointF(x - 4, y - 2),
+                    QPointF(x, y + 2),
+                    QPointF(x + 4, y - 2),
+                ]
+            )
         )
 
 
@@ -538,7 +627,10 @@ def badge(suffix: str, language: str) -> QIcon:
     text = suffix.lstrip(".").upper()[:4]
     if text not in _BADGES:
         badge_icon = QIcon()
-        for mode, token in ((QIcon.Mode.Normal, "muted"), (QIcon.Mode.Selected, "on-selection")):
+        for mode, token in (
+            (QIcon.Mode.Normal, "muted"),
+            (QIcon.Mode.Selected, "on-selection"),
+        ):
             w, h = S["rail"], S["icon"]
             pixmap = QPixmap(w * 2, h * 2)
             pixmap.setDevicePixelRatio(2)
@@ -546,12 +638,16 @@ def badge(suffix: str, language: str) -> QIcon:
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(QColor(C[token]))
-            painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), h / 2, h / 2)
+            painter.drawRoundedRect(
+                QRectF(0.5, 0.5, w - 1, h - 1), h / 2, h / 2
+            )
             font = code_font()
             font.setPixelSize(T["small"])
             font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(font)
-            painter.drawText(0, 0, w, h, Qt.AlignmentFlag.AlignCenter, text or "-")
+            painter.drawText(
+                0, 0, w, h, Qt.AlignmentFlag.AlignCenter, text or "-"
+            )
             painter.end()
             badge_icon.addPixmap(pixmap, mode)
         _BADGES[text] = badge_icon

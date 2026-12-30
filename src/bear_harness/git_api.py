@@ -39,7 +39,9 @@ def _check_args(options: dict) -> None:
         elif key in ("skip", "limit"):
             valid = type(value) is int
         elif key == "paths":
-            valid = isinstance(value, list) and all(isinstance(p, str) for p in value)
+            valid = isinstance(value, list) and all(
+                isinstance(p, str) for p in value
+            )
         elif key == "text" and value is None:
             continue
         else:
@@ -61,7 +63,10 @@ def _url(url: str) -> str:
     if "://" in url and not re.match(r"^(https?|ssh|git|file)://", url, re.I):
         raise GitError("Use an HTTP, HTTPS, SSH, Git or local file address.")
     if redact(url) != url:
-        raise GitError("Use a remote address without embedded credentials or query parameters.")
+        raise GitError(
+            "Use a remote address without "
+            "embedded credentials or query parameters."
+        )
     return url
 
 
@@ -104,7 +109,7 @@ def _status(data: bytes, result: dict) -> None:
 
 
 class Repository:
-    """Resolve the project to its owning worktree on each action. No global cwd changes."""
+    """Find the owning worktree on each call without changing directories."""
 
     def __init__(self, project: Path, *, root_only: bool = False):
         self.root_only = root_only
@@ -121,7 +126,9 @@ class Repository:
             raise GitError("Another Git operation is running.")
         try:
             self._cancelled.clear()
-            if not isinstance(action, str) or not re.fullmatch("[a-z_]+", action):
+            if not isinstance(action, str) or not re.fullmatch(
+                "[a-z_]+", action
+            ):
                 raise GitError("Unknown Git action.")
             method = getattr(self, "_do_" + action, None)
             if method is None:
@@ -129,9 +136,15 @@ class Repository:
             try:
                 inspect.signature(method).bind(**kwargs)
             except TypeError as exc:
-                raise GitError(f"Invalid arguments for {action}. {exc}") from exc
+                raise GitError(
+                    f"Invalid arguments for {action}. {exc}"
+                ) from exc
             _check_args(kwargs)
-            timeout = git_process.NETWORK_TIMEOUT if action in _NETWORK else git_process.TIMEOUT
+            timeout = (
+                git_process.NETWORK_TIMEOUT
+                if action in _NETWORK
+                else git_process.TIMEOUT
+            )
             self._deadline = time.monotonic() + timeout
             self.root = self.project
             if not self.project.is_dir():
@@ -139,17 +152,30 @@ class Repository:
             found = self._git("rev-parse", "--show-toplevel", accepted=(0, 128))
             self._is_repo = found.code == 0
             if self._is_repo:
-                self.root = Path(os.fsdecode(found.data.removesuffix(b"\n"))).resolve()
+                self.root = Path(
+                    os.fsdecode(found.data.removesuffix(b"\n"))
+                ).resolve()
                 if self.root_only and self.project != self.root:
-                    raise GitError("Start the server at the repository root, not a subdirectory.")
+                    raise GitError(
+                        "Start the server at the repository root, "
+                        "not a subdirectory."
+                    )
                 if not self.project.is_relative_to(self.root):
-                    raise GitError("The selected project is outside the Git worktree.")
+                    raise GitError(
+                        "The selected project is outside the Git worktree."
+                    )
                 if action in ("init", "clone"):
-                    raise GitError("This project is already in a Git repository.")
+                    raise GitError(
+                        "This project is already in a Git repository."
+                    )
             elif "not a git repository" not in found.warning:
-                raise GitError(found.warning or "Cannot open this Git worktree.")
+                raise GitError(
+                    found.warning or "Cannot open this Git worktree."
+                )
             elif action not in ("status", "init", "clone"):
-                raise GitError("The selected project is not in a Git repository.")
+                raise GitError(
+                    "The selected project is not in a Git repository."
+                )
             return method(**kwargs)
         except (OSError, ValueError) as exc:
             raise GitError(redact(str(exc))) from exc
@@ -157,11 +183,15 @@ class Repository:
             self._busy.release()
 
     def _git(self, *args, **kwargs) -> Result:
-        return git_process.command(self.root, args, self._cancelled, self._deadline, **kwargs)
+        return git_process.command(
+            self.root, args, self._cancelled, self._deadline, **kwargs
+        )
 
     def _write(self, *args) -> dict:
         result = self._git(*args, allow_truncated=True, limit=65536)
-        message = "\n".join(filter(None, (redact(result.text.strip()), result.warning)))
+        message = "\n".join(
+            filter(None, (redact(result.text.strip()), result.warning))
+        )
         return {"message": message or "Git operation completed."}
 
     def _path(self, path: str) -> str:
@@ -169,7 +199,10 @@ class Repository:
             not path
             or "\0" in path
             or Path(path).is_absolute()
-            or any(p in ("", ".", "..") or p.casefold() == ".git" for p in path.split("/"))
+            or any(
+                p in ("", ".", "..") or p.casefold() == ".git"
+                for p in path.split("/")
+            )
             or (os.name == "nt" and ("\\" in path or ":" in path))
         ):
             raise GitError("Choose a file relative to the repository root.")
@@ -192,10 +225,17 @@ class Repository:
         return found.text.strip()
 
     def _has_head(self) -> bool:
-        return self._git("rev-parse", "--verify", "--quiet", "HEAD", accepted=(0, 1)).code == 0
+        return (
+            self._git(
+                "rev-parse", "--verify", "--quiet", "HEAD", accepted=(0, 1)
+            ).code
+            == 0
+        )
 
     def _operation(self) -> str:
-        path = self._git("rev-parse", "--absolute-git-dir").data.removesuffix(b"\n")
+        path = self._git("rev-parse", "--absolute-git-dir").data.removesuffix(
+            b"\n"
+        )
         folder = Path(os.fsdecode(path))
         for marker, action in (
             ("rebase-merge", "rebase"),
@@ -223,7 +263,11 @@ class Repository:
         if self._is_repo:
             _status(
                 self._git(
-                    "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"
+                    "status",
+                    "--porcelain=v2",
+                    "-z",
+                    "--branch",
+                    "--untracked-files=all",
                 ).data,
                 result,
             )
@@ -255,10 +299,18 @@ class Repository:
             "--",
             *([self._path(path)] if path else []),
         )
-        fields = [item.decode("utf-8", "replace") for item in _records(result.data)]
+        fields = [
+            item.decode("utf-8", "replace") for item in _records(result.data)
+        ]
         commits = []
         for start in range(0, len(fields), len(_COMMIT_KEYS)):
-            item = dict(zip(_COMMIT_KEYS, fields[start : start + len(_COMMIT_KEYS)], strict=True))
+            item = dict(
+                zip(
+                    _COMMIT_KEYS,
+                    fields[start : start + len(_COMMIT_KEYS)],
+                    strict=True,
+                )
+            )
             item["parents"] = item["parents"].split()
             commits.append(item)
         return {"commits": commits}
@@ -280,15 +332,27 @@ class Repository:
             commit,
             "--",
         ).data
-        return {"commit": item, "files": [os.fsdecode(p) for p in _records(data)]}
+        return {
+            "commit": item,
+            "files": [os.fsdecode(p) for p in _records(data)],
+        }
 
-    def _do_diff(self, mode: str = "worktree", path: str = "", ref: str = "HEAD") -> dict:
+    def _do_diff(
+        self, mode: str = "worktree", path: str = "", ref: str = "HEAD"
+    ) -> dict:
         files = [self._path(path)] if path else []
         args = ["--no-ext-diff", "--no-textconv", "--patch"]
         accepted = (0,)
         if mode == "untracked":
             if not files or _records(
-                self._git("ls-files", "--others", "--exclude-standard", "-z", "--", path).data
+                self._git(
+                    "ls-files",
+                    "--others",
+                    "--exclude-standard",
+                    "-z",
+                    "--",
+                    path,
+                ).data
             ) != [os.fsencode(path)]:
                 raise GitError("Choose an untracked file.")
             args = ["diff", "--no-index", *args, "--", "/dev/null", path]
@@ -296,7 +360,13 @@ class Repository:
         elif mode == "stash":
             if path:
                 raise GitError("View a stash without a file filter.")
-            args = ["stash", "show", "--include-untracked", *args, self._stash(ref)]
+            args = [
+                "stash",
+                "show",
+                "--include-untracked",
+                *args,
+                self._stash(ref),
+            ]
         elif mode == "commit":
             args = [
                 "show",
@@ -308,16 +378,27 @@ class Repository:
                 *files,
             ]
         elif mode in ("staged", "worktree"):
-            args = ["diff", *args, *(["--cached"] if mode == "staged" else []), "--", *files]
+            args = [
+                "diff",
+                *args,
+                *(["--cached"] if mode == "staged" else []),
+                "--",
+                *files,
+            ]
         else:
             raise GitError("Unknown diff mode.")
         result = self._git(
-            *args, accepted=accepted, limit=git_process.DIFF_LIMIT, allow_truncated=True
+            *args,
+            accepted=accepted,
+            limit=git_process.DIFF_LIMIT,
+            allow_truncated=True,
         )
         return {"text": result.text, "truncated": result.truncated}
 
     def _do_init(self, branch: str = "main") -> dict:
-        return self._write("init", "--initial-branch", self._validate_ref(branch), ".")
+        return self._write(
+            "init", "--initial-branch", self._validate_ref(branch), "."
+        )
 
     def _do_clone(self, url: str) -> dict:
         if any(self.project.iterdir()):
@@ -329,13 +410,19 @@ class Repository:
             raise GitError("Select files or explicitly choose all changes.")
         return ["."] if every else [self._path(path) for path in paths]
 
-    def _do_stage(self, paths: list[str] | None = None, all: bool = False) -> dict:
+    def _do_stage(
+        self, paths: list[str] | None = None, all: bool = False
+    ) -> dict:
         return self._write("add", "--all", "--", *self._selection(paths, all))
 
-    def _do_unstage(self, paths: list[str] | None = None, all: bool = False) -> dict:
+    def _do_unstage(
+        self, paths: list[str] | None = None, all: bool = False
+    ) -> dict:
         files = self._selection(paths, all)
         if not self._has_head():
-            return self._write("rm", "--cached", "--ignore-unmatch", "-r", "--", *files)
+            return self._write(
+                "rm", "--cached", "--ignore-unmatch", "-r", "--", *files
+            )
         if not all:
             for entry in self._do_status()["entries"]:
                 if entry["index"] == "R" and entry["path"] in files:
@@ -344,24 +431,46 @@ class Repository:
 
     def _do_discard(self, paths: list[str]) -> dict:
         files = self._selection(paths, False)
-        if any((self.root / p).is_dir() and not (self.root / p).is_symlink() for p in files):
+        if any(
+            (self.root / p).is_dir() and not (self.root / p).is_symlink()
+            for p in files
+        ):
             raise GitError("Choose individual tracked files to discard.")
-        tracked = _records(self._git("ls-files", "--stage", "-z", "--", *files).data)
-        if any(not entry.partition(b"\t")[0].endswith(b" 0") for entry in tracked):
-            raise GitError("Resolve conflicted files before discarding changes.")
-        if {os.fsdecode(entry.partition(b"\t")[2]) for entry in tracked} != set(files):
-            raise GitError("Only explicitly selected tracked files can be discarded.")
+        tracked = _records(
+            self._git("ls-files", "--stage", "-z", "--", *files).data
+        )
+        if any(
+            not entry.partition(b"\t")[0].endswith(b" 0") for entry in tracked
+        ):
+            raise GitError(
+                "Resolve conflicted files before discarding changes."
+            )
+        if {os.fsdecode(entry.partition(b"\t")[2]) for entry in tracked} != set(
+            files
+        ):
+            raise GitError(
+                "Only explicitly selected tracked files can be discarded."
+            )
         return self._write("restore", "--worktree", "--", *files)
 
     def _do_commit(self, message: str, amend: bool = False) -> dict:
         if not message.strip():
             raise GitError("Enter a commit message.")
-        return self._write("commit", *(["--amend"] if amend else []), "-m", message)
+        return self._write(
+            "commit", *(["--amend"] if amend else []), "-m", message
+        )
 
     def _refs(self, *prefixes: str):
         fields = "%00".join(
             f"%({name})"
-            for name in ("refname", "HEAD", "objectname", "subject", "upstream:short", "symref")
+            for name in (
+                "refname",
+                "HEAD",
+                "objectname",
+                "subject",
+                "upstream:short",
+                "symref",
+            )
         )
         result = self._git("for-each-ref", f"--format={fields}", *prefixes)
         for row in result.text.split("\n"):
@@ -372,7 +481,9 @@ class Repository:
 
     def _do_branches(self) -> dict:
         branches = []
-        for ref, active, oid, subject, upstream in self._refs("refs/heads", "refs/remotes"):
+        for ref, active, oid, subject, upstream in self._refs(
+            "refs/heads", "refs/remotes"
+        ):
             remote = ref.startswith("refs/remotes/")
             branches.append(
                 dict(
@@ -389,7 +500,11 @@ class Repository:
     def _do_tags(self) -> dict:
         return {
             "tags": [
-                dict(name=ref.removeprefix("refs/tags/"), hash=oid, subject=subject)
+                dict(
+                    name=ref.removeprefix("refs/tags/"),
+                    hash=oid,
+                    subject=subject,
+                )
                 for ref, _, oid, subject, _ in self._refs("refs/tags")
             ]
         }
@@ -397,15 +512,21 @@ class Repository:
     def _validate_ref(self, name: str, kind: str = "heads") -> str:
         if _name(name) == "HEAD":
             raise GitError("Choose a name other than HEAD.")
-        check = self._git("check-ref-format", f"refs/{kind}/{name}", accepted=(0, 1))
+        check = self._git(
+            "check-ref-format", f"refs/{kind}/{name}", accepted=(0, 1)
+        )
         if check.code:
             raise GitError("Invalid Git reference name.")
         return name
 
-    def _do_branch_create(self, name: str, start: str = "", switch: bool = False) -> dict:
+    def _do_branch_create(
+        self, name: str, start: str = "", switch: bool = False
+    ) -> dict:
         args = ["switch", "-c"] if switch else ["branch"]
         return self._write(
-            *args, self._validate_ref(name), *([self._commit_id(start)] if start else [])
+            *args,
+            self._validate_ref(name),
+            *([self._commit_id(start)] if start else []),
         )
 
     def _do_branch_switch(self, name: str) -> dict:
@@ -413,7 +534,9 @@ class Repository:
         for branch in self._do_branches()["branches"]:
             if branch["name"] == name:
                 if branch["remote"]:
-                    return self._write("switch", "--track", "refs/remotes/" + name)
+                    return self._write(
+                        "switch", "--track", "refs/remotes/" + name
+                    )
                 return self._write("switch", "--no-guess", name)
         raise GitError("Choose an existing branch.")
 
@@ -422,13 +545,23 @@ class Repository:
 
     def _do_branch_rename(self, name: str, new_name: str) -> dict:
         return self._write(
-            "branch", "-m", "--", self._validate_ref(name), self._validate_ref(new_name)
+            "branch",
+            "-m",
+            "--",
+            self._validate_ref(name),
+            self._validate_ref(new_name),
         )
 
-    def _do_tag_create(self, name: str, ref: str = "HEAD", message: str = "") -> dict:
+    def _do_tag_create(
+        self, name: str, ref: str = "HEAD", message: str = ""
+    ) -> dict:
         args = ["-a", "-m", message] if message else []
         return self._write(
-            "tag", *args, "--", self._validate_ref(name, "tags"), self._commit_id(ref)
+            "tag",
+            *args,
+            "--",
+            self._validate_ref(name, "tags"),
+            self._commit_id(ref),
         )
 
     def _do_tag_delete(self, name: str) -> dict:
@@ -443,7 +576,13 @@ class Repository:
         return name
 
     def _urls(self, name: str, push: bool = False) -> list[str]:
-        result = self._git("remote", "get-url", *(["--push"] if push else []), "--all", _name(name))
+        result = self._git(
+            "remote",
+            "get-url",
+            *(["--push"] if push else []),
+            "--all",
+            _name(name),
+        )
         return [redact(url) for url in result.text.splitlines()]
 
     def _do_remotes(self) -> dict:
@@ -462,7 +601,9 @@ class Repository:
         return {"remotes": remotes}
 
     def _do_remote_add(self, name: str, url: str) -> dict:
-        return self._write("remote", "add", self._validate_ref(name, "remotes"), _url(url))
+        return self._write(
+            "remote", "add", self._validate_ref(name, "remotes"), _url(url)
+        )
 
     def _do_remote_remove(self, name: str) -> dict:
         return self._write("remote", "remove", self._remote(name))
@@ -472,7 +613,9 @@ class Repository:
 
     def _do_fetch(self, remote: str = "", prune: bool = False) -> dict:
         return self._write(
-            "fetch", *(["--prune"] if prune else []), self._remote(remote) if remote else "--all"
+            "fetch",
+            *(["--prune"] if prune else []),
+            self._remote(remote) if remote else "--all",
         )
 
     def _tracking(self, remote: str, branch: str) -> tuple[str, str]:
@@ -489,9 +632,13 @@ class Repository:
             remote = remote or origin
             if origin == remote and not branch:
                 branch = upstream.removeprefix("refs/heads/")
-        return self._remote(remote or "origin"), self._validate_ref(branch or current)
+        return self._remote(remote or "origin"), self._validate_ref(
+            branch or current
+        )
 
-    def _do_pull(self, remote: str = "", branch: str = "", rebase: bool = False) -> dict:
+    def _do_pull(
+        self, remote: str = "", branch: str = "", rebase: bool = False
+    ) -> dict:
         remote, branch = self._tracking(remote, branch)
         return self._write(
             "pull",
@@ -502,16 +649,24 @@ class Repository:
         )
 
     def _do_push(
-        self, remote: str = "", branch: str = "", set_upstream: bool = False, tags: bool = False
+        self,
+        remote: str = "",
+        branch: str = "",
+        set_upstream: bool = False,
+        tags: bool = False,
     ) -> dict:
         if tags and (branch or set_upstream):
             raise GitError("Push tags separately from a branch.")
-        remote, destination = self._tracking(remote, branch or ("tags" if tags else ""))
+        remote, destination = self._tracking(
+            remote, branch or ("tags" if tags else "")
+        )
         if len(self._urls(remote, True)) != 1:
             raise GitError("Choose a remote with a single push address.")
         if tags:
             return self._write("push", "--tags", remote)
-        source = "refs/heads/" + self._validate_ref(branch) if branch else "HEAD"
+        source = (
+            "refs/heads/" + self._validate_ref(branch) if branch else "HEAD"
+        )
         return self._write(
             "push",
             *(["--set-upstream"] if set_upstream else []),
@@ -529,13 +684,17 @@ class Repository:
         data = self._git("stash", "list", "--format=%gd%x00%H%x00%gs").text
         return {
             "stashes": [
-                dict(zip(("name", "hash", "subject"), s.split("\0"), strict=True))
+                dict(
+                    zip(("name", "hash", "subject"), s.split("\0"), strict=True)
+                )
                 for s in data.split("\n")
                 if s
             ]
         }
 
-    def _do_stash_save(self, message: str = "", include_untracked: bool = False) -> dict:
+    def _do_stash_save(
+        self, message: str = "", include_untracked: bool = False
+    ) -> dict:
         return self._write(
             "stash",
             "push",
@@ -592,23 +751,42 @@ class Repository:
             version.update(os.fsencode(os.readlink(path)))
             return b"", True
         if not stat.S_ISREG(info.st_mode):
-            raise GitError("Open this conflict in Git. Only individual files are supported.")
+            raise GitError(
+                "Open this conflict in Git. "
+                "Only individual files are supported."
+            )
         data = bytearray()
         with path.open("rb") as stream:
             while chunk := stream.read(65536):
-                if self._cancelled.is_set() or time.monotonic() >= self._deadline:
-                    raise GitError("Reading the conflict was cancelled or timed out.")
+                if (
+                    self._cancelled.is_set()
+                    or time.monotonic() >= self._deadline
+                ):
+                    raise GitError(
+                        "Reading the conflict was cancelled or timed out."
+                    )
                 version.update(chunk)
                 if len(data) <= _CONFLICT_LIMIT:
                     data.extend(chunk)
         return bytes(data), len(data) > _CONFLICT_LIMIT
 
     def _do_conflict(self, path: str) -> dict:
-        stages = self._git("ls-files", "--unmerged", "-z", "--", self._path(path)).data
+        stages = self._git(
+            "ls-files", "--unmerged", "-z", "--", self._path(path)
+        ).data
         if not stages:
-            raise GitError("This file is no longer conflicted. Refresh the changes.")
+            raise GitError(
+                "This file is no longer conflicted. Refresh the changes."
+            )
         version = hashlib.sha256(os.fsencode(self.root / path) + b"\0" + stages)
-        result = dict(path=path, base=None, ours=None, theirs=None, working=None, binary=False)
+        result = dict(
+            path=path,
+            base=None,
+            ours=None,
+            theirs=None,
+            working=None,
+            binary=False,
+        )
 
         def content(key, data, binary):
             if data is None:
@@ -626,9 +804,15 @@ class Repository:
             metadata, _, filename = record.partition(b"\t")
             mode, oid, stage = metadata.decode("ascii").split()
             if os.fsdecode(filename) != path or mode == "160000":
-                raise GitError("Choose a single conflicted file, not a folder or submodule.")
+                raise GitError(
+                    "Choose a single conflicted file, "
+                    "not a folder or submodule."
+                )
             key = {"1": "base", "2": "ours", "3": "theirs"}[stage]
-            if mode == "120000" or int(self._git("cat-file", "-s", oid).text) > _CONFLICT_LIMIT:
+            if (
+                mode == "120000"
+                or int(self._git("cat-file", "-s", oid).text) > _CONFLICT_LIMIT
+            ):
                 content(key, b"", True)
             else:
                 content(key, self._git("cat-file", "blob", oid).data, False)
@@ -636,17 +820,25 @@ class Repository:
         result["version"] = version.hexdigest()
         return result
 
-    def _do_resolve(self, path: str, choice: str, version: str, text: str | None = None) -> dict:
+    def _do_resolve(
+        self, path: str, choice: str, version: str, text: str | None = None
+    ) -> dict:
         conflict = self._do_conflict(path)
         if version != conflict["version"]:
-            raise GitError("This conflict changed. Refresh and review the current file.")
+            raise GitError(
+                "This conflict changed. Refresh and review the current file."
+            )
         file = self.root / path
         if choice == "manual":
             if conflict["binary"] or text is None:
-                raise GitError("Supply a complete text resolution for a text file.")
+                raise GitError(
+                    "Supply a complete text resolution for a text file."
+                )
             file.parent.mkdir(parents=True, exist_ok=True)
             write_bytes(file, text.encode("utf-8"))
-        elif choice == "delete" or (choice in ("ours", "theirs") and conflict[choice] is None):
+        elif choice == "delete" or (
+            choice in ("ours", "theirs") and conflict[choice] is None
+        ):
             file.unlink(missing_ok=True)
         elif choice in ("ours", "theirs"):
             self._git("checkout", "--" + choice, "--", path)

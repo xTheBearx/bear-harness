@@ -49,9 +49,13 @@ def version() -> str:
         return number
     try:
         done = subprocess.run(
-            ["git", "log", "-1", "--format=%h of %cs"], cwd=folder, capture_output=True, text=True,
-            timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )  # fmt: skip
+            ["git", "log", "-1", "--format=%h of %cs"],
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     except (OSError, subprocess.SubprocessError):
         return number
     return f"{number}, commit {done.stdout.strip()}" if done.stdout else number
@@ -62,7 +66,9 @@ def describe_site(site: Site) -> str:
     out = []
     for f in fields(Site):
         value = getattr(site, f.name)
-        usual = f.default if f.default_factory is MISSING else f.default_factory()
+        usual = (
+            f.default if f.default_factory is MISSING else f.default_factory()
+        )
         if f.name == "name" or value == usual:
             continue
         if f.name == "auth_servers":
@@ -74,7 +80,9 @@ def describe_site(site: Site) -> str:
 
 
 class DebugPane(QWidget):
-    describe_page = Signal()  # the user wants the page in use described in the log
+    describe_page = (
+        Signal()
+    )  # the user wants the page in use described in the log
 
     def __init__(self, sites: Callable[[], Iterable[Site]]) -> None:
         super().__init__(objectName="centre")
@@ -111,9 +119,13 @@ class DebugPane(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(S["gap"])
         self.commands = row(self.copy, self.describe, self.clear, None)
-        self.bar = row(self.commands, self.words, margins=(gap, S["gap"], gap, S["gap"]))
+        self.bar = row(
+            self.commands, self.words, margins=(gap, S["gap"], gap, S["gap"])
+        )
         strip = panel("strip", self.bar)
-        strip.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        strip.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed
+        )
         layout.addWidget(strip)
         layout.addLayout(words)
         layout.addWidget(self.view, 1)
@@ -123,7 +135,9 @@ class DebugPane(QWidget):
     def start(self) -> None:
         if not self._started:
             self._started = True
-            Task().start(lambda: (version(), platform.platform()), self._identified)
+            Task().start(
+                lambda: (version(), platform.platform()), self._identified
+            )
         self._timer.start()
         self.refresh()
 
@@ -144,7 +158,9 @@ class DebugPane(QWidget):
         )
         direction = QBoxLayout.Direction
         self.bar.setDirection(
-            direction.TopToBottom if self.width() < needed else direction.LeftToRight
+            direction.TopToBottom
+            if self.width() < needed
+            else direction.LeftToRight
         )
 
     def stop(self) -> None:
@@ -155,14 +171,18 @@ class DebugPane(QWidget):
         head = [
             f"Bear Harness {self._version}",
             f"{self._platform}, Python {platform.python_version()}, PySide "
-            f"{PySide6.__version__}, Chromium {qWebEngineChromiumVersion()}, {sys.platform}",
+            f"{PySide6.__version__}, Chromium "
+            f"{qWebEngineChromiumVersion()}, {sys.platform}",
             *(describe_site(s) for s in self._sites()),
         ]
         return clean("\n".join([*head, "", log.text(self.words.isChecked())]))
 
     def _look(self) -> None:
         # Leave the text alone while the user is selecting some of it.
-        if log.changes != self._seen and not self.view.textCursor().hasSelection():
+        if (
+            log.changes != self._seen
+            and not self.view.textCursor().hasSelection()
+        ):
             self.refresh()
 
     def refresh(self) -> None:

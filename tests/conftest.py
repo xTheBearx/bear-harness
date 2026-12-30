@@ -1,3 +1,5 @@
+"""Shared offscreen Qt, temporary project and local chat fixtures."""
+
 import os
 import shutil
 import ssl
@@ -12,16 +14,21 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if hasattr(os, "geteuid") and os.geteuid() == 0:
-    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")  # Chromium refuses root otherwise
+    os.environ.setdefault(
+        "QTWEBENGINE_DISABLE_SANDBOX", "1"
+    )  # Chromium refuses root otherwise
 
 # The test sites use a certificate made for the tests.
-os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--ignore-certificate-errors")
+os.environ.setdefault(
+    "QTWEBENGINE_CHROMIUM_FLAGS", "--ignore-certificate-errors"
+)
 
 PAGE = Path(__file__).with_name("chat.html").read_bytes()
 
 
 class FakeUI:
-    """Stands in for the backend: answers approvals from a list and records what was shown.
+    """Stands in for the backend: answers approvals from a list and records what
+    was shown.
     An answer is None to allow, or the message for the AI."""
 
     def __init__(self, answers=()):
@@ -63,7 +70,8 @@ def harness_home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def server():
-    """A chat site whose replies come from server.replies; messages land in server.received."""
+    """A chat site whose replies come from server.replies; messages land in
+    server.received."""
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, body, kind):
@@ -78,12 +86,19 @@ def server():
                 inner = "framed" if self.path.startswith("/nested") else ""
                 host = "127.0.0.1" if inner else "localhost"
                 src = f"http://{host}:{port}/{inner}"
-                self._send(f'<iframe width=750 height=450 src="{src}">'.encode(), "text/html")
+                self._send(
+                    f'<iframe width=750 height=450 src="{src}">'.encode(),
+                    "text/html",
+                )
             elif self.path.startswith("/slow"):
-                self.server.go_on.wait(40)  # like a page waiting for a smart card's PIN
+                self.server.go_on.wait(
+                    40
+                )  # like a page waiting for a smart card's PIN
                 self._send(PAGE, "text/html")
             elif self.path.startswith("/login"):
-                self._send(b"<textarea></textarea><input type=password>", "text/html")
+                self._send(
+                    b"<textarea></textarea><input type=password>", "text/html"
+                )
             else:
                 self._send(PAGE, "text/html")
 
@@ -108,30 +123,76 @@ def server():
 
 @pytest.fixture
 def card_site(tmp_path):
-    """A site that signs people in by certificate, and the certificates of a work badge."""
+    """A site that signs people in by certificate, and the certificates of a
+    work badge."""
     if not shutil.which("openssl"):
         pytest.skip("needs openssl")
 
     def openssl(*args):
-        subprocess.run(["openssl", *args], cwd=tmp_path, check=True, capture_output=True)
+        subprocess.run(
+            ["openssl", *args], cwd=tmp_path, check=True, capture_output=True
+        )
 
     def issue(name, subject, *lines):
         (tmp_path / "ext").write_text("\n".join(lines))
-        openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", f"{name}.key",
-                "-out", "csr", "-subj", subject)  # fmt: skip
-        openssl("x509", "-req", "-in", "csr", "-CA", "ca.pem", "-CAkey", "ca.key",
-                "-CAcreateserial", "-days", "30", "-extfile", "ext",
-                "-out", f"{name}.pem")  # fmt: skip
+        openssl(
+            "req",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            f"{name}.key",
+            "-out",
+            "csr",
+            "-subj",
+            subject,
+        )
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            "csr",
+            "-CA",
+            "ca.pem",
+            "-CAkey",
+            "ca.key",
+            "-CAcreateserial",
+            "-days",
+            "30",
+            "-extfile",
+            "ext",
+            "-out",
+            f"{name}.pem",
+        )
 
-    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key",
-            "-out", "ca.pem", "-subj", "/CN=Test CA")  # fmt: skip
+    openssl(
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+        "-subj",
+        "/CN=Test CA",
+    )
     issue("server", "/CN=localhost", "subjectAltName=DNS:localhost")
     issue("mail", "/CN=DOE.JANE", "extendedKeyUsage=emailProtection")
-    issue("card", "/CN=DOE.JANE", "extendedKeyUsage=clientAuth,1.3.6.1.4.1.311.20.2.2")
+    issue(
+        "card",
+        "/CN=DOE.JANE",
+        "extendedKeyUsage=clientAuth,1.3.6.1.4.1.311.20.2.2",
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = PAGE if self.connection.getpeercert() else b"<h1>No certificate</h1>"
+            body = (
+                PAGE
+                if self.connection.getpeercert()
+                else b"<h1>No certificate</h1>"
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -155,7 +216,9 @@ def card_site(tmp_path):
     context.verify_mode = ssl.CERT_OPTIONAL
     httpd = Server(("127.0.0.1", 0), Handler)
     httpd.url = f"https://localhost:{httpd.server_port}/"
-    httpd.badge = [(tmp_path / f"{n}.pem", tmp_path / f"{n}.key") for n in ("mail", "card")]
+    httpd.badge = [
+        (tmp_path / f"{n}.pem", tmp_path / f"{n}.key") for n in ("mail", "card")
+    ]
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield httpd
     httpd.shutdown()
@@ -181,6 +244,8 @@ def hcomp(tmp_path):
         program.write_text(f'@"{sys.executable}" "{script}" "%~dp0." %*\n')
     else:
         program = folder / "hcomp"
-        program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{folder}" "$@"\n')
+        program.write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{script}" "{folder}" "$@"\n'
+        )
         program.chmod(0o755)
     return program

@@ -3,11 +3,14 @@
 import json
 from importlib.resources import files
 
-TOKENS = json.loads(files("bear_harness").joinpath("tokens.json").read_text(encoding="utf-8"))
+TOKENS = json.loads(
+    files("bear_harness").joinpath("tokens.json").read_text(encoding="utf-8")
+)
 
 
 def overlay_style() -> dict:
-    """As with other overlays, use the same colours over light and dark pages."""
+    """As with other overlays, use the same colours over light and dark
+    pages."""
     colors, sizes = TOKENS["colors"]["dark"], TOKENS["sizes"]
     return {
         "found": colors["pass"],

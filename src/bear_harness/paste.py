@@ -1,6 +1,7 @@
 """Copy and paste: the user carries messages to the website and replies back.
 
-It needs no control of the browser, so it works with any sign-in and any company policy.
+It needs no control of the browser, so it works with any sign-in and any company
+policy.
 """
 
 from __future__ import annotations
@@ -23,7 +24,11 @@ class PasteDriver(Driver):
 class PasteChat(Chat):
     async def survey(self, redo: bool = False) -> dict:
         host = self.site.hosts[0]
-        return {"host": host, "on_site": True, "changed": False} | dict.fromkeys(LABELS, "found")
+        return {
+            "host": host,
+            "on_site": True,
+            "changed": False,
+        } | dict.fromkeys(LABELS, "found")
 
     async def sketch(self) -> str:
         return "The user carries the messages, so there is no page."

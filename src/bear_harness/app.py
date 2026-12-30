@@ -8,11 +8,13 @@ import sys
 import traceback
 from pathlib import Path
 
-# Qt takes a moment to load, so it is imported only after the launch message is printed.
+# Qt takes a moment to load, so it is imported only after the launch message
+# is printed.
 
 
 def browser_flags() -> str:
-    """Allow Windows sign-in (Kerberos/NTLM) to the hosts the user listed for each site."""
+    """Allow Windows sign-in (Kerberos/NTLM) to the hosts the user listed for
+    each site."""
     from .sites import SiteError, load_site, site_names
 
     servers = []
@@ -32,8 +34,12 @@ def show_crash(kind, value, trace) -> None:
     from .record import note
 
     traceback.print_exception(kind, value, trace)
-    note("error", "".join(traceback.format_tb(trace)) + kind.__name__, str(value))
-    box = QMessageBox(QMessageBox.Icon.Critical, "Bear Harness", f"{kind.__name__}: {value}")
+    note(
+        "error", "".join(traceback.format_tb(trace)) + kind.__name__, str(value)
+    )
+    box = QMessageBox(
+        QMessageBox.Icon.Critical, "Bear Harness", f"{kind.__name__}: {value}"
+    )
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setDetailedText("".join(traceback.format_exception(kind, value, trace)))
     box.exec()
@@ -41,19 +47,24 @@ def show_crash(kind, value, trace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="bear-harness")
-    parser.add_argument("project", nargs="?", type=Path, help="project folder to open")
+    parser.add_argument(
+        "project", nargs="?", type=Path, help="project folder to open"
+    )
     args = parser.parse_args()
     print("Launching Bear Harness...", flush=True)
 
     # Qt's browser reads its flags once, when it starts.
-    flags = f"{os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')} {browser_flags()}".strip()
+    existing = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    flags = f"{existing} {browser_flags()}".strip()
     if flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
     if sys.platform == "win32":
         import ctypes
 
         # Without its own id, the taskbar shows Python's icon.
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BearHarness")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "BearHarness"
+        )
 
     from PySide6.QtWidgets import QApplication
 

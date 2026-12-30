@@ -51,12 +51,17 @@ def test_home_and_settings_follow_override(tmp_path, monkeypatch):
     custom = tmp_path / "custom"
     monkeypatch.setenv("BEAR_HARNESS_HOME", str(custom))
     assert home() == custom and theme_mode() == "system"
-    assert Site(name="test", url="https://example.org").save() == custom / "sites" / "test.toml"
+    assert (
+        Site(name="test", url="https://example.org").save()
+        == custom / "sites" / "test.toml"
+    )
     monkeypatch.setenv("BEAR_HARNESS_HOME", "")
     assert home() == default and theme_mode() == "dark"
 
 
-def test_browser_override_takes_priority_over_site_choice(tmp_path, monkeypatch):
+def test_browser_override_takes_priority_over_site_choice(
+    tmp_path, monkeypatch
+):
     configured, override = tmp_path / "configured", tmp_path / "override"
     configured.touch()
     override.touch()
@@ -72,7 +77,10 @@ def test_window_identity_theme_and_size(window):
     w = window
     assert w.windowTitle() == "Bear Harness"
     assert w.width() == S["page-fit"]
-    assert w.views.height() == S["views-bar"] and w.commands.height() == S["menu-bar"]
+    assert (
+        w.views.height() == S["views-bar"]
+        and w.commands.height() == S["menu-bar"]
+    )
     assert not w.tab_row.isVisible()
     assert all(tool.toolTip() for tool in w.views.buttons.values())
     icon = app_icon().pixmap(256, 256).toImage()
@@ -100,7 +108,10 @@ def test_view_history_shortcuts_and_tab_positions(window):
 
     assert w.tab_row.isVisible() and w.tab_row.height() == S["tab-row"]
     press(Qt.Key.Key_2)
-    assert w.panes.currentWidget() is w.browser and not w.editor.bar.menus.isEnabled()
+    assert (
+        w.panes.currentWidget() is w.browser
+        and not w.editor.bar.menus.isEnabled()
+    )
     assert w.tabs.tabRect(w.tabs.currentIndex()).x() == 0
     press(Qt.Key.Key_3)
     assert w.panes.currentWidget() is w.debug and not w.tab_row.isVisible()
@@ -152,11 +163,15 @@ def test_close_reopen_and_middle_click(window):
 
 
 @pytest.mark.parametrize("outcome", ["failed", "saved", "typed"])
-def test_approval_only_replaces_the_revision_actually_approved(window, monkeypatch, outcome):
+def test_approval_only_replaces_the_revision_actually_approved(
+    window, monkeypatch, outcome
+):
     class Discard(QMessageBox):
         def exec(self):
             self.button = next(
-                b for b in self.buttons() if self.buttonRole(b) == self.ButtonRole.DestructiveRole
+                b
+                for b in self.buttons()
+                if self.buttonRole(b) == self.ButtonRole.DestructiveRole
             )
 
         def clickedButton(self):
@@ -168,7 +183,9 @@ def test_approval_only_replaces_the_revision_actually_approved(window, monkeypat
     w.editor.open(file)
     editor = w.editor.current()
     editor.insertPlainText("mine ")
-    proposal = Approval(1, "Change a.vhd?", "", False, (file, "begin\n", "after\n"))
+    proposal = Approval(
+        1, "Change a.vhd?", "", False, (file, "begin\n", "after\n")
+    )
     assert w._may_replace(proposal)
     assert editor.dirty
     if outcome == "typed":
@@ -204,4 +221,39 @@ def test_focus_skips_covered_views_while_browser_keeps_running(window, forward):
                     assert not pane.isAncestorOf(widget)
             assert w.focusNextPrevChild(forward)
         assert w.assistant.ask in seen
-        assert any(w.panes.currentWidget().isAncestorOf(widget) for widget in seen)
+        assert any(
+            w.panes.currentWidget().isAncestorOf(widget) for widget in seen
+        )
+
+
+def test_shared_menu_actions_are_attached_once(window):
+    actions = window.commands.commands
+    editor = window.editor.bar.actions_
+    menus = {
+        item.text().replace("&", ""): item.menu()
+        for item in window.commands.actions()
+    }
+    assert menus["File"].actions().count(editor["save"]) == 1
+    assert editor["close"].shortcut().isEmpty()
+    assert editor["close"] not in menus["File"].actions()
+    assert actions["close"] in menus["File"].actions()
+    assert actions["git"] in menus["Git"].actions()
+    assert actions["git"] in menus["View"].actions()
+    assert window.views.buttons["git"].defaultAction() is actions["git"]
+    assert all(menu.toolTipsVisible() for menu in menus.values())
+
+
+def test_search_menu_connects_to_the_active_editor(window):
+    pane = window.editor
+    pane.open(window.project / "a.vhd")
+    actions = pane.bar.actions_
+    actions["replace"].trigger()
+    assert pane.find_bar.isVisible() and pane.replace_row.isVisible()
+    pane.find_box.setText("begin")
+    QTest.keyClick(pane.find_box, Qt.Key.Key_Return)
+    assert pane.current().textCursor().selectedText() == "begin"
+    pane.replace_box.setText("start")
+    QTest.keyClick(pane.replace_box, Qt.Key.Key_Return)
+    assert pane.current().toPlainText() == "start\n"
+    actions["find"].trigger()
+    assert pane.find_bar.isVisible() and pane.replace_row.isHidden()

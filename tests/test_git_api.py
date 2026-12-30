@@ -8,7 +8,9 @@ import pytest
 from bear_harness import git_process
 from bear_harness.git_api import GitError, Repository, redact
 
-pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("git"), reason="Git is not installed"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +29,10 @@ def repo(tmp_path):
     repo = Repository(path)
     assert not repo.run("status")["is_repo"]
     repo.run("init")
-    assert repo.run("status")["branch"] == "main" and not repo.run("log")["commits"]
+    assert (
+        repo.run("status")["branch"] == "main"
+        and not repo.run("log")["commits"]
+    )
     return repo
 
 
@@ -98,7 +103,10 @@ def test_branch_tag_stash_and_sequences(repo):
     assert not untracked.exists()
     (stash,) = repo.run("stashes")["stashes"]
     assert "work" in stash["subject"]
-    assert "stash this" in repo.run("diff", mode="stash", ref=stash["name"])["text"]
+    assert (
+        "stash this"
+        in repo.run("diff", mode="stash", ref=stash["name"])["text"]
+    )
     repo.run("stash_apply", name=stash["name"])
     repo.run("stash_drop")
     repo.run("stash_save", include_untracked=True)
@@ -126,7 +134,9 @@ def conflict(repo, binary=False, delete=False):
     return repo.run("conflict", path="source.txt")
 
 
-@pytest.mark.parametrize("choice", ["ours", "theirs", "manual", "mark", "delete"])
+@pytest.mark.parametrize(
+    "choice", ["ours", "theirs", "manual", "mark", "delete"]
+)
 def test_conflict_resolution_and_stale_edits(repo, choice):
     details = conflict(repo)
     assert (
@@ -139,11 +149,21 @@ def test_conflict_resolution_and_stale_edits(repo, choice):
     path.write_bytes(b"editor\n")
     with pytest.raises(GitError, match="changed"):
         repo.run(
-            "resolve", path=path.name, version=details["version"], choice=choice, text="joined\n"
+            "resolve",
+            path=path.name,
+            version=details["version"],
+            choice=choice,
+            text="joined\n",
         )
     assert path.read_bytes() == b"editor\n"
     new = repo.run("conflict", path=path.name)
-    repo.run("resolve", path=path.name, version=new["version"], choice=choice, text="joined\n")
+    repo.run(
+        "resolve",
+        path=path.name,
+        version=new["version"],
+        choice=choice,
+        text="joined\n",
+    )
     assert not any(item["conflict"] for item in repo.run("status")["entries"])
     repo.run("continue")
     expected = {
@@ -162,8 +182,16 @@ def test_binary_missing_side_and_abort(repo):
     assert details["binary"] and details["theirs"] is not None
     path = repo.project / "source.txt"
     with pytest.raises(GitError):
-        repo.run("resolve", path=path.name, choice="manual", version=details["version"], text="x")
-    repo.run("resolve", path=path.name, choice="theirs", version=details["version"])
+        repo.run(
+            "resolve",
+            path=path.name,
+            choice="manual",
+            version=details["version"],
+            text="x",
+        )
+    repo.run(
+        "resolve", path=path.name, choice="theirs", version=details["version"]
+    )
     assert path.read_bytes() == b"\0side\n"
     repo.run("abort")
     assert path.read_bytes() == b"\0main\n"
@@ -172,14 +200,22 @@ def test_binary_missing_side_and_abort(repo):
 def test_resolve_missing_side(repo):
     details = conflict(repo, delete=True)
     assert details["theirs"] is None
-    repo.run("resolve", path="source.txt", choice="theirs", version=details["version"])
+    repo.run(
+        "resolve",
+        path="source.txt",
+        choice="theirs",
+        version=details["version"],
+    )
     assert not (repo.project / "source.txt").exists()
 
 
 def test_local_remote_round_trip(repo, tmp_path):
     save(repo, b"base")
     bare = tmp_path / "origin.git"
-    subprocess.run(["git", "init", "--bare", "--initial-branch=main", str(bare)], check=True)
+    subprocess.run(
+        ["git", "init", "--bare", "--initial-branch=main", str(bare)],
+        check=True,
+    )
     repo.run("remote_add", name="origin", url=str(bare))
     (remote,) = repo.run("remotes")["remotes"]
     assert remote["urls"] == remote["push_urls"] == [str(bare)]
@@ -226,7 +262,10 @@ def test_scope_validation_and_limits(repo, tmp_path, monkeypatch):
         ("unstage", {"paths": "file"}),
         ("remove", {}),
         ("log", {"limit": -1}),
-        ("remote_add", {"name": "origin", "url": "https://me:pass@example.org/test"}),
+        (
+            "remote_add",
+            {"name": "origin", "url": "https://me:pass@example.org/test"},
+        ),
         ("commit", {"message": "hello", "extra": True}),
         ("push", {"remote": "--force"}),
     ]:
@@ -253,7 +292,11 @@ def test_rebase_skip_and_safe_branch_deletion(repo):
     assert repo.run("status")["operation"] == "rebase"
     repo.run("skip")
     state = repo.run("status")
-    assert state["head"] == target and state["branch"] == "main" and not state["operation"]
+    assert (
+        state["head"] == target
+        and state["branch"] == "main"
+        and not state["operation"]
+    )
 
 
 def test_discard_preserves_untracked_staged_and_directory_contents(repo):
@@ -289,7 +332,9 @@ def test_cancel_before_next_command_and_reuse(repo, monkeypatch):
     assert repo.run("status")["is_repo"]
 
 
-def test_selection_is_independent_of_inherited_git_repository(repo, tmp_path, monkeypatch):
+def test_selection_is_independent_of_inherited_git_repository(
+    repo, tmp_path, monkeypatch
+):
     other = tmp_path / "other"
     other.mkdir()
     monkeypatch.setenv("GIT_DIR", str(repo.project / ".git"))
@@ -299,7 +344,10 @@ def test_selection_is_independent_of_inherited_git_repository(repo, tmp_path, mo
     assert not nested.run("status")["is_repo"]
     nested.run("init", branch="second")
     save(nested, b"second")
-    assert nested.run("status")["branch"] == "second" and not repo.run("status")["head"]
+    assert (
+        nested.run("status")["branch"] == "second"
+        and not repo.run("status")["head"]
+    )
 
 
 def test_more_than_one_push_destination_is_not_accepted(repo, tmp_path):
@@ -307,7 +355,15 @@ def test_more_than_one_push_destination_is_not_accepted(repo, tmp_path):
     repo.run("remote_add", name="origin", url=str(tmp_path / "first"))
     for folder in ("first", "second"):
         subprocess.run(
-            ["git", "remote", "set-url", "--push", "--add", "origin", str(tmp_path / folder)],
+            [
+                "git",
+                "remote",
+                "set-url",
+                "--push",
+                "--add",
+                "origin",
+                str(tmp_path / folder),
+            ],
             cwd=repo.project,
             check=True,
         )

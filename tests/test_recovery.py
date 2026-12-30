@@ -1,4 +1,5 @@
-"""A recovery copy belongs to one project and only restores unsaved editor text."""
+"""A recovery copy belongs to one project and only restores unsaved editor
+text."""
 
 import os
 import time
@@ -74,7 +75,9 @@ def changed(pane, name="top.vhd"):
     return path
 
 
-def test_recovery_does_not_replace_disk_or_hide_external_changes(session, monkeypatch):
+def test_recovery_does_not_replace_disk_or_hide_external_changes(
+    session, monkeypatch
+):
     pane = session()
     path = changed(pane)
     folder = simulate_crash(pane)
@@ -87,7 +90,11 @@ def test_recovery_does_not_replace_disk_or_hide_external_changes(session, monkey
     pane = session()
     assert len(pane.answers) == 1
     editor = pane.current()
-    assert editor.path == path and editor.dirty and editor.encoded() == b"mine before\r\n"
+    assert (
+        editor.path == path
+        and editor.dirty
+        and editor.encoded() == b"mine before\r\n"
+    )
     assert editor.disk == b"before\r\n"
     assert path.read_bytes() == b"newer"
     monkeypatch.setattr(pane, "confirm", lambda *_: False)
@@ -96,7 +103,9 @@ def test_recovery_does_not_replace_disk_or_hide_external_changes(session, monkey
     monkeypatch.setattr(pane, "confirm", lambda *_: True)
     assert pane.save()
     drain(pane)
-    assert path.read_bytes() == b"mine before\r\n" and not list(folder.glob("*.draft"))
+    assert path.read_bytes() == b"mine before\r\n" and not list(
+        folder.glob("*.draft")
+    )
 
 
 def test_ignore_secrets_and_leave_live_sessions_alone(session):
@@ -188,7 +197,11 @@ def test_undo_and_save_while_writing_drop_only_clean_drafts(session):
     store.flush()
     editor.undo()
     drain(pane)
-    assert not editor.dirty and not store.pending and not list(store.folder.glob("*.draft"))
+    assert (
+        not editor.dirty
+        and not store.pending
+        and not list(store.folder.glob("*.draft"))
+    )
     editor.redo()
     assert editor.dirty and path in store.pending
     store.flush()
@@ -204,4 +217,8 @@ def test_undo_and_save_while_writing_drop_only_clean_drafts(session):
     assert list(store.folder.glob("*.draft"))
     editor.undo()
     drain(pane)
-    assert not editor.dirty and not store.pending and not list(store.folder.glob("*.draft"))
+    assert (
+        not editor.dirty
+        and not store.pending
+        and not list(store.folder.glob("*.draft"))
+    )

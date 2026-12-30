@@ -31,18 +31,31 @@ if ARGS == ["--version"]:
     print("hdl-compile 0.0.0 (fake)")
 elif ARGS[0] == "mcp" and (HERE / "server").exists():
     if ARGS[1:] != ["--help"]:
-        runpy.run_path(str(Path(__file__).with_name("mcp_server.py")), run_name="__main__")
+        runpy.run_path(
+            str(Path(__file__).with_name("mcp_server.py")), run_name="__main__"
+        )
 elif ARGS[0] == "analyze" and not (HERE / "broken").exists():
     found = []
     for name in (a for a in ARGS if re.search(r"\.s?vhd?$", a)):
-        for number, line in enumerate(Path(name).read_text(encoding="utf-8").split("\n"), 1):
+        for number, line in enumerate(
+            Path(name).read_text(encoding="utf-8").split("\n"), 1
+        ):
             for m in re.finditer(r"BAD\w*|library (?:unisim)|NOPORT", line):
                 what = f"{m[0]} is not declared"
                 if m[0].startswith("library"):
                     what = f"{m[0]} is not found"
-                found.append({"file": name, "line": number, "column": m.start() + 1,
-                              "severity": "error", "message": what})  # fmt: skip
-    Path(after("--json")).write_text(json.dumps({"diagnostics": found}), encoding="utf-8")
+                found.append(
+                    {
+                        "file": name,
+                        "line": number,
+                        "column": m.start() + 1,
+                        "severity": "error",
+                        "message": what,
+                    }
+                )
+    Path(after("--json")).write_text(
+        json.dumps({"diagnostics": found}), encoding="utf-8"
+    )
 elif ARGS[0] == "sim":
     code, _, said = text("sim.txt").partition("\n")
     print(said, end="", flush=True)
@@ -53,7 +66,9 @@ elif ARGS[0] == "sim":
     sys.exit(int(code or 0))
 elif ARGS[:2] == ["coverage", "export"]:
     Path(after("--lcov")).write_text(text("cover.info"), encoding="utf-8")
-elif ARGS[:2] == ["writes", "chain"] and after("--signal") in text("chain.json"):
+elif ARGS[:2] == ["writes", "chain"] and after("--signal") in text(
+    "chain.json"
+):
     print(text("chain.json"))
 else:
     print(f"hcomp: {ARGS[0]} is not a command")

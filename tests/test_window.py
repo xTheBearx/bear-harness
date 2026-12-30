@@ -75,8 +75,13 @@ def make(app, server, project):
     windows = []
 
     def build(path="", **settings):
-        settings = {"submit": "auto", "min_delay": 0, "stable_seconds": 0.6, "busy": "#stop",
-                    "reply_timeout": 8} | settings  # fmt: skip
+        settings = {
+            "submit": "auto",
+            "min_delay": 0,
+            "stable_seconds": 0.6,
+            "busy": "#stop",
+            "reply_timeout": 8,
+        } | settings
         Site(name="fake", url=server.url + path, **settings).save()
         w = MainWindow(project)
         w.show()
@@ -107,11 +112,14 @@ def js(w, code):
 def log_text(w):
     from bear_harness.assistant import TextBlock
 
-    return "\n".join(b.toPlainText() for b in w.assistant.findChildren(TextBlock))
+    return "\n".join(
+        b.toPlainText() for b in w.assistant.findChildren(TextBlock)
+    )
 
 
 def teach(w, server):
-    """Send one message by hand, as a user does on a new site, so the reply is found."""
+    """Send one message by hand, as a user does on a new site, so the reply is
+    found."""
     until(lambda: w.report.get("input") == "found")
     server.replies.append("Hello by hand.")
     js(w, "box.value = 'hi'; document.querySelector('[type=submit]').click()")
@@ -123,7 +131,11 @@ def test_only_the_chosen_tab_is_on_top(make):
     w = make()
     spin(0.3)
     middle = w.editor.mapTo(w, w.editor.rect().center())
-    for show, pane in ((w.show_code, w.editor), (w.show_chat, w.browser), (w.show_code, w.editor)):
+    for show, pane in (
+        (w.show_code, w.editor),
+        (w.show_chat, w.browser),
+        (w.show_code, w.editor),
+    ):
         show()
         assert pane.isAncestorOf(w.childAt(middle)) or w.childAt(middle) is pane
 
@@ -131,10 +143,15 @@ def test_only_the_chosen_tab_is_on_top(make):
 def test_detects_parts_and_completes_a_turn(make, server, project):
     w = make()
     until(lambda: w.report.get("input") == "found")
-    assert w.assistant.send_button.isEnabled()  # the message box alone is enough
+    assert (
+        w.assistant.send_button.isEnabled()
+    )  # the message box alone is enough
     teach(w, server)
     site = load_site("fake")
-    assert site.input == 'textarea[name="msg"]' and site.reply == '[data-role="assistant"]'
+    assert (
+        site.input == 'textarea[name="msg"]'
+        and site.reply == '[data-role="assistant"]'
+    )
     assert site.send == 'button[aria-label="Send message"]'
 
     server.replies += [EDIT, "All done."]
@@ -145,12 +162,19 @@ def test_detects_parts_and_completes_a_turn(make, server, project):
     until(lambda: w.assistant.approval)
     assert "Wrap q" in server.received[0] and "@@tool" in server.received[0]
     diff = w.editor.diff
-    assert (diff.added, diff.removed) == (1, 1) and diff.names == ["1", "-", "+ 2", "3"]
+    assert (diff.added, diff.removed) == (1, 1) and diff.names == [
+        "1",
+        "-",
+        "+ 2",
+        "3",
+    ]
     assert (project / "a.vhd").read_bytes().count(b"<b>") == 0
 
     w.assistant.allow_button.click()
     until(lambda: "All done." in log_text(w))
-    assert (project / "a.vhd").read_bytes() == b'begin\r\n  q <= "<b>" & d;\r\nend;\r\n'
+    assert (
+        project / "a.vhd"
+    ).read_bytes() == b'begin\r\n  q <= "<b>" & d;\r\nend;\r\n'
     assert "<b>" in w.editor.current().toPlainText() and w.editor.diff is None
     assert "a.vhd saved" in server.received[1] and "@@tool" not in log_text(w)
 
@@ -178,7 +202,9 @@ def test_a_page_that_formats_messages_and_starts_slowly(make, server, project):
     assert load_site("fake").reply == "div.from-it"
     assert "Processing" not in log_text(w)  # not taken for the reply
     w.resize(1000, 480)
-    until(lambda: not w.assistant.allow_button.visibleRegion().isEmpty())  # scrolled into view
+    until(
+        lambda: not w.assistant.allow_button.visibleRegion().isEmpty()
+    )  # scrolled into view
     w.assistant.allow_button.click()
     until(lambda: "All done." in log_text(w), 20)
     for page_text in ("Processing", "TEXT", "tokens", "\u29c9"):
@@ -200,7 +226,8 @@ def test_code_that_is_out_of_view_is_read(make, server, project):
 
 @pytest.mark.parametrize("wrong", ["#nothing", "title"])
 def test_a_tool_call_shows_where_replies_are(make, server, project, wrong):
-    # The saved place for replies is wrong: it matches a heading, or nothing at all.
+    # The saved place for replies is wrong: it matches a heading, or nothing
+    # at all.
     w = make("?plain", reply=wrong)
     until(lambda: w.report.get("input") == "found")
     server.replies += [EDIT, "Use @@tool lines, ending in @@end."]
@@ -226,10 +253,15 @@ another line
 def test_a_copied_sample_is_not_run(make, server, project):
     w = make()
     until(lambda: w.report.get("input") == "found")
-    create = '~~~~\n@@tool write_file\n{"path": "pi.py"}\n@@content\nprint(3.14)\n@@end\n~~~~'
+    create = (
+        '~~~~\n@@tool write_file\n{"path": "pi.py"}\n@@content\nprint(3.14)\n'
+        "@@end\n~~~~"
+    )
     server.replies += [SAMPLE, create, "Done."]
     w.send("Create pi.py")
-    until(lambda: w.assistant.approval)  # only the second reply asks for anything
+    until(
+        lambda: w.assistant.approval
+    )  # only the second reply asks for anything
     assert "sample from the instructions" in server.received[1]
     w.assistant.allow_button.click()
     until(lambda: "Done." in log_text(w))
@@ -242,29 +274,44 @@ def test_own_message_is_not_taken_for_a_reply(make, server):
     server.replies.append("")
     w.send("Wrap q")
     until(lambda: not w._busy)
-    assert len(server.received) == 1  # the samples in it were not run and answered
+    assert (
+        len(server.received) == 1
+    )  # the samples in it were not run and answered
 
 
-CREATE = '~~~~\n@@tool write_file\n{"path": "pi.py"}\n@@content\nprint(3.14)\n@@end\n~~~~'
+CREATE = (
+    '~~~~\n@@tool write_file\n{"path": "pi.py"}\n@@content\nprint(3.14)\n'
+    "@@end\n~~~~"
+)
 
 
 @pytest.mark.parametrize("page", ["", "?plain"])
 @pytest.mark.parametrize("wrong", ["body", "div.turn", ".from-me"])
-def test_a_place_with_own_messages_is_put_right(make, server, project, page, wrong):
-    # The saved place for replies also holds the user's messages, whose samples must not be run.
+def test_a_place_with_own_messages_is_put_right(
+    make, server, project, page, wrong
+):
+    # The saved place for replies also holds the user's messages, whose
+    # samples must not be run.
     w = make(page, reply=wrong, busy="")
     until(lambda: w.report.get("input") == "found")
     server.replies += ["What should it be called?", CREATE, "All done."]
     w.send("Create a file that prints pi")
     until(lambda: "be called?" in log_text(w) and not w._busy, 20)
-    if wrong != "div.turn":  # there the newest one is the reply, once the AI has begun
-        assert load_site("fake").reply in ('[data-role="assistant"]', "div.from-it")
+    if (
+        wrong != "div.turn"
+    ):  # there the newest one is the reply, once the AI has begun
+        assert load_site("fake").reply in (
+            '[data-role="assistant"]',
+            "div.from-it",
+        )
     w.send("pi.py")
     until(lambda: w.assistant.approval)
     assert w.assistant.approval.title == "Create pi.py?"
     w.assistant.allow_button.click()
     until(lambda: "All done." in log_text(w) and not w._busy)
-    assert len(server.received) == 3 and "sample from" not in "".join(server.received)
+    assert len(server.received) == 3 and "sample from" not in "".join(
+        server.received
+    )
     assert "coding assistant inside" not in log_text(w)
 
 
@@ -276,7 +323,9 @@ def test_latest_reply_after_a_restart_is_not_my_message(make, server, project):
     until(lambda: w.assistant.approval)
     w.backend.stop()
     until(lambda: not w._busy)
-    chat = w.backend.chat  # as it is after a restart: it does not know what was sent
+    chat = (
+        w.backend.chat
+    )  # as it is after a restart: it does not know what was sent
     chat._sent, chat._message, chat.site.reply = [], "", ".from-me"
     server.replies.append("All done.")
     w.backend.read_again()
@@ -289,7 +338,10 @@ def test_latest_reply_after_a_restart_is_not_my_message(make, server, project):
 def test_a_pause_is_not_the_end_while_the_page_says_so(make, server, page):
     w = make(page, busy="", stable_seconds=0.4)
     until(lambda: w.report.get("input") == "found")
-    server.replies += ["The first half is here. The second half came later.", "A second reply."]
+    server.replies += [
+        "The first half is here. The second half came later.",
+        "A second reply.",
+    ]
     w.send("Tell me")
     until(lambda: "first half" in log_text(w) and not w._busy, 20)
     assert "came later." in log_text(w)
@@ -336,10 +388,14 @@ def test_new_chat_opens_a_tab_with_its_own_conversation(make, server):
     assert w.tabs.page() is second
     w.send("second")
     index = w.tabs.pages().index
-    assert not w.tabs.isTabEnabled(index(first))  # no switching while the AI is at work
+    assert not w.tabs.isTabEnabled(
+        index(first)
+    )  # no switching while the AI is at work
     assert w.tabs.isTabEnabled(index(second)) and w.tabs.isTabEnabled(0)
     until(lambda: "Answer two." in log_text(w) and not w._busy)
-    assert "@@tool" in server.received[1]  # a new chat gets the instructions again
+    assert (
+        "@@tool" in server.received[1]
+    )  # a new chat gets the instructions again
 
     w.tabs.choose(first)
     assert w.browser.web is first
@@ -350,10 +406,15 @@ def test_new_chat_opens_a_tab_with_its_own_conversation(make, server):
     assert server.received[2] == "third"
 
     w.tabs.closer(first).click()
-    assert w.browser.pages() == [second] and w.browser.web is second is w.tabs.page()
+    assert (
+        w.browser.pages() == [second]
+        and w.browser.web is second is w.tabs.page()
+    )
     w.tabs.closer(second).click()
     third = w.tabs.page()
-    assert w.browser.pages() == [third] and third is not second  # never without a chat
+    assert (
+        w.browser.pages() == [third] and third is not second
+    )  # never without a chat
     until(lambda: w.report.get("input") == "found")
     assert "closed" not in log_text(w)
 
@@ -361,17 +422,29 @@ def test_new_chat_opens_a_tab_with_its_own_conversation(make, server):
 def test_each_browser_tab_has_its_own_website(make, server):
     w = make()
     teach(w, server)
-    Site(name="other", url=server.url, submit="auto", min_delay=0, stable_seconds=0.6,
-         reply='[data-role="assistant"]').save()  # fmt: skip
+    Site(
+        name="other",
+        url=server.url,
+        submit="auto",
+        min_delay=0,
+        stable_seconds=0.6,
+        reply='[data-role="assistant"]',
+    ).save()
     w._list_kinds()
     assert [a.text() for a in w.kinds.actions() if a.text()] == [
-        "Code window", "Browser window: duck", "Browser window: fake", "Browser window: other",
+        "Code window",
+        "Browser window: duck",
+        "Browser window: fake",
+        "Browser window: other",
         "Debug log",
-    ]  # fmt: skip
+    ]
     first = w.browser.web
     next(a for a in w.kinds.actions() if a.text().endswith("other")).trigger()
     second = w.tabs.page()
-    assert w.browser.pages() == [first, second] and w.browser.sites.currentText() == "other"
+    assert (
+        w.browser.pages() == [first, second]
+        and w.browser.sites.currentText() == "other"
+    )
     assert w.site.name == w.assistant.website.text() == "other"
     until(lambda: w.report.get("input") == "found")
     server.replies += ["From the other one.", "From the first one."]
@@ -388,7 +461,9 @@ def test_each_browser_tab_has_its_own_website(make, server):
     w.browser.sites.activated.emit(w.browser.sites.currentIndex())
     third = w.tabs.page()
     w.report = {}
-    w.backend.surveyed.emit(first.driver, {"input": "found"})  # late news of the old chat
+    w.backend.surveyed.emit(
+        first.driver, {"input": "found"}
+    )  # late news of the old chat
     assert not w.report
     assert w.browser.pages() == [third, second] and third.site_name == "other"
     assert third.conversation is not second.conversation
@@ -400,19 +475,28 @@ def test_code_windows_are_named_after_their_file(make, project):
     pane, chat = w.editor, w.tabs.page
     w.show_code()
     blank = w.tabs.page()
-    assert names(w)[0] == "Code" and not w.tabs.closer(blank).isVisibleTo(w.tabs)
+    assert names(w)[0] == "Code" and not w.tabs.closer(blank).isVisibleTo(
+        w.tabs
+    )
     pane.open(project / "a.vhd")
-    assert names(w)[0] == "a.vhd" and len(pane.pages()) == 1  # in the empty window
+    assert (
+        names(w)[0] == "a.vhd" and len(pane.pages()) == 1
+    )  # in the empty window
     pane.open(project / "b & c.vhd")
     assert names(w)[:2] == ["a.vhd", "b && c.vhd"]
     pane.open(project / "a.vhd")
-    assert w.tabs.page() is pane.current() and pane.current().path.name == "a.vhd"
+    assert (
+        w.tabs.page() is pane.current() and pane.current().path.name == "a.vhd"
+    )
     pane.current().insertPlainText("x")
     assert names(w)[0] == "a.vhd *"
     pane.current().undo()
     w._list_kinds()
     w.kinds.actions()[0].trigger()
-    assert names(w)[:3] == ["a.vhd", "b && c.vhd", "Code"] and w.tabs.page() is pane.pages()[2]
+    assert (
+        names(w)[:3] == ["a.vhd", "b && c.vhd", "Code"]
+        and w.tabs.page() is pane.pages()[2]
+    )
     assert not pane.view() and pane.can_close()
     pane.close_page()
     w.show_chat()
@@ -424,7 +508,11 @@ def test_code_windows_are_named_after_their_file(make, project):
     assert w.tabs.page().path.name == "a.vhd"
     for _ in range(2):
         pane.close_page()
-    assert names(w)[0] == "Code" and w.tabs.page() is pane.pages()[0] and not pane.can_close()
+    assert (
+        names(w)[0] == "Code"
+        and w.tabs.page() is pane.pages()[0]
+        and not pane.can_close()
+    )
 
 
 def test_changing_the_project_starts_every_chat_afresh(make, server, tmp_path):
@@ -437,10 +525,21 @@ def test_changing_the_project_starts_every_chat_afresh(make, server, tmp_path):
     (new := tmp_path / "next").mkdir()
     w.switch_project(new)
     now = w.browser.pages()
-    assert sorted(p.site_name for p in now) == ["fake", "other"] and not set(now) & set(old)
-    assert w._chat.site_name == "fake" and w._chat in now and not w.editor.editors()
+    assert sorted(p.site_name for p in now) == ["fake", "other"] and not set(
+        now
+    ) & set(old)
+    assert (
+        w._chat.site_name == "fake"
+        and w._chat in now
+        and not w.editor.editors()
+    )
     assert w.editor.projects.currentText() == str(new.resolve())
-    until(lambda: w.report.get("input") == "found" and w.backend.agent.project == new.resolve())
+    until(
+        lambda: (
+            w.report.get("input") == "found"
+            and w.backend.agent.project == new.resolve()
+        )
+    )
 
 
 def test_broken_website_file_does_not_stop_the_window(app, project, make):
@@ -471,7 +570,8 @@ def test_debug_log_tells_what_happened_without_the_words(make, server, project):
     server.replies += [EDIT, "All done, the secret word is swordfish."]
     js(
         w,
-        "console.warn('page says hello', 'https://x.example/a?k=1', 'abcdefghij0123456789klmn')",
+        "console.warn('page says hello', 'https://x.example/a?k=1', "
+        "'abcdefghij0123456789klmn')",
     )
     w.send("Please hide the marmalade")
     until(lambda: w.assistant.approval)
@@ -480,19 +580,43 @@ def test_debug_log_tells_what_happened_without_the_words(make, server, project):
     w.show_debug()
     w.show_debug()
     assert names(w).count("Debug log") == 1 and w.tabs.page() is w.debug
-    assert w.panes.currentWidget() is w.debug and not w.editor.bar.menus.isEnabled()
+    assert (
+        w.panes.currentWidget() is w.debug
+        and not w.editor.bar.menus.isEnabled()
+    )
     w.debug.describe_page.emit()
     until(lambda: "asked for by the user" in w.debug.view.toPlainText())
     text = w.debug.view.toPlainText()
-    for part in ("Bear Harness 0.", "Website fake", "entered by value", "as it should", "read_file",
-                 "edit_file: ", "approval asked", "approval allowed", "turn     over", "Last reply",
-                 "Message box, in ", "Warning: page says hello https://x.example/..."):  # fmt: skip
+    for part in (
+        "Bear Harness 0.",
+        "Website fake",
+        "entered by value",
+        "as it should",
+        "read_file",
+        "edit_file: ",
+        "approval asked",
+        "approval allowed",
+        "turn     over",
+        "Last reply",
+        "Message box, in ",
+        "Warning: page says hello https://x.example/...",
+    ):
         assert part in text, part
-    for secret in ("marmalade", "swordfish", "q <= ", str(project), str(Path.home())):
+    for secret in (
+        "marmalade",
+        "swordfish",
+        "q <= ",
+        str(project),
+        str(Path.home()),
+    ):
         assert secret not in text, secret
     w.debug.words.setChecked(True)
     text = w.debug.view.toPlainText()
-    assert "marmalade" in text and "swordfish" in text and str(project) not in text.split("| ")[0]
+    assert (
+        "marmalade" in text
+        and "swordfish" in text
+        and str(project) not in text.split("| ")[0]
+    )
     w.debug.words.setChecked(False)
     w.debug.copy.click()
     copied = QApplication.clipboard().text()
@@ -513,24 +637,37 @@ def test_debug_log_describes_the_page_after_a_problem(make, server):
     until(lambda: "after the problem" in log.text())
     text = log.text()
     assert "error    No reply arrived." in text and "Message box, in " in text
-    assert "anyone there" not in text and "anyone there" in log.text(private=True)
+    assert "anyone there" not in text and "anyone there" in log.text(
+        private=True
+    )
 
 
 LONG = "\n".join(f"  x({n}) <= '1';" if n % 5 else "" for n in range(1, 120))
-WRITE_LONG = f'~~~~\n@@tool write_file\n{{"path": "long.vhd"}}\n@@content\n{LONG}\n@@end\n~~~~\n'
+WRITE_LONG = (
+    f'~~~~\n@@tool write_file\n{{"path": "long.vhd"}}\n@@content\n{LONG}\n'
+    f"@@end\n~~~~\n"
+)
 
 
 @pytest.mark.parametrize("mode", ["editor", "panel", "panel&editor"])
-def test_code_in_an_editor_or_a_panel_is_read_in_full(make, server, project, mode):
+def test_code_in_an_editor_or_a_panel_is_read_in_full(
+    make, server, project, mode
+):
     w = make("?" + mode)
     teach(w, server)
-    server.replies += ["Here is the file.\n" + WRITE_LONG + "Tell me what you think.", "Done."]
+    server.replies += [
+        "Here is the file.\n" + WRITE_LONG + "Tell me what you think.",
+        "Done.",
+    ]
     w.send("write it")
     until(lambda: w.assistant.approval)
     w.assistant.allow.emit(w.assistant.approval)
     until(lambda: "Done." in log_text(w) and not w._busy)
     assert (project / "long.vhd").read_text() == LONG + "\n"
-    assert w.site.reply == '[data-role="assistant"]' and "Here is the file." in log_text(w)
+    assert (
+        w.site.reply == '[data-role="assistant"]'
+        and "Here is the file." in log_text(w)
+    )
     assert js(w, "document.querySelector('.cm-scroller')?.scrollTop ?? 0") == 0
 
 
@@ -538,7 +675,8 @@ def test_answer_in_a_panel_without_a_call_is_asked_for_again(make, server):
     w = make("?panel")
     teach(w, server)
     code = (
-        "I wrote it for you.\n~~~~\nentity counter is\n  port (clk : in std_logic);\nend;\n~~~~\n"
+        "I wrote it for you.\n~~~~\nentity counter is\n  port (clk : in "
+        "std_logic);\nend;\n~~~~\n"
     )
     server.replies += [code, "It was only an example."]
     w.send("write a counter")
@@ -569,25 +707,40 @@ def test_the_rest_of_a_cut_off_answer_is_fetched(make, server, project):
     until(lambda: w.assistant.approval, 20)
     w.assistant.allow.emit(w.assistant.approval)
     until(lambda: "One, two, three, four." in log_text(w) and not w._busy, 20)
-    assert (project / "long.vhd").read_text() == LONG + "\n" and js(w, "window.pressed") == 3
+    assert (project / "long.vhd").read_text() == LONG + "\n" and js(
+        w, "window.pressed"
+    ) == 3
     assert not w.assistant._send_card
 
 
 def test_a_cut_off_answer_that_goes_on_in_a_new_reply(make, server, project):
     w = make("?more=new")
     teach(w, server)
-    server.replies += ["It counts up.~~MORE~~It never stops.", halves(WRITE_LONG), "Sorry."]
+    server.replies += [
+        "It counts up.~~MORE~~It never stops.",
+        halves(WRITE_LONG),
+        "Sorry.",
+    ]
     w.send("what does it do")
     until(lambda: "It never stops." in log_text(w) and not w._busy)
     assert "It counts up.\nIt never stops." in log_text(w)
-    w.send("write it")  # the halves of a call are never put together, as spaces may be lost
+    w.send(
+        "write it"
+    )  # the halves of a call are never put together, as spaces may be lost
     until(lambda: "Sorry." in log_text(w) and not w._busy)
-    assert "smaller parts" in server.received[-1] and not (project / "long.vhd").exists()
+    assert (
+        "smaller parts" in server.received[-1]
+        and not (project / "long.vhd").exists()
+    )
 
 
 @pytest.mark.parametrize("settings", [{"submit": "manual"}, {}])
-def test_the_user_presses_continue_where_the_harness_may_not(make, server, settings):
-    w = make("?more=same&label=Continue", **settings)  # a bare word could mean anything
+def test_the_user_presses_continue_where_the_harness_may_not(
+    make, server, settings
+):
+    w = make(
+        "?more=same&label=Continue", **settings
+    )  # a bare word could mean anything
     teach(w, server)
     server.replies += ["First part,~~MORE~~ second part."]
 
@@ -596,15 +749,22 @@ def test_the_user_presses_continue_where_the_harness_may_not(make, server, setti
         if settings:
             until(lambda: w.assistant._send_card)
             js(w, "document.querySelector('[type=submit]').click()")
-        until(lambda: "cut off" in w.assistant._send_card.findChildren(QLabel)[0].text()
-              if w.assistant._send_card else False)  # fmt: skip
+        until(
+            lambda: (
+                "cut off"
+                in w.assistant._send_card.findChildren(QLabel)[0].text()
+                if w.assistant._send_card
+                else False
+            )
+        )
 
     ask("go")
     spin(1)
     assert js(w, "window.pressed ?? 0") == 0 and w.tabs.page() is w.browser.web
     js(
         w,
-        "[...document.querySelectorAll('button')].find((b) => b.innerText === 'Continue').click()",
+        "[...document.querySelectorAll('button')].find((b) => b.innerText "
+        "=== 'Continue').click()",
     )
     until(lambda: "First part, second part." in log_text(w) and not w._busy)
     assert not w.assistant._send_card
@@ -627,25 +787,42 @@ def test_other_buttons_that_say_continue_are_left_alone(make, server):
 
 def test_launch_message_and_icon(app):
     done = subprocess.run(
-        [sys.executable, "-c", "import bear_harness.app as a, sys; "
-         "sys.modules['PySide6.QtWidgets'] = None; a.main()"],
-        capture_output=True, text=True, timeout=20,
-    )  # fmt: skip
-    assert done.stdout == "Launching Bear Harness...\n"  # printed before Qt starts loading
+        [
+            sys.executable,
+            "-c",
+            "import bear_harness.app as a, sys; "
+            "sys.modules['PySide6.QtWidgets'] = None; a.main()",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert (
+        done.stdout == "Launching Bear Harness...\n"
+    )  # printed before Qt starts loading
     assert not app_icon().pixmap(32, 32).toImage().allGray()
 
 
 def test_decline_with_a_reason_and_command_approval(make, server, project):
     w = make()
     teach(w, server)
-    server.replies += ["~~~~\n@@tool run_command\n@@command\necho hi > out.txt\n@@end\n~~~~", "Ok."]
+    server.replies += [
+        "~~~~\n@@tool run_command\n@@command\necho hi > out.txt\n@@end\n~~~~",
+        "Ok.",
+    ]
     w.send("Run it")
     until(lambda: w.assistant.approval)
-    assert w.assistant.approval.detail == "echo hi > out.txt" and w.editor.diff is None
+    assert (
+        w.assistant.approval.detail == "echo hi > out.txt"
+        and w.editor.diff is None
+    )
     w.assistant.ask.setPlainText("use make instead")
     QTest.keyClick(w.assistant.ask, Qt.Key.Key_Return)
     until(lambda: "Ok." in log_text(w))
-    assert "use make instead" in server.received[1] and not (project / "out.txt").exists()
+    assert (
+        "use make instead" in server.received[1]
+        and not (project / "out.txt").exists()
+    )
 
 
 def test_manual_send_and_stop(make, server):
@@ -680,17 +857,26 @@ def test_pick_by_clicking(make, server):
     until(lambda: w.report.get("input") == "found")
     server.replies += ["one", "two\n~~~~\ncode\n~~~~\nlast"]
     for _ in range(2):
-        js(w, "box.value = 'hi'; document.querySelector('[type=submit]').click()")
+        js(
+            w,
+            "box.value = 'hi'; document.querySelector('[type=submit]').click()",
+        )
         spin(0.8)
     assert w.report["reply"] == "missing"
     w.show_chat()
 
     def click(selector):
-        x, y = js(w, f"(r => [r.x + 8, r.y + 6])([...document.querySelectorAll('{selector}')]"
-                     ".at(-1).getBoundingClientRect())")  # fmt: skip
+        x, y = js(
+            w,
+            f"(r => [r.x + 8, r.y + "
+            f"6])([...document.querySelectorAll('{selector}')]"
+            ".at(-1).getBoundingClientRect())",
+        )
         target = w.browser.web.focusProxy()
         QTest.mouseMove(target, QPoint(int(x), int(y)))
-        QTest.mouseClick(target, Qt.MouseButton.LeftButton, pos=QPoint(int(x), int(y)))
+        QTest.mouseClick(
+            target, Qt.MouseButton.LeftButton, pos=QPoint(int(x), int(y))
+        )
 
     w.browser.parts["reply"][2].click()
     until(lambda: w._picking == "reply")
@@ -724,13 +910,21 @@ def test_rich_text_box_and_iframe(make, server):
     until(lambda: "Rich reply." in log_text(w) and not w._busy)
     assert "line one\n\n  line two <b> & q" in server.received[0]
 
-    Site(name="framed", url=server.url + "framed", submit="auto", min_delay=0, stable_seconds=0.6,
-         reply='[data-role="assistant"]').save()  # fmt: skip
+    Site(
+        name="framed",
+        url=server.url + "framed",
+        submit="auto",
+        min_delay=0,
+        stable_seconds=0.6,
+        reply='[data-role="assistant"]',
+    ).save()
     w.open_site("framed")
     until(lambda: w.report.get("input") == "found")
     assert load_site("framed").frame == "localhost"
 
-    Site(name="nested", url=server.url + "nested", submit="auto").save()  # a frame in a frame
+    Site(
+        name="nested", url=server.url + "nested", submit="auto"
+    ).save()  # a frame in a frame
     w.open_site("nested")
     until(lambda: w.report.get("input") == "found")
     assert load_site("nested").frame == "localhost"
@@ -743,18 +937,34 @@ def test_never_types_on_sign_in_pages_or_other_hosts(make, server):
     w.browser.address.setText(server.url.replace("127.0.0.1", "localhost"))
     w.browser.address.returnPressed.emit()
     until(lambda: not w.report.get("on_site"))
-    assert "localhost" in w.assistant.notice.text() and not w.assistant.send_button.isEnabled()
+    assert (
+        "localhost" in w.assistant.notice.text()
+        and not w.assistant.send_button.isEnabled()
+    )
 
 
 def test_limits_and_missing_replies_are_reported(make, server):
     w = make(blocked="#limit", reply_timeout=1)
     teach(w, server)
-    js(w, "box.addEventListener('input', () => box.value = box.value.slice(0, 5))")
+    js(
+        w,
+        "box.addEventListener('input', () => box.value = "
+        "box.value.slice(0, 5))",
+    )
     w.send("longer than five")
     until(lambda: "whole message" in log_text(w) and not w._busy)
     w.open_site("fake")
-    until(lambda: w.report.get("input") == "found" and w.assistant.send_button.isEnabled())
-    js(w, "f.onsubmit = () => { log.innerHTML = '<p id=limit>Limit reached</p>'; return false }")
+    until(
+        lambda: (
+            w.report.get("input") == "found"
+            and w.assistant.send_button.isEnabled()
+        )
+    )
+    js(
+        w,
+        "f.onsubmit = () => { log.innerHTML = '<p id=limit>Limit "
+        "reached</p>'; return false }",
+    )
     w.send("hey")
     until(lambda: "usage limit" in log_text(w))
 
@@ -769,8 +979,12 @@ def separate_browser():
 
 def test_separate_browser_window(make, server, separate_browser):
     path = separate_browser
-    w = make(open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"],
-             reply='[data-role="assistant"]')  # fmt: skip
+    w = make(
+        open_in="edge",
+        browser=path,
+        browser_args=["--headless=new", "--no-sandbox"],
+        reply='[data-role="assistant"]',
+    )
     until(lambda: w.report.get("input") == "found", 30)
     server.replies += ["From the other window."]
     w.send("hello")
@@ -787,17 +1001,26 @@ def test_separate_browser_window(make, server, separate_browser):
     until(lambda: "closed" in log_text(w))
 
 
-def test_new_chat_never_uses_the_old_tab_while_loading(make, server, separate_browser):
+def test_new_chat_never_uses_the_old_tab_while_loading(
+    make, server, separate_browser
+):
     path = separate_browser
     server.go_on.set()
-    w = make("slow", open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"],
-             reply='[data-role="assistant"]')  # fmt: skip
+    w = make(
+        "slow",
+        open_in="edge",
+        browser=path,
+        browser_args=["--headless=new", "--no-sandbox"],
+        reply='[data-role="assistant"]',
+    )
     until(lambda: w.report.get("input") == "found", 30)
     server.go_on.clear()
     w.new_chat()
     until(lambda: len(w.backend.chat.driver._browser.contexts[0].pages) == 2)
     spin(2)
-    assert w.report.get("input") != "found"  # the old tab has a message box, the new one not yet
+    assert (
+        w.report.get("input") != "found"
+    )  # the old tab has a message box, the new one not yet
     server.go_on.set()
     until(lambda: w.report.get("input") == "found", 20)
     server.replies.append("In the new tab.")
@@ -808,8 +1031,15 @@ def test_new_chat_never_uses_the_old_tab_while_loading(make, server, separate_br
 def test_separate_window_waits_for_sign_in(make, server, separate_browser):
     """The browser takes no connection while a page waits for a card or PIN."""
     path = separate_browser
-    w = make("slow", open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"])
-    until(lambda: w.backend.chat, 10)  # connected, although the site has not answered yet
+    w = make(
+        "slow",
+        open_in="edge",
+        browser=path,
+        browser_args=["--headless=new", "--no-sandbox"],
+    )
+    until(
+        lambda: w.backend.chat, 10
+    )  # connected, although the site has not answered yet
     assert w.report.get("input") != "found"
     server.go_on.set()
     until(lambda: w.report.get("input") == "found", 20)
@@ -828,7 +1058,9 @@ def test_smart_card_is_asked_for_again(app, project, card_site, monkeypatch):
         profile = get(self, name)
         for pem, key in card_site.badge if new else ():
             rsa = QSslKey(key.read_bytes(), QSsl.KeyAlgorithm.Rsa)
-            profile.clientCertificateStore().add(QSslCertificate.fromPath(str(pem))[0], rsa)
+            profile.clientCertificateStore().add(
+                QSslCertificate.fromPath(str(pem))[0], rsa
+            )
         return profile
 
     def choose(_parent, _title, _text, names, *_):
@@ -842,9 +1074,17 @@ def test_smart_card_is_asked_for_again(app, project, card_site, monkeypatch):
     w.show()
     w.open_site("work")
     try:
-        until(lambda: asked and js(w, "document.body.innerText") == "No certificate")
-        # Only the certificate meant for signing in is offered, not the e-mail one.
-        assert len(asked[0]) == 1 and "DOE.JANE (smart card sign-in)" in asked[0][0]
+        until(
+            lambda: (
+                asked and js(w, "document.body.innerText") == "No certificate"
+            )
+        )
+        # Only the certificate meant for signing in is offered, not the e-mail
+        # one.
+        assert (
+            len(asked[0]) == 1
+            and "DOE.JANE (smart card sign-in)" in asked[0][0]
+        )
         talk = w.browser.web.conversation
         w.browser.retry.click()
         until(lambda: w.report.get("input") == "found")
@@ -885,7 +1125,7 @@ def test_open_in_is_remembered(make):
     until(lambda: w.report.get("input") == "found")
 
 
-# --- editor -----------------------------------------------------------------------------
+# --- editor -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -935,6 +1175,47 @@ def test_tabs_unsaved_marks_and_find(app, project):
     assert editor.textCursor().selectedText() == "out"
 
 
+def test_editor_toolbar_reuses_the_menu_actions(app):
+    pane = EditorPane()
+    bar = pane.bar
+    menus = [action.menu() for action in bar.menus.actions()]
+    assert [menu.title() for menu in menus] == [
+        "&File",
+        "&Edit",
+        "&Search",
+        "&Lines",
+    ]
+    actions = [
+        item
+        for menu in menus
+        for item in menu.actions()
+        if not item.isSeparator()
+    ]
+    assert len(actions) == len(set(actions)) == len(bar.actions_)
+    assert set(actions) == set(bar.actions_.values())
+    tools = [a for a in bar.buttons.actions() if not a.isSeparator()]
+    assert all(tool in actions for tool in tools)
+    assert bar.actions_["save"] in tools
+    assert bar.actions_["wrap"].isCheckable()
+    pane.close()
+
+
+def test_setup_problem_prioritizes_missing_project_then_site(project):
+    site = Site(name="fake", url="https://chat.example")
+    problem = window_module.setup_problem
+    assert problem(None, None, None) == "Choose a project folder first."
+    assert problem(project, None, None) == "Choose a website first."
+    assert problem(project, site, None) == "Waiting for the website."
+    login = {"host": "login.microsoftonline.com", "on_site": False}
+    assert "Separate Edge" in problem(project, site, login)
+    site.open_in = "edge"
+    assert "Separate Edge" not in problem(project, site, login)
+    active = {"on_site": True, "input": "missing"}
+    assert "message box" in problem(project, site, active)
+    active["input"] = "found"
+    assert problem(project, site, active) == ""
+
+
 def test_menus_do_what_they_say(app, project, monkeypatch):
     pane = EditorPane()
     actions = pane.bar.actions_
@@ -943,12 +1224,21 @@ def test_menus_do_what_they_say(app, project, monkeypatch):
     pane.open(project / "a.vhd")
     pane.show()
     editor = pane.current()
-    text = lambda: editor.toPlainText()  # noqa: E731
-    enabled = lambda: {n for n, a in actions.items() if a.isEnabled()}  # noqa: E731
+
+    def text():
+        return editor.toPlainText()
+
+    def enabled():
+        return {n for n, a in actions.items() if a.isEnabled()}
+
     assert not enabled() & {"save", "save_all", "undo", "redo", "cut", "copy"}
     editor.go_to(2)
     actions["indent"].trigger()
-    assert text() == "begin\n    q <= d;\nend;\n" and enabled() >= {"save", "save_all", "undo"}
+    assert text() == "begin\n    q <= d;\nend;\n" and enabled() >= {
+        "save",
+        "save_all",
+        "undo",
+    }
     actions["unindent"].trigger()
     actions["comment"].trigger()
     assert text() == "begin\n  -- q <= d;\nend;\n"
@@ -967,12 +1257,23 @@ def test_menus_do_what_they_say(app, project, monkeypatch):
     assert (project / "a.vhd").read_bytes() == b"begin\r\n  q <= d;\r\nend;\r\n"
     assert "save" not in enabled()
     actions["wrap"].trigger()
-    assert editor.lineWrapMode() == editor.LineWrapMode.WidgetWidth and pane.bar.right_click_menu()
-    monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getInt", lambda *a: (3, True))
+    assert (
+        editor.lineWrapMode() == editor.LineWrapMode.WidgetWidth
+        and pane.bar.right_click_menu()
+    )
+    monkeypatch.setattr(
+        "PySide6.QtWidgets.QInputDialog.getInt", lambda *a: (3, True)
+    )
     actions["goto"].trigger()
     assert editor.textCursor().blockNumber() == 2
     pane.show_diff(project / "a.vhd", "a\n", "b\n")
-    assert "find" in enabled() and not enabled() & {"undo", "paste", "indent", "replace", "close"}
+    assert "find" in enabled() and not enabled() & {
+        "undo",
+        "paste",
+        "indent",
+        "replace",
+        "close",
+    }
     pane.close()
 
 
@@ -982,7 +1283,13 @@ def test_whole_lines_can_be_moved_copied_and_deleted(app, tmp_path):
     editor = FileEditor(path)
     editor.go_to(2)
     editor.moveCursor(editor.textCursor().MoveOperation.EndOfLine)
-    spot = lambda: (editor.textCursor().blockNumber(), editor.textCursor().atBlockEnd())  # noqa: E731
+
+    def spot():
+        return (
+            editor.textCursor().blockNumber(),
+            editor.textCursor().atBlockEnd(),
+        )
+
     steps = (
         (editor.move_lines_up, "b\U0001f600\na\nc", 0),
         (editor.move_lines_up, "b\U0001f600\na\nc", 0),
@@ -1017,7 +1324,10 @@ def test_find_and_replace(app, project):
     assert pane.found.text() == "1 of 4"
     pane.whole_words.setChecked(True)
     pane.find()
-    assert pane.found.text() == "1 of 3" and editor.textCursor().selectionStart() == 10
+    assert (
+        pane.found.text() == "1 of 3"
+        and editor.textCursor().selectionStart() == 10
+    )
     pane.find_back()
     assert pane.found.text() == "3 of 3"
     pane.replace_box.setText(r"\1clock")
@@ -1027,7 +1337,10 @@ def test_find_and_replace(app, project):
     assert editor.textCursor().selectedText() == "CLK"
     pane.match_case.setChecked(True)
     pane.replace()  # what is selected is no match any more, so it stays
-    assert editor.toPlainText().endswith("CLK;\n-- clk\n") and pane.found.text() == "1 of 1"
+    assert (
+        editor.toPlainText().endswith("CLK;\n-- clk\n")
+        and pane.found.text() == "1 of 1"
+    )
     pane.replace_box.setText("ck")
     pane.replace_all()
     assert editor.toPlainText() == "clk_en <= \\1clock and CLK;\n-- ck\n"
@@ -1065,7 +1378,10 @@ def test_editor_keys(make, project):
     until(lambda: pane.find_box.hasFocus() and pane.replace_row.isVisible())
     QTest.keyClicks(pane.find_box, "x")
     QTest.keyClick(pane.find_box, key.Key_Z, mod.ControlModifier)
-    assert pane.find_box.text() == "" and editor.toPlainText() == "begin\n  q <= d;\nend;\n"
+    assert (
+        pane.find_box.text() == ""
+        and editor.toPlainText() == "begin\n  q <= d;\nend;\n"
+    )
     QTest.keyClick(pane.find_box, key.Key_Escape)
     until(lambda: not pane.find_bar.isVisible() and editor.hasFocus())
     w.assistant.ask.setFocus()
@@ -1075,7 +1391,9 @@ def test_editor_keys(make, project):
     assert not pane.bar.menus.isEnabled()
 
 
-def test_unsaved_file_blocks_allow_until_confirmed(make, server, project, monkeypatch):
+def test_unsaved_file_blocks_allow_until_confirmed(
+    make, server, project, monkeypatch
+):
     w = make()
     teach(w, server)
     server.replies += [EDIT, "Done."]
@@ -1091,10 +1409,12 @@ def test_unsaved_file_blocks_allow_until_confirmed(make, server, project, monkey
     monkeypatch.setattr(window_module, "QMessageBox", Cancelled)
     w.assistant.allow_button.click()
     spin(0.5)
-    assert w.assistant.approval and b"<b>" not in (project / "a.vhd").read_bytes()
+    assert (
+        w.assistant.approval and b"<b>" not in (project / "a.vhd").read_bytes()
+    )
 
 
-# --- dialogs ----------------------------------------------------------------------------
+# --- dialogs ----------------------------------------------------------------
 
 
 def test_add_site_and_settings(app, harness_home):
@@ -1114,7 +1434,9 @@ def test_add_site_and_settings(app, harness_home):
     assert "line 1" in settings.problem.text()
     settings.mcp.setPlainText('{"mcpServers": {}}')
     settings._try()
-    assert load_site("work-portal").submit == "auto" and settings.mcp_file.exists()
+    assert (
+        load_site("work-portal").submit == "auto" and settings.mcp_file.exists()
+    )
     assert set(LABELS) <= set(settings.fields)
 
 
@@ -1129,12 +1451,17 @@ def test_linking_hcomp_and_checking_an_edit(make, server, project, hcomp):
     settings.hcomp.setText(str(hcomp))
     settings.standard.setCurrentIndex(0)
     settings._try()
-    assert settings.tools_changed and HdlSettings.load() == HdlSettings(str(hcomp), "93")
+    assert settings.tools_changed and HdlSettings.load() == HdlSettings(
+        str(hcomp), "93"
+    )
     w.backend.reload_servers()
     until(lambda: "MCP: 0 servers, hcomp linked" in w.assistant.servers.text())
 
     teach(w, server)
-    server.replies += [EDIT.replace('q <= "<b>" & d;', "BAD <= d;"), "All done."]
+    server.replies += [
+        EDIT.replace('q <= "<b>" & d;', "BAD <= d;"),
+        "All done.",
+    ]
     w.assistant.ask.setPlainText("Wrap q")
     w.assistant.send_button.click()
     until(lambda: w.assistant.approval)
@@ -1142,12 +1469,20 @@ def test_linking_hcomp_and_checking_an_edit(make, server, project, hcomp):
     until(lambda: "All done." in log_text(w))
     assert "- run_test: Simulate" in server.received[0]
     assert "a.vhd saved." in server.received[1]
-    assert "1 error in a.vhd.\na.vhd:2:3: BAD is not declared" in server.received[1]
+    assert (
+        "1 error in a.vhd.\na.vhd:2:3: BAD is not declared"
+        in server.received[1]
+    )
     assert "Check a.vhd: 1 error in a.vhd." in log_text(w)
 
     hcomp.unlink()
     w.backend.reload_servers()
-    until(lambda: "VHDL and Verilog are not checked: There is no program at" in log_text(w))
+    until(
+        lambda: (
+            "VHDL and Verilog are not checked: There is no program at"
+            in log_text(w)
+        )
+    )
 
 
 TWO_FILES = (
@@ -1174,11 +1509,18 @@ def test_undo_what_the_ai_changed(make, server, project, monkeypatch):
     editor = w.editor.current()
     w.send("Wrap q")
     for name in ("a.vhd", "a_tb.vhd"):
-        until(lambda name=name: w.assistant.approval and name in w.assistant.approval.title)
+        until(
+            lambda name=name: (
+                w.assistant.approval and name in w.assistant.approval.title
+            )
+        )
         w.assistant.allow_button.click()
     until(lambda: "All done." in log_text(w) and not w._busy)
     (card,) = w.findChildren(ChangesCard)
-    assert [n.toPlainText() for n, _ in card.rows] == ["a.vhd", "tb/a_tb.vhd (new)"]
+    assert [n.toPlainText() for n, _ in card.rows] == [
+        "a.vhd",
+        "tb/a_tb.vhd (new)",
+    ]
     now = file.read_bytes()
 
     # Ctrl+Z reaches back past the AI's change, and Ctrl+Y brings it back.
@@ -1189,13 +1531,22 @@ def test_undo_what_the_ai_changed(make, server, project, monkeypatch):
 
     card.every.click()
     assert file.read_bytes() == was and not new.parent.exists()
-    assert editor.toPlainText() == was.decode().replace("\r\n", "\n") and not editor.dirty
-    assert card.every.text() == "Redo all" and "(undone)" in card.rows[0][0].toPlainText()
+    assert (
+        editor.toPlainText() == was.decode().replace("\r\n", "\n")
+        and not editor.dirty
+    )
+    assert (
+        card.every.text() == "Redo all"
+        and "(undone)" in card.rows[0][0].toPlainText()
+    )
 
     server.received.clear()
     w.send("Try again")
     until(lambda: "I see." in log_text(w) and not w._busy)
-    note = "Note: I undid your changes to a.vhd, tb/a_tb.vhd, so they are as they were before."
+    note = (
+        "Note: I undid your changes to a.vhd, tb/a_tb.vhd, so they are as "
+        "they were before."
+    )
     assert server.received == [f"{note}\n\nTry again"]
 
     # Work from after the change is never lost without a question.
@@ -1203,12 +1554,17 @@ def test_undo_what_the_ai_changed(make, server, project, monkeypatch):
     assert file.read_bytes() == now
     file.write_text("mine")
     asked, answers = [], [False, True]
-    monkeypatch.setattr(w.editor, "confirm", lambda text, yes: asked.append(text) or answers.pop(0))
+    monkeypatch.setattr(
+        w.editor,
+        "confirm",
+        lambda text, yes: asked.append(text) or answers.pop(0),
+    )
     card.rows[0][1].click()
     assert file.read_text() == "mine" and "a.vhd changed again" in asked[0]
     card.rows[0][1].click()
     assert file.read_bytes() == was
-    # Put back and undone again since the last message, so there is nothing new to say.
+    # Put back and undone again since the last message, so there is nothing
+    # new to say.
     server.received.clear()
     w.send("Go on")
     until(lambda: "Fine." in log_text(w) and not w._busy)
@@ -1226,7 +1582,9 @@ def test_send_lines_and_files_along(make, server, project):
     editor, ask = w.editor.current(), w.assistant.ask
     cursor = editor.textCursor()
     cursor.setPosition(8)  # inside line 2
-    cursor.movePosition(cursor.MoveOperation.NextCharacter, cursor.MoveMode.KeepAnchor, 3)
+    cursor.movePosition(
+        cursor.MoveOperation.NextCharacter, cursor.MoveMode.KeepAnchor, 3
+    )
     editor.setTextCursor(cursor)
     w.editor.ask_about()
     assert [p.title for p in w.assistant.parts] == ["a.vhd, line 2"]
@@ -1237,17 +1595,22 @@ def test_send_lines_and_files_along(make, server, project):
     popup = ask.completer.popup()
     until(popup.isVisible)
     QTest.keyClick(popup, Qt.Key.Key_Return)
-    assert ask.toPlainText() == "Explain with @pins/top.xdc " and not server.received
+    assert (
+        ask.toPlainText() == "Explain with @pins/top.xdc "
+        and not server.received
+    )
     w.assistant.send_button.click()
     until(lambda: "Got both." in log_text(w) and not w._busy)
     assert server.received[0].endswith(
-        f"Explain with @pins/top.xdc\n\n{ATTACHED}\n\na.vhd, lines 2-2 of 3:\n  q <= d;"
+        f"Explain with @pins/top.xdc\n\n{ATTACHED}\n\na.vhd, lines 2-2 of "
+        f"3:\n  q <= d;"
         "\n\npins/top.xdc, lines 1-1 of 1:\n# pins"
     )
     assert not w.assistant.parts and not ask.toPlainText()
     assert "Attached a.vhd, lines 2-2 of 3" in log_text(w)
 
-    # A file that may hold secrets is asked about. Refusing gives the request back.
+    # A file that may hold secrets is asked about. Refusing gives the request
+    # back.
     server.received.clear()
     w.editor.open(project / ".env")
     w.editor.ask_about()
@@ -1257,7 +1620,9 @@ def test_send_lines_and_files_along(make, server, project):
     assert "secrets" in w.assistant.approval.title
     w.assistant.decline.emit(w.assistant.approval, "")
     until(lambda: not w._busy and ask.toPlainText() == "Use this")
-    assert [p.path.name for p in w.assistant.parts] == [".env"] and not server.received
+    assert [p.path.name for p in w.assistant.parts] == [
+        ".env"
+    ] and not server.received
 
 
 @pytest.mark.parametrize(
@@ -1296,7 +1661,9 @@ def test_another_answer_on_the_page_is_used(make, server, project, kind):
     assert "Found another answer on the page. If the page offers" in log_text(w)
     assert server.received[1] == f"({kind})" and "q <= d;" in server.received[2]
     spin(2.5)
-    assert len(server.received) == 3 and load_site("fake").reply == place  # used once
+    assert (
+        len(server.received) == 3 and load_site("fake").reply == place
+    )  # used once
 
 
 def test_another_answer_instead_of_pressing_send(make, server, project):
@@ -1329,7 +1696,9 @@ def test_another_conversation_is_left_alone(make, server, project):
     until(lambda: "a register." in log_text(w) and not w._busy)
     js(w, f"void elsewhere({json.dumps(EDIT)})")
     spin(4)
-    assert not w._busy and not w.assistant.approval and len(server.received) == 1
+    assert (
+        not w._busy and not w.assistant.approval and len(server.received) == 1
+    )
 
 
 SPACED = """Creating it.
@@ -1363,7 +1732,9 @@ print(2)
 """
 
 
-@pytest.mark.parametrize("page", ["?lines", "?lines=empty", "?lines=br", "?lines&plain"])
+@pytest.mark.parametrize(
+    "page", ["?lines", "?lines=empty", "?lines=br", "?lines&plain"]
+)
 def test_blank_lines_in_code_are_kept(make, server, project, page):
     w = make(page)
     if "plain" not in page:
@@ -1375,7 +1746,9 @@ def test_blank_lines_in_code_are_kept(make, server, project, page):
     w.assistant.always.emit(w.assistant.approval)
     until(lambda: "All done." in log_text(w) and not w._busy)
     end = "\n\ndef f():\n    a = 1\n\n    return a\n"
-    assert (project / "b.py").read_text() == "import os\nimport time\n\nprint(2)\n" + end
+    assert (
+        project / "b.py"
+    ).read_text() == "import os\nimport time\n\nprint(2)\n" + end
 
 
 def test_an_answer_of_only_buttons_is_empty(make, server, project):
@@ -1385,7 +1758,10 @@ def test_an_answer_of_only_buttons_is_empty(make, server, project):
     w.send("What is in a.vhd?")
     until(lambda: "Yes" in log_text(w) and not w._busy)
     assert "It gave an empty answer, so it is asked" in log_text(w)
-    assert "2nd Opinion" not in log_text(w) and "no tool call" in server.received[1]
+    assert (
+        "2nd Opinion" not in log_text(w)
+        and "no tool call" in server.received[1]
+    )
 
 
 def test_message_box_is_found_in_the_panel_around_it(make, server):
@@ -1412,4 +1788,6 @@ def test_an_answer_in_a_draft_field_is_read(make, server, project):
     server.replies += [LOOK, "It is a register."]
     w.send("What is in a.vhd?")
     until(lambda: "It is a register." in log_text(w) and not w._busy)
-    assert "Result 1, read_file" in server.received[1] and "2nd Opinion" not in log_text(w)
+    assert "Result 1, read_file" in server.received[
+        1
+    ] and "2nd Opinion" not in log_text(w)

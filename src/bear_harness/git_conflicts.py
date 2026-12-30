@@ -1,4 +1,4 @@
-"""Review the three Git index stages and edit the worktree result before staging."""
+"""Review the Git index stages and edit the result before staging."""
 
 from __future__ import annotations
 
@@ -6,7 +6,13 @@ import re
 from dataclasses import dataclass
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QKeySequence, QTextCursor, QTextFormat
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QKeySequence,
+    QTextCursor,
+    QTextFormat,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QMenu,
@@ -17,7 +23,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme import C, S, button, changed, code_font, elided, label, panel, refresh_state, row
+from .theme import (
+    C,
+    S,
+    button,
+    changed,
+    code_font,
+    elided,
+    label,
+    panel,
+    refresh_state,
+    row,
+)
 from .ui import clean
 
 
@@ -30,17 +47,17 @@ class _Hunk:
     base: str | None
 
 
-# Accept Git's merge, diff3 and zdiff3 styles and longer conflict-marker-size values.
+# Accept merge, diff3 and zdiff3 styles with custom marker lengths.
 _MARKER = re.compile(r"(<{7,}|\|{7,}|={7,}|>{7,})(?:[ \t].*)?$")
 
 
 def _normalize(text: str) -> str:
-    # QTextDocument drops an initial BOM and converts line endings to paragraphs.
+    # QTextDocument drops the BOM and treats line breaks as paragraphs.
     return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _parse(text: str) -> tuple[list[_Hunk], list[int]]:
-    """Only complete blocks can be replaced. Stray markers still prevent staging."""
+    """Replace complete blocks only. Stray markers prevent staging."""
     lines = text.split("\n")
     markers = []
     hunks = []
@@ -115,65 +132,26 @@ def _bar(*items):
 
 
 class ConflictEditor(QWidget):
-    """The owner confirms whole-file choices and passes resolve requests to the worker."""
+    """The owner confirms whole-file choices and dispatches resolutions."""
 
     # Pass the Python dict intact. QVariantMap conversion strips leading BOMs.
     resolve = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.commands: dict[str, QAction] = {}
-        self.buttons = {}
-        self._command("previous", "Previous conflict", "Shift+F7", lambda: self._go(-1), "Previous")
-        self._command("next", "Next conflict", "F7", lambda: self._go(1), "Next")
-        for n, (key, title) in enumerate(
-            (("ours", "Use current"), ("theirs", "Use incoming"), ("both", "Use both")), 1
-        ):
-            self._command(key, title, f"Ctrl+Alt+{n}", lambda k=key: self._take(k))
-        self._command("manual", "Stage result", "Ctrl+Alt+Return", lambda: self._stage("manual"))
-        self.whole = QMenu(self)
-        self.whole.setToolTipsVisible(True)
-        for key, title in (
-            ("ours", "Stage current file…"),
-            ("theirs", "Stage incoming file…"),
-            ("delete", "Stage deletion…"),
-            ("mark", "Stage file on disk…"),
-        ):
-            self._command("file_" + key, title, "", lambda k=key: self._stage(k))
-            self.whole.addAction(self.commands["file_" + key])
-        self.more = button("Whole file ▾", self._show_menu)
-        self.more.setToolTip("Stage one complete version or delete this file")
-        self.filename = elided(filename=True)
-        self.position = label(dim=True)
+        header = self._make_header()
+        self._build_sources()
         buttons = self.buttons
-        header = _bar(self.filename, self.position, buttons["previous"], buttons["next"], self.more)
-        header.layout().setStretch(0, 1)
-
-        self.sources = {}
-        self.sources_panel = QSplitter(Qt.Orientation.Horizontal)
-        self.sources_panel.setChildrenCollapsible(False)
-        for key, title, tip in (
-            ("ours", "Current", "Git stage 2 (ours). During a rebase this is the new base."),
-            ("base", "Base", "Git stage 1. The common ancestor before either change."),
-            (
-                "theirs",
-                "Incoming",
-                "Git stage 3 (theirs). During a rebase this is the replayed commit.",
-            ),
-        ):
-            area = self.sources[key] = _area(title)
-            heading = label(title, heading=True)
-            heading.setContentsMargins(S["gap"], 0, 0, 0)
-            heading.setToolTip(tip)
-            area.setAccessibleDescription(tip)
-            self.sources_panel.addWidget(_column(heading, area))
-
         self.result = _area("Result", editable=True)
         self.result.setPlaceholderText("Edit the result here.")
         self.result.textChanged.connect(self._edited)
         self.result.cursorPositionChanged.connect(self._moved)
         self.result_bar = _bar(
-            label("Result", heading=True), None, buttons["ours"], buttons["theirs"], buttons["both"]
+            label("Result", heading=True),
+            None,
+            buttons["ours"],
+            buttons["theirs"],
+            buttons["both"],
         )
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
@@ -195,15 +173,104 @@ class ConflictEditor(QWidget):
         self.load({})
         changed(QApplication.instance()).connect(self._paint)
 
+    def _make_header(self):
+        self.commands: dict[str, QAction] = {}
+        self.buttons = {}
+        self._command(
+            "previous",
+            "Previous conflict",
+            "Shift+F7",
+            lambda: self._go(-1),
+            "Previous",
+        )
+        self._command(
+            "next", "Next conflict", "F7", lambda: self._go(1), "Next"
+        )
+        for n, (key, title) in enumerate(
+            (
+                ("ours", "Use current"),
+                ("theirs", "Use incoming"),
+                ("both", "Use both"),
+            ),
+            1,
+        ):
+            self._command(
+                key, title, f"Ctrl+Alt+{n}", lambda k=key: self._take(k)
+            )
+        self._command(
+            "manual",
+            "Stage result",
+            "Ctrl+Alt+Return",
+            lambda: self._stage("manual"),
+        )
+        self.whole = QMenu(self)
+        self.whole.setToolTipsVisible(True)
+        for key, title in (
+            ("ours", "Stage current file…"),
+            ("theirs", "Stage incoming file…"),
+            ("delete", "Stage deletion…"),
+            ("mark", "Stage file on disk…"),
+        ):
+            self._command(
+                "file_" + key, title, "", lambda k=key: self._stage(k)
+            )
+            self.whole.addAction(self.commands["file_" + key])
+        self.more = button("Whole file ▾", self._show_menu)
+        self.more.setToolTip("Stage one complete version or delete this file")
+        self.filename = elided(filename=True)
+        self.position = label(dim=True)
+        header = _bar(
+            self.filename,
+            self.position,
+            self.buttons["previous"],
+            self.buttons["next"],
+            self.more,
+        )
+        header.layout().setStretch(0, 1)
+        return header
+
+    def _build_sources(self):
+        self.sources = {}
+        self.sources_panel = QSplitter(Qt.Orientation.Horizontal)
+        self.sources_panel.setChildrenCollapsible(False)
+        for key, title, tip in (
+            (
+                "ours",
+                "Current",
+                "Git stage 2 (ours). During a rebase this is the new base.",
+            ),
+            (
+                "base",
+                "Base",
+                "Git stage 1. The common ancestor before either change.",
+            ),
+            (
+                "theirs",
+                "Incoming",
+                "Git stage 3 (theirs). During a rebase this is the "
+                "replayed commit.",
+            ),
+        ):
+            area = self.sources[key] = _area(title)
+            heading = label(title, heading=True)
+            heading.setContentsMargins(S["gap"], 0, 0, 0)
+            heading.setToolTip(tip)
+            area.setAccessibleDescription(tip)
+            self.sources_panel.addWidget(_column(heading, area))
+
     def _command(self, name, text, shortcut, callback, short=None):
         action = self.commands[name] = QAction(text, self)
         if shortcut:
             action.setShortcut(QKeySequence(shortcut))
-            action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            action.setShortcutContext(
+                Qt.ShortcutContext.WidgetWithChildrenShortcut
+            )
         action.triggered.connect(lambda _: callback())
         self.addAction(action)
         if shortcut:
-            self.buttons[name] = button(short or text, action.trigger, primary=name == "manual")
+            self.buttons[name] = button(
+                short or text, action.trigger, primary=name == "manual"
+            )
             self.buttons[name].setAccessibleName(text)
 
     def _show_menu(self):
@@ -235,9 +302,13 @@ class ConflictEditor(QWidget):
         self._markers = []
         self.filename.setText(clean(info.get("path", "")))
         working = info.get("working")
-        # Empty files are versions in their own right. Only None denotes deletion.
+        # An empty file is a version. Only None means deletion.
         source = next(
-            (info[key] for key in ("working", "ours", "theirs") if info.get(key) is not None),
+            (
+                info[key]
+                for key in ("working", "ours", "theirs")
+                if info.get(key) is not None
+            ),
             "",
         )
         # A literal paragraph separator cannot round-trip through QTextDocument.
@@ -251,9 +322,17 @@ class ConflictEditor(QWidget):
         for key, area in self.sources.items():
             raw = info.get(key)
             absent = "No common base" if key == "base" else "Deleted"
-            note = absent if raw is None else "No preview" if self._binary else "Empty file"
+            note = (
+                absent
+                if raw is None
+                else "No preview"
+                if self._binary
+                else "Empty file"
+            )
             area.setPlaceholderText(note)
-            self._versions[key] = _normalize(raw or "") if self._editable else ""
+            self._versions[key] = (
+                _normalize(raw or "") if self._editable else ""
+            )
             area.setPlainText(self._versions[key])
         self._enable(
             "file_ours",
@@ -319,7 +398,9 @@ class ConflictEditor(QWidget):
     def _jump(self, index):
         self._index = index
         self.result.setFocus()
-        block = self.result.document().findBlockByNumber(self._hunks[index].first)
+        block = self.result.document().findBlockByNumber(
+            self._hunks[index].first
+        )
         self.result.setTextCursor(QTextCursor(block))
         self.result.centerCursor()
         self._paint()
@@ -329,17 +410,23 @@ class ConflictEditor(QWidget):
         active = self._hunks[self._index] if self._hunks else None
         _highlight(
             self.result,
-            (i for i in self._markers if not active or active.first <= i <= active.last),
+            (
+                i
+                for i in self._markers
+                if not active or active.first <= i <= active.last
+            ),
         )
         for key, area in self.sources.items():
             lines = []
             if active:
-                # Count the preceding versions' lines, excluding their marker overhead.
-                # Repeated fragments are common, so prefer a match at this location.
+                # Ignore markers when counting the preceding lines.
+                # Prefer a match there if the fragment occurs twice.
                 expected = active.first
                 for hunk in self._hunks[: self._index]:
                     fragment = getattr(hunk, key)
-                    length = (fragment if fragment is not None else hunk.ours).count("\n")
+                    length = (
+                        fragment if fragment is not None else hunk.ours
+                    ).count("\n")
                     expected -= hunk.last + 1 - hunk.first - length
                 first = min(expected, area.blockCount() - 1)
                 fragment = getattr(active, key)
@@ -349,10 +436,14 @@ class ConflictEditor(QWidget):
                     rows = source.split("\n")
                     if rows[first : first + count] == fragment[:-1].split("\n"):
                         lines = range(first, first + count)
-                    elif (offset := ("\n" + source + "\n").find("\n" + fragment)) >= 0:
+                    elif (
+                        offset := ("\n" + source + "\n").find("\n" + fragment)
+                    ) >= 0:
                         first = source.count("\n", 0, offset)
                         lines = range(first, first + count)
-                area.setTextCursor(QTextCursor(area.document().findBlockByNumber(first)))
+                area.setTextCursor(
+                    QTextCursor(area.document().findBlockByNumber(first))
+                )
                 area.centerCursor()
             _highlight(area, lines)
 
@@ -362,7 +453,10 @@ class ConflictEditor(QWidget):
         if not self._info:
             text = "Select a conflicted file."
         elif self._binary:
-            text = "⚠ This file cannot be edited here. Choose a version from Whole file."
+            text = (
+                "⚠ This file cannot be edited here. "
+                "Choose a version from Whole file."
+            )
         elif count:
             text = "⚠ Choose a version for this conflict or edit the result."
         elif self._markers:
@@ -373,9 +467,13 @@ class ConflictEditor(QWidget):
             text = "✓ No conflict markers. Review the result before staging."
         self.message.setText(text)
         refresh_state(
-            self.message, "warn" if text.startswith("⚠") else "pass" if self._info else ""
+            self.message,
+            "warn" if text.startswith("⚠") else "pass" if self._info else "",
         )
-        for key, tip in (("previous", "Previous conflict"), ("next", "Next conflict")):
+        for key, tip in (
+            ("previous", "Previous conflict"),
+            ("next", "Next conflict"),
+        ):
             self._enable(key, count, tip, "No complete conflict blocks remain.")
         for key, tip in (
             ("ours", "Use the current lines for this conflict"),
@@ -394,20 +492,28 @@ class ConflictEditor(QWidget):
         if not self._hunks:
             return
         hunk = self._hunks[self._index]
-        replacement = hunk.ours + hunk.theirs if choice == "both" else getattr(hunk, choice)
+        replacement = (
+            hunk.ours + hunk.theirs
+            if choice == "both"
+            else getattr(hunk, choice)
+        )
         doc = self.result.document()
-        # Qt counts UTF-16 units. Work with block positions even when the text has emoji.
+        # Use Qt block positions to count UTF-16 units, including emoji.
         cursor = QTextCursor(doc.findBlockByNumber(hunk.first))
         after = doc.findBlockByNumber(hunk.last + 1)
         end = after.position() if after.isValid() else doc.characterCount() - 1
         # Git must put its closing marker on a new line even when the side did
         # not end in one. Do not add a final newline when taking that version.
         if replacement and end == doc.characterCount() - 1:
-            last = choice if choice != "both" else ("theirs" if hunk.theirs else "ours")
+            last = (
+                choice
+                if choice != "both"
+                else ("theirs" if hunk.theirs else "ours")
+            )
             fragment = getattr(hunk, last)
-            if not self._versions[last].endswith("\n") and self._versions[last].endswith(
-                fragment[:-1]
-            ):
+            if not self._versions[last].endswith("\n") and self._versions[
+                last
+            ].endswith(fragment[:-1]):
                 replacement = replacement[:-1]
         cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
         cursor.insertText(replacement)
@@ -420,9 +526,15 @@ class ConflictEditor(QWidget):
     def _stage(self, choice):
         if not self._info:
             return
-        payload = {"path": self._info["path"], "version": self._info["version"], "choice": choice}
+        payload = {
+            "path": self._info["path"],
+            "version": self._info["version"],
+            "choice": choice,
+        }
         if choice == "manual":
             if not self._editable or self._markers:
                 return
-            payload["text"] = self._bom + self._text().replace("\n", self._newline)
+            payload["text"] = self._bom + self._text().replace(
+                "\n", self._newline
+            )
         self.resolve.emit(payload)

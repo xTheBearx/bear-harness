@@ -20,7 +20,7 @@ from .theme import S, changed, row
 
 
 class Commands(QMenuBar):
-    """Keep File and view shortcuts available even when another pane has focus."""
+    """Keep File and view shortcuts active across panes."""
 
     def __init__(self, window):
         super().__init__(window)
@@ -28,13 +28,36 @@ class Commands(QMenuBar):
         self.setFixedHeight(S["menu-bar"])
         self.host = window
         self.commands: dict[str, QAction] = {}
-        editor, browser, assistant = window.editor, window.browser, window.assistant
-        bar = editor.bar
+        self._file_and_edit_menus()
+        self._view_menu()
+
+        self.current = self.addMenu("&Git")
+        self.current.addAction(self.commands["git"])
+        self.current.addSeparator()
+        window.git.populate_menu(self.current)
+
+        self._browser_menu()
+        self._assistant_menu()
+        self._settings_menu()
+
+        self.current = self.addMenu("&Help")
+        self.add("help", "Using Bear Harness", "F1", window.help_dialog)
+        self.add("about", "About Bear Harness", "", window.about)
+        for action in self.actions():
+            action.menu().aboutToShow.connect(self.refresh)
+            action.menu().setToolTipsVisible(True)
+        changed(QApplication.instance()).connect(self.refresh)
+
+    def _file_and_edit_menus(self):
+        window = self.host
+        bar = window.editor.bar
         # Share editor actions with the context menu and standalone EditorPane.
         bar.menus.hide()
         file, *editing = [item.menu() for item in bar.menus.actions()]
         self.current = self.addMenu("&File")
-        self.add("project", "Open project…", "Ctrl+Shift+O", window.browse_project)
+        self.add(
+            "project", "Open project…", "Ctrl+Shift+O", window.browse_project
+        )
         self.add("open", "Open file…", "Ctrl+O", self._open)
         self.add("reopen", "Reopen closed file", "Ctrl+Shift+T", self._reopen)
         self.current.addSeparator()
@@ -47,9 +70,19 @@ class Commands(QMenuBar):
         self.add("quit", "Quit", "Ctrl+Q", window.close)
         self.editing = [self.addMenu(menu) for menu in editing]
 
+    def _view_menu(self):
+        window = self.host
+        editor = window.editor
         self.current = self.addMenu("&View")
-        self.add("back", "Back", "Alt+Left", lambda: window.tabs.navigate(False))
-        self.add("forward", "Forward", "Alt+Right", lambda: window.tabs.navigate(True))
+        self.add(
+            "back", "Back", "Alt+Left", lambda: window.tabs.navigate(False)
+        )
+        self.add(
+            "forward",
+            "Forward",
+            "Alt+Right",
+            lambda: window.tabs.navigate(True),
+        )
         self.current.addSeparator()
         self.views = QActionGroup(self)
         for index, (name, text, show) in enumerate(
@@ -61,22 +94,28 @@ class Commands(QMenuBar):
             ),
             1,
         ):
-            self.views.addAction(self.add(name, text, f"Ctrl+{index}", show, checked=True))
+            self.views.addAction(
+                self.add(name, text, f"Ctrl+{index}", show, checked=True)
+            )
         self.current.addSeparator()
         self.add("files", "Project files", "Ctrl+B", self._files, checked=True)
-        self.add("assistant", "Assistant", "Ctrl+Shift+B", window.toggle_assistant, checked=True)
-        self.current.addSeparator()
-        self.add("in", "Zoom in", "Ctrl++", lambda: editor.zoom_by(1)).setShortcuts(
-            [QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")]
+        self.add(
+            "assistant",
+            "Assistant",
+            "Ctrl+Shift+B",
+            window.toggle_assistant,
+            checked=True,
         )
+        self.current.addSeparator()
+        self.add(
+            "in", "Zoom in", "Ctrl++", lambda: editor.zoom_by(1)
+        ).setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
         self.add("out", "Zoom out", "Ctrl+-", lambda: editor.zoom_by(-1))
         self.add("reset", "Reset zoom", "Ctrl+0", lambda: editor.zoom_by(0))
 
-        self.current = self.addMenu("&Git")
-        self.current.addAction(self.commands["git"])
-        self.current.addSeparator()
-        window.git.populate_menu(self.current)
-
+    def _browser_menu(self):
+        window = self.host
+        browser = window.browser
         self.current = self.addMenu("&Browser")
         # Each popup has its own menu action and shares only the commands.
         self.new_windows = self.current.addMenu("Add a tab")
@@ -89,17 +128,34 @@ class Commands(QMenuBar):
         self.add("retry", "Retry card", "", browser.retry.click)
         self.current.addSeparator()
         self.add("detect", "Detect again", "", browser.detect.click)
-        self.add("outlines", "Outlines", "", browser.outlines.click, checked=True)
+        self.add(
+            "outlines", "Outlines", "", browser.outlines.click, checked=True
+        )
         for key, (_, _, pick) in browser.parts.items():
-            self.add("pick-" + key, pick.accessibleName(), "", lambda b=pick: self._pick(b))
+            self.add(
+                "pick-" + key,
+                pick.accessibleName(),
+                "",
+                lambda b=pick: self._pick(b),
+            )
 
+    def _assistant_menu(self):
+        window = self.host
+        assistant = window.assistant
         self.current = self.addMenu("&Assistant")
-        self.add("focus", "Write a request", "Ctrl+Shift+L", window.focus_assistant)
+        self.add(
+            "focus", "Write a request", "Ctrl+Shift+L", window.focus_assistant
+        )
         self.add("attach", "Send project file with request", "", self._attach)
         self.add("send", "Send request", "", assistant.send_button.click)
         self.add("stop", "Stop", "", assistant.stop_button.click)
         self.current.addSeparator()
-        self.add("describe", "Describe page now", "", lambda: self._debug(window.debug.describe))
+        self.add(
+            "describe",
+            "Describe page now",
+            "",
+            lambda: self._debug(window.debug.describe),
+        )
         self.add(
             "words",
             "Include messages, replies and code in log",
@@ -107,28 +163,49 @@ class Commands(QMenuBar):
             window.debug.words.click,
             checked=True,
         )
-        self.add("copy-log", "Copy debug log", "", lambda: self._debug(window.debug.copy))
-        self.add("clear-log", "Clear debug log", "", lambda: self._debug(window.debug.clear))
+        self.add(
+            "copy-log",
+            "Copy debug log",
+            "",
+            lambda: self._debug(window.debug.copy),
+        )
+        self.add(
+            "clear-log",
+            "Clear debug log",
+            "",
+            lambda: self._debug(window.debug.clear),
+        )
 
+    def _settings_menu(self):
+        window = self.host
         self.current = self.addMenu("&Settings")
         self.add("settings", "Settings…", "Ctrl+,", window.open_settings)
         self.current.addSeparator()
         self.themes = QActionGroup(self)
         for mode, text in zip(
-            MODES, ("Follow system theme", "Light theme", "Dark theme"), strict=True
+            MODES,
+            ("Follow system theme", "Light theme", "Dark theme"),
+            strict=True,
         ):
             self.themes.addAction(
-                self.add(mode, text, "", lambda m=mode: set_theme_mode(m), checked=True)
+                self.add(
+                    mode,
+                    text,
+                    "",
+                    lambda m=mode: set_theme_mode(m),
+                    checked=True,
+                )
             )
-        self.current = self.addMenu("&Help")
-        self.add("help", "Using Bear Harness", "F1", window.help_dialog)
-        self.add("about", "About Bear Harness", "", window.about)
-        for action in self.actions():
-            action.menu().aboutToShow.connect(self.refresh)
-            action.menu().setToolTipsVisible(True)
-        changed(QApplication.instance()).connect(self.refresh)
 
-    def add(self, key: str, title: str, keys: str, callback: Callable, *, checked=False):
+    def add(
+        self,
+        key: str,
+        title: str,
+        keys: str,
+        callback: Callable,
+        *,
+        checked=False,
+    ):
         action = QAction(title, self)
         action.setCheckable(checked)
         if keys:
@@ -206,22 +283,30 @@ class Commands(QMenuBar):
         actions["open"].setEnabled(w.project is not None)
         actions["reopen"].setEnabled(bool(w.editor.closed_files))
         actions["close"].setEnabled(
-            w.editor.can_close() if code else pane is w.debug or (pane is w.browser and not w._busy)
+            w.editor.can_close()
+            if code
+            else pane is w.debug or (pane is w.browser and not w._busy)
         )
         actions["settings"].setEnabled(not w._busy and w.site is not None)
-        actions["attach"].setEnabled(code and w.editor.tree.currentIndex().isValid())
+        actions["attach"].setEnabled(
+            code and w.editor.tree.currentIndex().isValid()
+        )
         actions["send"].setEnabled(w.assistant.send_button.isEnabled())
         actions["stop"].setEnabled(w.assistant.stop_button.isEnabled())
         actions["site"].setEnabled(not w._busy)
         actions["chat"].setEnabled(not w._busy and w.site is not None)
         actions["retry"].setText(w.browser.retry.text())
-        actions["retry"].setEnabled(not w._busy and not w.browser.retry.isHidden())
+        actions["retry"].setEnabled(
+            not w._busy and not w.browser.retry.isHidden()
+        )
         for key in ("address", "page-back", "reload"):
             actions[key].setEnabled(w.browser.web is not None)
         for key in ("detect", "outlines"):
             actions[key].setEnabled(not w.browser.strip.isHidden())
         for key, (_, _, pick) in w.browser.parts.items():
-            actions["pick-" + key].setEnabled(not w.browser.strip.isHidden() and pick.isEnabled())
+            actions["pick-" + key].setEnabled(
+                not w.browser.strip.isHidden() and pick.isEnabled()
+            )
         for key in ("in", "out", "reset"):
             actions[key].setEnabled(code)
         for forward, key in ((False, "back"), (True, "forward")):
@@ -229,7 +314,7 @@ class Commands(QMenuBar):
 
 
 class Views(QFrame):
-    """Persistent view choices, with history for the actual pages they contain."""
+    """Persistent view choices and history for the pages in each view."""
 
     def __init__(self, commands: Commands):
         super().__init__(objectName="views")
@@ -246,7 +331,9 @@ class Views(QFrame):
             tool.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             tool.setFixedHeight(S["views-bar"] - S["line"])
             self.buttons[key] = tool
-        self.setLayout(row(*self.buttons.values(), None, spacing=S["gap-tight"]))
+        self.setLayout(
+            row(*self.buttons.values(), None, spacing=S["gap-tight"])
+        )
         self._icons()
         changed(QApplication.instance()).connect(self._icons)
         commands.views.triggered.connect(self._icons)

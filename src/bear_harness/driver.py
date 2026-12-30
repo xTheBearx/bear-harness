@@ -1,7 +1,9 @@
-"""Runs page.js in a browser. The window's built-in browser has its own driver in webview.py;
+"""Runs page.js in a browser. The window's built-in browser has its own driver
+in webview.py;
 those here use a separate Edge or Chrome window, or the user's everyday one.
 
-The separate browser is started as a normal program with its own profile folder, so Windows sign-in,
+The separate browser is started as a normal program with its own profile folder,
+so Windows sign-in,
 smart cards, security keys and Windows Hello work as they do in everyday use.
 """
 
@@ -24,7 +26,9 @@ from .design import overlay_style
 from .record import log
 from .sites import Site, home
 
-APPROVAL_TIME = 180_000  # milliseconds the user has to approve the extension's connection
+APPROVAL_TIME = (
+    180_000  # milliseconds the user has to approve the extension's connection
+)
 LIBRARY = (
     files("bear_harness")
     .joinpath("page.js")
@@ -46,12 +50,17 @@ class PageBusy(Exception):
 
 
 def script(call: str, args: tuple) -> str:
-    """JavaScript that loads page.js if needed, calls one function and returns JSON."""
-    # "<" is escaped only out of caution; json.dumps output is otherwise valid JavaScript.
+    """JavaScript that loads page.js if needed, calls one function and returns
+    JSON."""
+    # "<" is escaped only out of caution; json.dumps output is otherwise valid
+    # JavaScript.
     arguments = ", ".join(json.dumps(a).replace("<", "\\u003c") for a in args)
     return (
-        "(() => { try {\n" + LIBRARY + f"\nreturn JSON.stringify({{ok: window.__wh.{call}"
-        f"({arguments})}}); }} catch (e) {{ return JSON.stringify({{error: String(e)}}); }} }})()"
+        "(() => { try {\n"
+        + LIBRARY
+        + f"\nreturn JSON.stringify({{ok: window.__wh.{call}"
+        f"({arguments})}}); }} catch (e) {{ return JSON.stringify({{error: "
+        f"String(e)}}); }} }})()"
     )
 
 
@@ -65,7 +74,8 @@ def unpack(raw: object) -> object:
 
 
 class Driver:
-    """What Chat needs from a browser. A frame is named by its host; "" is the page itself."""
+    """What Chat needs from a browser. A frame is named by its host; "" is the
+    page itself."""
 
     async def start(self) -> None:
         pass
@@ -99,8 +109,12 @@ def find_browser(choice: str) -> str:
             if v in os.environ
         ]
         paths = {
-            "edge": [Path(r, "Microsoft/Edge/Application/msedge.exe") for r in roots],
-            "chrome": [Path(r, "Google/Chrome/Application/chrome.exe") for r in roots],
+            "edge": [
+                Path(r, "Microsoft/Edge/Application/msedge.exe") for r in roots
+            ],
+            "chrome": [
+                Path(r, "Google/Chrome/Application/chrome.exe") for r in roots
+            ],
         }
     elif sys.platform == "darwin":
         apps = Path("/Applications")
@@ -111,40 +125,58 @@ def find_browser(choice: str) -> str:
     else:
         names = {
             "edge": ["microsoft-edge", "microsoft-edge-stable"],
-            "chrome": ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"],
+            "chrome": [
+                "google-chrome",
+                "google-chrome-stable",
+                "chromium",
+                "chromium-browser",
+            ],
         }
-        paths = {k: [Path(p) for n in v if (p := shutil.which(n))] for k, v in names.items()}
-    # Edge first: on Windows it passes the Windows work account on without extra setup.
+        paths = {
+            k: [Path(p) for n in v if (p := shutil.which(n))]
+            for k, v in names.items()
+        }
+    # Edge first: on Windows it passes the Windows work account on without
+    # extra setup.
     for kind in ("edge", "chrome") if choice == "auto" else (choice,):
         for path in paths[kind]:
             if path.is_file():
                 return str(path)
-    raise BrowserError("Edge or Chrome was not found. Set BEAR_HARNESS_BROWSER to its path.")
+    raise BrowserError(
+        "Edge or Chrome was not found. Set BEAR_HARNESS_BROWSER to its path."
+    )
 
 
 def refuse_if_blocked(browser: str) -> None:
-    """Say so at once if the company has turned off what the separate window needs."""
+    """Say so at once if the company has turned off what the separate window
+    needs."""
     if sys.platform != "win32":
         return
     import winreg
 
     edge = "edge" in Path(browser).name.casefold()
-    key = "SOFTWARE\\Policies\\" + ("Microsoft\\Edge" if edge else "Google\\Chrome")
+    key = "SOFTWARE\\Policies\\" + (
+        "Microsoft\\Edge" if edge else "Google\\Chrome"
+    )
     for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
         try:
             with winreg.OpenKey(root, key) as policies:
-                allowed = winreg.QueryValueEx(policies, "RemoteDebuggingAllowed")[0]
+                allowed = winreg.QueryValueEx(
+                    policies, "RemoteDebuggingAllowed"
+                )[0]
         except OSError:
             continue
         if not allowed:
             raise BrowserError(
-                "Your organisation has turned off remote debugging, which the separate window "
+                "Your organisation has turned off remote debugging, which "
+                "the separate window "
                 f"needs. {OTHER_WAYS}"
             )
 
 
 OTHER_WAYS = (
-    'On the browser tab, set "Open in" to My everyday Edge (needs an extension) or Copy and paste.'
+    'On the browser tab, set "Open in" to My everyday Edge (needs an '
+    "extension) or Copy and paste."
 )
 
 
@@ -168,7 +200,8 @@ class WindowDriver(Driver):
         command = [
             browser,
             f"--user-data-dir={profile.resolve()}",
-            # Port 0 lets the browser pick a free port, reachable only from this computer.
+            # Port 0 lets the browser pick a free port, reachable only from
+            # this computer.
             "--remote-debugging-port=0",
             "--no-first-run",
             "--no-default-browser-check",
@@ -179,30 +212,39 @@ class WindowDriver(Driver):
             "--disable-background-timer-throttling",
             *([f"--auth-server-allowlist={servers}"] if servers else []),
             *self.site.browser_args,
-            # Not the site itself: while a page waits for a smart card or its PIN, the browser
-            # accepts no connection.
+            # Start on a blank page. A smart card or PIN prompt during
+            # startup can stop the browser from accepting a connection.
             "about:blank",
         ]
         nothing = subprocess.DEVNULL
-        self._process = subprocess.Popen(command, stdin=nothing, stdout=nothing, stderr=nothing)
+        self._process = subprocess.Popen(
+            command, stdin=nothing, stdout=nothing, stderr=nothing
+        )
         await self._connect(lambda: self._endpoint(port_file))
         pages = self._browser.contexts[0].pages
-        self._open(pages[0] if pages else await self._browser.contexts[0].new_page())
+        self._open(
+            pages[0] if pages else await self._browser.contexts[0].new_page()
+        )
 
     async def _connect(self, endpoint, **options) -> None:
         try:
             address = await endpoint()
             self._playwright = await async_playwright().start()
-            self._browser = await self._playwright.chromium.connect_over_cdp(address, **options)
+            self._browser = await self._playwright.chromium.connect_over_cdp(
+                address, **options
+            )
         except PlaywrightError as e:
             await self.close()
-            raise BrowserError(f"Could not connect to the browser: {e.message}") from e
+            raise BrowserError(
+                f"Could not connect to the browser: {e.message}"
+            ) from e
         except BaseException:
             await self.close()
             raise
 
     def _open(self, page) -> None:
-        """Load the site without waiting for it: signing in can take the user minutes."""
+        """Load the site without waiting for it: signing in can take the user
+        minutes."""
 
         async def load() -> None:
             try:
@@ -224,22 +266,30 @@ class WindowDriver(Driver):
                     return f"ws://127.0.0.1:{lines[0]}{lines[1]}"
             if self._process.poll() is not None:
                 raise BrowserError(
-                    "The browser closed straight away. If a window from an earlier run is "
+                    "The browser closed straight away. If a window from "
+                    "an earlier run is "
                     "still open for this site, close it and try again."
                 )
             await asyncio.sleep(0.1)
         raise BrowserError(
-            f"The browser did not allow a connection. A work policy may block it. {OTHER_WAYS}"
+            f"The browser did not allow a connection. A work policy may "
+            f"block it. {OTHER_WAYS}"
         )
 
     def _closed(self) -> bool:
-        return self._process.poll() is not None or not self._browser.is_connected()
+        return (
+            self._process.poll() is not None or not self._browser.is_connected()
+        )
 
     def _page(self):
         if self._closed():
-            raise BrowserError("The browser window was closed. Press Reopen on the browser tab.")
+            raise BrowserError(
+                "The browser window was closed. Press Reopen on the "
+                "browser tab."
+            )
         pages = self._browser.contexts[0].pages
-        # Never go back to an earlier chat's tab while a new one is still loading or signing in.
+        # Never go back to an earlier chat's tab while a new one is still
+        # loading or signing in.
         if self._tab in pages:
             pages = pages[pages.index(self._tab) :]
         # Sign-in can leave extra tabs, so prefer one on the chat's own host.
@@ -255,18 +305,27 @@ class WindowDriver(Driver):
 
     async def frames(self) -> list[str]:
         page = self._page()
-        hosts = (urlsplit(f.url).hostname for f in page.frames if f != page.main_frame)
+        hosts = (
+            urlsplit(f.url).hostname
+            for f in page.frames
+            if f != page.main_frame
+        )
         return [h for h in hosts if h]
 
     async def call(self, frame: str, function: str, *args) -> object:
         page = self._page()
         where = page.main_frame
         if frame:
-            where = next((f for f in page.frames if urlsplit(f.url).hostname == frame), None)
+            where = next(
+                (f for f in page.frames if urlsplit(f.url).hostname == frame),
+                None,
+            )
             if where is None:
                 raise PageBusy
         try:
-            raw = await asyncio.wait_for(where.evaluate(script(function, args)), 10)
+            raw = await asyncio.wait_for(
+                where.evaluate(script(function, args)), 10
+            )
         except (PlaywrightError, TimeoutError):
             raise PageBusy from None
         return unpack(raw)
@@ -277,7 +336,9 @@ class WindowDriver(Driver):
         try:
             page = await self._browser.contexts[0].new_page()
         except PlaywrightError as e:
-            raise BrowserError(f"Could not open a tab: {e.message.splitlines()[0]}") from e
+            raise BrowserError(
+                f"Could not open a tab: {e.message.splitlines()[0]}"
+            ) from e
         self._open(page)
 
     async def show(self) -> None:
@@ -290,7 +351,9 @@ class WindowDriver(Driver):
         if self._browser:
             try:
                 session = await self._browser.new_browser_cdp_session()
-                await session.send("Browser.close")  # a clean exit saves the sign-in
+                await session.send(
+                    "Browser.close"
+                )  # a clean exit saves the sign-in
             except PlaywrightError:
                 pass
         elif self._process:
@@ -305,12 +368,17 @@ class WindowDriver(Driver):
         self._browser = self._playwright = None
 
 
-EXTENSION = "mmlmfjhmonkocbjadbfplnigmagldckm"  # Microsoft's Playwright Extension
-STORE = f"https://chromewebstore.google.com/detail/playwright-extension/{EXTENSION}"
+EXTENSION = (
+    "mmlmfjhmonkocbjadbfplnigmagldckm"  # Microsoft's Playwright Extension
+)
+STORE = (
+    f"https://chromewebstore.google.com/detail/playwright-extension/{EXTENSION}"
+)
 
 
 def find_extension(kind: str) -> str:
-    """The browser profile ("Default", "Profile 1"...) that has the extension, or ""."""
+    """The browser profile ("Default", "Profile 1"...) that has the extension,
+    or ""."""
     maker = {"edge": "Microsoft/Edge", "chrome": "Google/Chrome"}[kind]
     if sys.platform == "win32":
         data = Path(os.environ.get("LocalAppData", ""), maker, "User Data")
@@ -321,8 +389,13 @@ def find_extension(kind: str) -> str:
         name = {"edge": "microsoft-edge", "chrome": "google-chrome"}[kind]
         data = Path.home() / ".config" / name
     found = [p.parent.parent for p in data.glob(f"*/Extensions/{EXTENSION}")]
-    # With several, take the profile used last: a browser rewrites this file all the time.
-    used = [(p / "Preferences").stat().st_mtime for p in found if (p / "Preferences").exists()]
+    # With several, take the profile used last: a browser rewrites this file
+    # all the time.
+    used = [
+        (p / "Preferences").stat().st_mtime
+        for p in found
+        if (p / "Preferences").exists()
+    ]
     if len(used) == len(found) > 1:
         found = [found[used.index(max(used))]]
     return found[0].name if found else ""
@@ -331,7 +404,8 @@ def find_extension(kind: str) -> str:
 class ExtensionDriver(WindowDriver):
     """The user's own running Edge or Chrome, with the sign-ins it already has.
 
-    The Playwright Extension there asks the user to approve the connection. It warns that this
+    The Playwright Extension there asks the user to approve the connection. It
+    warns that this
     exposes the whole browser; only the website's own tab is used here.
     """
 
@@ -342,14 +416,18 @@ class ExtensionDriver(WindowDriver):
             profile = find_extension(kind)
             if not profile:
                 raise BrowserError(
-                    f"The Playwright Extension is not installed in {kind.capitalize()}. Install it "
-                    f"from {STORE} and press Reopen. If your organisation blocks it, ask IT to "
+                    f"The Playwright Extension is not installed in "
+                    f"{kind.capitalize()}. Install it "
+                    f"from {STORE} and press Reopen. If your organisation "
+                    f"blocks it, ask IT to "
                     'allow it, or set "Open in" to Copy and paste.'
                 )
             channel = {"edge": "msedge", "chrome": "chrome"}[kind]
             address = f"extension://{channel}/{quote(profile)}"
         else:
-            address = f"extension://chromium?executablePath={quote(browser, safe='')}"
+            address = (
+                f"extension://chromium?executablePath={quote(browser, safe='')}"
+            )
 
         async def endpoint() -> str:
             return address

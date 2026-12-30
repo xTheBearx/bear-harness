@@ -1,4 +1,4 @@
-"""Drive a merge conflict through the production window against an offline repository."""
+"""Exercise merge conflicts in the production window offline."""
 
 import shutil
 import time
@@ -16,7 +16,9 @@ from bear_harness.preferences import settings
 from bear_harness.sites import Site
 from bear_harness.theme import S, apply
 
-pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("git"), reason="Git is not installed"
+)
 FILE = "clock divider.vhd"
 BASE = "period <= 100;\n"
 CURRENT = "period <= 200;\n"
@@ -26,14 +28,18 @@ INCOMING = "period <= 300;\n"
 def _wait(pane, condition=lambda: True):
     deadline = time.monotonic() + 30
     while pane.busy or pane._delay.isActive() or not condition():
-        assert time.monotonic() < deadline, (pane.busy, pane.note.text(), pane.status)
+        assert time.monotonic() < deadline, (
+            pane.busy,
+            pane.note.text(),
+            pane.status,
+        )
         QApplication.processEvents()
         time.sleep(0.005)  # Give the Git worker and its pipe readers a turn.
 
 
 @pytest.fixture
 def window(tmp_path, monkeypatch):
-    # Isolate all Git writes and configuration, including the merge commit identity.
+    # Isolate Git writes and configuration, including the merge identity.
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     for role in ("AUTHOR", "COMMITTER"):
@@ -106,7 +112,10 @@ def _answer_discard(action, discard=False):
             prompted.append(box.text())
             if discard:
                 for button in box.buttons():
-                    if box.buttonRole(button) == QMessageBox.ButtonRole.DestructiveRole:
+                    if (
+                        box.buttonRole(button)
+                        == QMessageBox.ButtonRole.DestructiveRole
+                    ):
                         button.click()
                         return
             box.reject()
@@ -115,6 +124,23 @@ def _answer_discard(action, discard=False):
     action()
     QApplication.processEvents()
     assert prompted
+
+
+def _switch_conflict_preview(pane):
+    # A cleanly merged file and a conflict are both shown. Selecting one must
+    # never apply the previous row's preview to the new selection.
+    if pane.side.isHidden():
+        pane.actions["sidebar"].trigger()
+    timing = next(item for item in pane.items if "timing.txt" in item.text(0))
+    conflict = next(item for item in pane.items if FILE in item.text(0))
+    pane.tree.setCurrentItem(timing)
+    _wait(pane)
+    assert (
+        pane.detail.currentWidget() is pane.preview
+        and "+timing" in pane.preview.toPlainText()
+    )
+    pane.tree.setCurrentItem(conflict)
+    _wait(pane)
 
 
 def test_merge_edit_stage_continue_and_history(window):
@@ -127,23 +153,20 @@ def test_merge_edit_stage_continue_and_history(window):
     _merge(pane)
     assert pane.mode == "changes" and not pane.filter.text()
     assert pane.status["operation"] == "merge"
-    assert pane.operation_bar.isVisible() and not pane.actions["continue"].isEnabled()
+    assert (
+        pane.operation_bar.isVisible()
+        and not pane.actions["continue"].isEnabled()
+    )
     assert not pane.actions["stage_all"].isEnabled()
     assert pane.detail.currentWidget() is pane.conflict
-    # A cleanly merged file and a conflict are both shown. Selecting one must
-    # never apply the previous row's preview to the new selection.
-    if pane.side.isHidden():
-        pane.actions["sidebar"].trigger()
-    timing = next(item for item in pane.items if "timing.txt" in item.text(0))
-    conflict = next(item for item in pane.items if FILE in item.text(0))
-    pane.tree.setCurrentItem(timing)
-    _wait(pane)
-    assert pane.detail.currentWidget() is pane.preview and "+timing" in pane.preview.toPlainText()
-    pane.tree.setCurrentItem(conflict)
-    _wait(pane)
+    _switch_conflict_preview(pane)
     view = pane.conflict
     assert pane.resolve_menu.isEnabled() and view.isVisible()
-    assert [area.toPlainText() for area in view.sources.values()] == [CURRENT, BASE, INCOMING]
+    assert [area.toPlainText() for area in view.sources.values()] == [
+        CURRENT,
+        BASE,
+        INCOMING,
+    ]
     assert not view.commands["manual"].isEnabled()
     QTest.mouseClick(view.buttons["ours"], Qt.MouseButton.LeftButton)
     view.result.moveCursor(QTextCursor.MoveOperation.End)
@@ -167,8 +190,13 @@ def test_merge_edit_stage_continue_and_history(window):
 
     QTest.mouseClick(view.buttons["manual"], Qt.MouseButton.LeftButton)
     _wait(pane)
-    assert not view.dirty() and not any(e["conflict"] for e in pane.status["entries"])
-    assert {e["path"]: e["index"] for e in pane.status["entries"]} == {FILE: "M", "timing.txt": "A"}
+    assert not view.dirty() and not any(
+        e["conflict"] for e in pane.status["entries"]
+    )
+    assert {e["path"]: e["index"] for e in pane.status["entries"]} == {
+        FILE: "M",
+        "timing.txt": "A",
+    }
     assert (window.project / FILE).read_bytes() == expected.encode()
     assert pane.actions["continue"].isEnabled()
     pane.actions["continue"].trigger()
@@ -179,12 +207,18 @@ def test_merge_edit_stage_continue_and_history(window):
     _wait(pane)
     assert pane.mode == "history"
     commits = pane.data["history"]
-    index = next(i for i, c in enumerate(commits) if c["hash"] == pane.status["head"])
+    index = next(
+        i for i, c in enumerate(commits) if c["hash"] == pane.status["head"]
+    )
     assert len(commits[index]["parents"]) == 2
     pane.tree.setCurrentItem(pane.items[index])
     _wait(pane)
     preview = pane.preview.toPlainText()
-    assert pane.status["head"] in preview and FILE in preview and "+-- reviewed" in preview
+    assert (
+        pane.status["head"] in preview
+        and FILE in preview
+        and "+-- reviewed" in preview
+    )
 
 
 def test_stale_resolution_keeps_edits_and_abort_restores_files(window):
@@ -201,7 +235,9 @@ def test_stale_resolution_keeps_edits_and_abort_restores_files(window):
     assert path.read_bytes() == b"external edit\n"
     assert view.dirty() and view.result.toPlainText() == INCOMING
     assert "changed" in pane.note.text().lower()
-    _answer_discard(lambda: pane.sections.setCurrentText("Branches"), discard=True)
+    _answer_discard(
+        lambda: pane.sections.setCurrentText("Branches"), discard=True
+    )
     _wait(pane)
     assert not view.dirty()
     dialog = _dialog(pane, "abort")
@@ -211,7 +247,10 @@ def test_stale_resolution_keeps_edits_and_abort_restores_files(window):
     QTest.mouseClick(dialog.apply, Qt.MouseButton.LeftButton)
     _wait(pane)
     assert not pane.status["operation"] and not pane.status["entries"]
-    assert path.read_bytes() == CURRENT.encode() and not (window.project / "timing.txt").exists()
+    assert (
+        path.read_bytes() == CURRENT.encode()
+        and not (window.project / "timing.txt").exists()
+    )
 
 
 def test_merge_respects_unsaved_code(window):

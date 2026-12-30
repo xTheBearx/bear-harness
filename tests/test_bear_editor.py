@@ -85,22 +85,29 @@ def test_theme_change_recolors_open_source_and_diff_without_losing_edits(pane):
     for mode in ("light", "dark"):
         theme.apply(QApplication.instance(), mode)
         assert (
-            editor.highlighter.formats["keyword"].foreground().color().name() == theme.C["keyword"]
+            editor.highlighter.formats["keyword"].foreground().color().name()
+            == theme.C["keyword"]
         )
         assert editor.dirty and editor.toPlainText().startswith("-- edited")
         assert diff.line_name(0) == "-" and diff.line_name(1).startswith("+")
-        colors = [s.format.background().color().name() for s in diff.extraSelections()]
+        colors = [
+            s.format.background().color().name() for s in diff.extraSelections()
+        ]
         assert colors == [theme.C["removed"], theme.C["added"]]
         assert editor.font().pixelSize() > theme.T["body"]
     pane.zoom_by(0)
     assert editor.font().pixelSize() == theme.T["body"]
 
 
-def test_late_reads_do_not_overwrite_edits_or_reopen_a_closed_project(pane, monkeypatch):
+def test_late_reads_do_not_overwrite_edits_or_reopen_a_closed_project(
+    pane, monkeypatch
+):
     path = pane.root / "top.vhd"
     pane.open(path)
     scheduled = []
-    monkeypatch.setattr(pane.reader, "start", lambda *args: scheduled.append(args))
+    monkeypatch.setattr(
+        pane.reader, "start", lambda *args: scheduled.append(args)
+    )
     path.write_bytes(b"changed on disk")
     result = editor_io.Source.read(path)
     pane.refresh_files_async()
@@ -204,7 +211,9 @@ def test_background_save_preserves_later_edits_and_undo(pane, monkeypatch):
     previous = editor.encoded()
     pending = []
     start = pane.writer.start
-    monkeypatch.setattr(pane.writer, "start", lambda *args: pending.append(args))
+    monkeypatch.setattr(
+        pane.writer, "start", lambda *args: pending.append(args)
+    )
     pane.save_async()
     assert pane.saving and editor.dirty
     editor.insertPlainText("-- later\n")
@@ -229,9 +238,15 @@ def test_background_save_all_stops_at_external_edit(pane, monkeypatch):
     pane.save_all_async()
     wait_for(lambda: not pane.saving)
     assert len(prompted) == 1 and all(e.dirty for e in pane.editors())
-    assert first.read_bytes() == b"changed on disk" and second.read_bytes() == b"original"
+    assert (
+        first.read_bytes() == b"changed on disk"
+        and second.read_bytes() == b"original"
+    )
     monkeypatch.setattr(pane, "confirm", lambda *_: True)
     pane.save_all_async()
     wait_for(lambda: not pane.saving)
     assert not any(e.dirty for e in pane.editors())
-    assert first.read_bytes().startswith(b"mine entity") and second.read_bytes() == b"mine original"
+    assert (
+        first.read_bytes().startswith(b"mine entity")
+        and second.read_bytes() == b"mine original"
+    )

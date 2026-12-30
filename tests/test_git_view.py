@@ -1,4 +1,4 @@
-"""Exercise the desktop Git client without a network or a user Git configuration."""
+"""Exercise the desktop Git client in isolated offline projects."""
 
 import os
 import shutil
@@ -16,7 +16,9 @@ from bear_harness.preferences import settings
 from bear_harness.sites import Site
 from bear_harness.theme import S, apply
 
-pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git is not installed")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("git"), reason="Git is not installed"
+)
 
 
 def settle(pane):
@@ -86,7 +88,9 @@ def window(tmp_path, monkeypatch):
 
 def first_commit(window):
     pane = window.git
-    (window.project / "main.vhd").write_bytes(b"entity counter is\nend entity;\n")
+    (window.project / "main.vhd").write_bytes(
+        b"entity counter is\nend entity;\n"
+    )
     click(pane, "init")
     assert pane.status["branch"] == "main"
     assert "+entity counter is" in pane.preview.toPlainText()
@@ -102,7 +106,9 @@ def first_commit(window):
     pane.message.setFocus()
     assert pane.message.hasFocus()
     assert pane.commit_button.isEnabled()
-    QTest.keyClick(pane.message, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(
+        pane.message, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier
+    )
     settle(pane)
     assert pane.status["head"] and not pane.status["entries"], pane._message
     assert not pane.message.toPlainText()
@@ -116,7 +122,11 @@ def test_commit_history_and_shortcuts(window, monkeypatch):
     assert w.assistant.isHidden()
     click(pane, "history")
     preview = pane.preview.toPlainText()
-    assert "Create counter" in preview and "main.vhd" in preview and "+end entity;" in preview
+    assert (
+        "Create counter" in preview
+        and "main.vhd" in preview
+        and "+end entity;" in preview
+    )
     pane.tree.setFocus()
     QTest.keyClick(pane.tree, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
     assert pane.filter.hasFocus()
@@ -180,7 +190,9 @@ def test_local_remote_push_tags_and_clone(window, tmp_path):
     pane = window.git
     first_commit(window)
     remote = tmp_path / "local.git"
-    subprocess.run(["git", "init", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(
+        ["git", "init", "--bare", "-b", "main", str(remote)], check=True
+    )
     click(pane, "remotes")
     click(pane, "remote_add", url=str(remote))
     assert "local.git" in pane.preview.toPlainText()

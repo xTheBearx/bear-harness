@@ -1,3 +1,5 @@
+"""Language detection and token colours for project files."""
+
 from pathlib import Path
 
 import pytest
@@ -17,20 +19,38 @@ def colors(name, *lines):
 @pytest.mark.parametrize(
     "file, name",
     [
-        ("a.vhd", "VHDL"), ("A.VHDL", "VHDL"), ("a.v", "Verilog"), ("a.svh", "SystemVerilog"),
-        ("a.tcl", "Tcl"), ("a.do", "ModelSim DO"), ("a.xdc", "Constraints"),
-        ("a.qsf", "Constraints"), ("a.ucf", "UCF constraints"), ("a.py", "Python"),
-        ("a.c", "C"), ("a.h", "C"), ("a.cpp", "C++"), ("a.json", "JSON"), ("a.xpr", "XML"),
-        ("Makefile", "Makefile"), ("modelsim.ini", "INI"), ("a.mif", "Memory contents"),
-        ("a.yml", "YAML"), ("notes", "Plain text"),
+        ("a.vhd", "VHDL"),
+        ("A.VHDL", "VHDL"),
+        ("a.v", "Verilog"),
+        ("a.svh", "SystemVerilog"),
+        ("a.tcl", "Tcl"),
+        ("a.do", "ModelSim DO"),
+        ("a.xdc", "Constraints"),
+        ("a.qsf", "Constraints"),
+        ("a.ucf", "UCF constraints"),
+        ("a.py", "Python"),
+        ("a.c", "C"),
+        ("a.h", "C"),
+        ("a.cpp", "C++"),
+        ("a.json", "JSON"),
+        ("a.xpr", "XML"),
+        ("Makefile", "Makefile"),
+        ("modelsim.ini", "INI"),
+        ("a.mif", "Memory contents"),
+        ("a.yml", "YAML"),
+        ("notes", "Plain text"),
     ],
-)  # fmt: skip
+)
 def test_file_types(file, name):
     assert language_for(Path(file)).name == name
 
 
 def test_vhdl():
-    c = colors("a.vhd", "Signal a : STD_LOGIC := '1'; -- \"x\"", 'if clk\'event and v = x"FF" then')
+    c = colors(
+        "a.vhd",
+        "Signal a : STD_LOGIC := '1'; -- \"x\"",
+        'if clk\'event and v = x"FF" then',
+    )
     assert c["Signal"] == c["then"] == "keyword" and c["STD_LOGIC"] == "type"
     assert c["'1'"] == c['x"FF"'] == "string" and c['-- "x"'] == "comment"
     assert c["'event"] == "special"
@@ -38,8 +58,14 @@ def test_vhdl():
 
 
 def test_verilog():
-    c = colors("a.sv", "always_ff @(posedge clk) q <= 8'hFF; // x", "`include $display")
-    assert c["always_ff"] == "keyword" and c["8'hFF"] == "number" and c["// x"] == "comment"
+    c = colors(
+        "a.sv", "always_ff @(posedge clk) q <= 8'hFF; // x", "`include $display"
+    )
+    assert (
+        c["always_ff"] == "keyword"
+        and c["8'hFF"] == "number"
+        and c["// x"] == "comment"
+    )
     assert c["`include"] == c["$display"] == "special"
 
 
@@ -52,23 +78,55 @@ def test_blocks_run_over_lines():
 
 
 def test_tcl_family():
-    c = colors("a.do", "vsim -voptargs=+acc work.tb ;# go", "run $T; set x {#notcomment}")
-    assert c["vsim"] == c["run"] == "type" and c["-voptargs"] == c["$T"] == "special"
-    assert c["# go"] == "comment" and c["set"] == "keyword" and "#notcomment" not in c
+    c = colors(
+        "a.do",
+        "vsim -voptargs=+acc work.tb ;# go",
+        "run $T; set x {#notcomment}",
+    )
+    assert (
+        c["vsim"] == c["run"] == "type"
+        and c["-voptargs"] == c["$T"] == "special"
+    )
+    assert (
+        c["# go"] == "comment"
+        and c["set"] == "keyword"
+        and "#notcomment" not in c
+    )
     c = colors("a.xdc", "set_property PACKAGE_PIN E3 [get_ports clk]", "# note")
-    assert c["set_property"] == c["get_ports"] == "type" and c["# note"] == "comment"
+    assert (
+        c["set_property"] == c["get_ports"] == "type"
+        and c["# note"] == "comment"
+    )
+
+
+def test_tcl_keyword_lists_keep_both_boundary_commands():
+    assert colors("project.tcl", "write add_files writeadd_files") == {
+        "write": "type",
+        "add_files": "type",
+    }
 
 
 def test_other_files():
     assert colors("a.json", '{"k": "v", "n": 1}') == {
-        '"k"': "keyword", '"v"': "string", '"n"': "keyword", "1": "number",
-    }  # fmt: skip
+        '"k"': "keyword",
+        '"v"': "string",
+        '"n"': "keyword",
+        "1": "number",
+    }
     c = colors("a.xpr", '<File Path="a.vhd"> <!-- x', "y --> </File>")
-    assert c["<File"] == "keyword" and c["Path"] == "special" and c['"a.vhd"'] == "string"
+    assert (
+        c["<File"] == "keyword"
+        and c["Path"] == "special"
+        and c['"a.vhd"'] == "string"
+    )
     c = colors("a.coe", "memory_radix=16; note", "00 FF")
     assert c["00"] == "number"
     c = colors("Makefile", "all: $(OBJ) # x")
-    assert c["all"] == "type" and c["$(OBJ)"] == "special" and c["# x"] == "comment"
+    assert (
+        c["all"] == "type"
+        and c["$(OBJ)"] == "special"
+        and c["# x"] == "comment"
+    )
 
 
 def test_no_language_hangs_or_overlaps():

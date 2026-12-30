@@ -47,7 +47,8 @@ def read_bytes(path: Path) -> bytes:
 
 
 class Reader(QObject):
-    """Deliver a result to the originating pane even if several opens overlap."""
+    """Deliver a result to the originating pane even if several opens
+    overlap."""
 
     finished = Signal(int, object, object)
 
@@ -69,7 +70,8 @@ class Reader(QObject):
 
 
 class Writer(QObject):
-    """Keep slow filesystem reads, comparisons and commits out of the event loop."""
+    """Keep slow filesystem reads, comparisons and commits out of the event
+    loop."""
 
     finished = Signal(object, object)
 

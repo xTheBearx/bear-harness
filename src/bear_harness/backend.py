@@ -45,22 +45,36 @@ class Approval:
 
 class Backend(QObject):
     said = Signal(str)  # text from the AI
-    did = Signal(str, str, bool)  # what a tool did, its result, whether it worked
-    failed = Signal(str, bool)  # a problem, and whether reading the reply again may help
+    did = Signal(
+        str, str, bool
+    )  # what a tool did, its result, whether it worked
+    failed = Signal(
+        str, bool
+    )  # a problem, and whether reading the reply again may help
     hinted = Signal(str)  # what the harness is waiting for
     asked = Signal(object)  # an Approval
     answered = Signal()  # the open approval is settled
-    send_wanted = Signal(bool, str)  # the user must press send, or this button, on the page or not
+    send_wanted = Signal(
+        bool, str
+    )  # the user must press send, or this button, on the page or not
     working = Signal(bool)
-    surveyed = Signal(object, object)  # a Driver, and what is known of its page: Chat.survey
+    surveyed = Signal(
+        object, object
+    )  # a Driver, and what is known of its page: Chat.survey
     picking = Signal(str)  # the part being picked, or ""
     copied = Signal(str)  # a message for the user to paste into the website
-    copied_wanted = Signal(bool)  # the user must copy the reply, or no longer has to
+    copied_wanted = Signal(
+        bool
+    )  # the user must copy the reply, or no longer has to
     site_changed = Signal(object)  # a Site with newly found parts
     servers = Signal(str)
     listed = Signal(object)  # the project's files, for the @ suggestions
-    changed = Signal(object)  # the turn is over and changed these files, a list of Change
-    unsent = Signal(str, object)  # a request that did not reach the website, and its parts
+    changed = Signal(
+        object
+    )  # the turn is over and changed these files, a list of Change
+    unsent = Signal(
+        str, object
+    )  # a request that did not reach the website, and its parts
 
     def __init__(self) -> None:
         super().__init__()
@@ -79,17 +93,22 @@ class Backend(QObject):
         self._mcp_task: asyncio.Task | None = None
         self._mcp_stop = asyncio.Event()
         self._closing = False
-        self._requests: dict[asyncio.Task, bool] = {}  # task -> already closing a driver
+        self._requests: dict[
+            asyncio.Task, bool
+        ] = {}  # task -> already closing a driver
         self._lock = asyncio.Lock()
         self.loop = asyncio.new_event_loop()
-        self._thread = threading.Thread(target=self._run, name="harness", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="harness", daemon=True
+        )
         self._thread.start()
 
     def _run(self) -> None:
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
         # close() wakes this thread. Keep running here while drivers and servers
-        # clean up, without tying up the Qt thread or pumping a nested event loop.
+        # clean up, without tying up the Qt thread or pumping a nested event
+        # loop.
         try:
             self.loop.run_until_complete(asyncio.wait_for(self._close(), 20))
         except Exception as e:
@@ -124,8 +143,14 @@ class Backend(QObject):
             self._fail(str(e))
         except PageBusy:
             self._fail("The page is still loading. Try again in a moment.")
-        except Exception as e:  # nothing may fail silently in a background thread
-            note("error", "".join(traceback.format_tb(e.__traceback__)) + type(e).__name__)
+        except (
+            Exception
+        ) as e:  # nothing may fail silently in a background thread
+            note(
+                "error",
+                "".join(traceback.format_tb(e.__traceback__))
+                + type(e).__name__,
+            )
             self._fail(f"Unexpected problem: {type(e).__name__}: {e}")
         finally:
             self._requests.pop(task)
@@ -134,7 +159,7 @@ class Backend(QObject):
         note("error", first_sentence(text), text)
         self.failed.emit(text, can_read)
 
-    # --- called from the window -------------------------------------------------------
+    # --- called from the window ---------------------------------------------
 
     def set_project(self, project: Path) -> None:
         self._submit(self._set_project(project))
@@ -181,11 +206,14 @@ class Backend(QObject):
         self._submit(work())
 
     def switched(self, changes: list[Change]) -> None:
-        """Changes were undone or made again, which the AI is told with the next request."""
+        """Changes were undone or made again, which the AI is told with the next
+        request."""
 
         def work() -> None:
             if self.chat:
-                self.chat.switched += [c for c in changes if c not in self.chat.switched]
+                self.chat.switched += [
+                    c for c in changes if c not in self.chat.switched
+                ]
 
         self._call(work)
 
@@ -200,7 +228,9 @@ class Backend(QObject):
         async def work() -> None:
             driver = self.chat.driver
             await driver.new_tab()
-            self.chat = self._chats[driver] = type(self.chat)(self.chat.site, driver, self)
+            self.chat = self._chats[driver] = type(self.chat)(
+                self.chat.site, driver, self
+            )
             self.agent.chat = self.chat
             await self._watch_chat()
 
@@ -247,11 +277,12 @@ class Backend(QObject):
         self.loop.call_soon_threadsafe(self.loop.stop)
 
     def wait_closed(self, timeout: float = 25) -> bool:
-        """After the GUI loop exits, allow pending browser and MCP cleanup to finish."""
+        """After the GUI loop exits, allow pending browser and MCP cleanup to
+        finish."""
         self._thread.join(timeout)
         return not self._thread.is_alive()
 
-    # --- called by the agent and chat, in the background thread -----------------------
+    # --- called by the agent and chat, in the background thread -------------
 
     def say(self, text: str) -> None:
         self.said.emit(text)
@@ -279,19 +310,28 @@ class Backend(QObject):
         self.site_changed.emit(copy.deepcopy(self.chat.site))
 
     async def approve(
-        self, title: str, detail: str = "", always_key: str = "", change: tuple | None = None
+        self,
+        title: str,
+        detail: str = "",
+        always_key: str = "",
+        change: tuple | None = None,
     ) -> str | None:
-        """Ask the user. Returns None if allowed, else the message for the AI."""
+        """Ask the user. Returns None if allowed, else the message for the
+        AI."""
         if always_key and always_key in self._always:
             return None
-        approval = Approval(next(self._ids), title, detail, bool(always_key), change)
+        approval = Approval(
+            next(self._ids), title, detail, bool(always_key), change
+        )
         future = self.loop.create_future()
         self._pending, self._pending_key = (approval.id, future), always_key
         self.asked.emit(approval)
         note("approval", "asked", f"{title}\n{detail}")
         try:
             refusal = await future
-            note("approval", "declined" if refusal else "allowed", refusal or "")
+            note(
+                "approval", "declined" if refusal else "allowed", refusal or ""
+            )
             return refusal
         finally:
             self._pending = None
@@ -299,10 +339,14 @@ class Backend(QObject):
 
     def _settle(self, approval_id: int, refusal: str | None) -> None:
         # The id makes sure a late click never answers a newer question.
-        if self._pending and self._pending[0] == approval_id and not self._pending[1].done():
+        if (
+            self._pending
+            and self._pending[0] == approval_id
+            and not self._pending[1].done()
+        ):
             self._pending[1].set_result(refusal)
 
-    # --- work in the background thread ------------------------------------------------
+    # --- work in the background thread --------------------------------------
 
     async def _set_project(self, project: Path) -> None:
         async with self._lock:
@@ -316,22 +360,32 @@ class Backend(QObject):
             )
             self.servers.emit("MCP: connecting")
             # A failed context manager can finish before signalling readiness.
-            # Surface its error and release the lock so another project can open.
-            await asyncio.wait((ready, self._mcp_task), return_when=asyncio.FIRST_COMPLETED)
+            # Surface its error and release the lock so another project can
+            # open.
+            await asyncio.wait(
+                (ready, self._mcp_task), return_when=asyncio.FIRST_COMPLETED
+            )
             if self._mcp_task.done():
                 await self._mcp_task
                 raise ToolError("The MCP connection stopped during setup.")
             self.mcp = ready.result()
             count = self.mcp.connected
             linked = ", hcomp linked" if hdl else ""
-            self.servers.emit(f"MCP: {count} server{'' if count == 1 else 's'}{linked}")
-            note("start", f"project opened, {count} MCP servers with {len(self.mcp.tools)} tools, "
-                 f"{version or 'no hcomp'}")  # fmt: skip
+            self.servers.emit(
+                f"MCP: {count} server{'' if count == 1 else 's'}{linked}"
+            )
+            note(
+                "start",
+                f"project opened, {count} MCP servers with "
+                f"{len(self.mcp.tools)} tools, "
+                f"{version or 'no hcomp'}",
+            )
             self._always.clear()
             self.agent = Agent(self.chat, self.mcp, project, self, hdl)
 
     def _find_hcomp(self) -> tuple[HdlSettings | None, str, str]:
-        """The settings if there is a program to use, its version, and its path if it is also an
+        """The settings if there is a program to use, its version, and its path
+        if it is also an
         MCP server."""
         settings = HdlSettings.load()
         if not settings.hcomp:
@@ -339,12 +393,23 @@ class Backend(QObject):
         try:
             version = program_version(settings.hcomp)
         except ValueError as e:
-            self.error(f"VHDL and Verilog are not checked: {e} See HDL tools in Settings.")
+            self.error(
+                f"VHDL and Verilog are not checked: {e} See HDL tools in "
+                f"Settings."
+            )
             return None, "", ""
-        return settings, version, settings.hcomp if has_server(settings.hcomp) else ""
+        return (
+            settings,
+            version,
+            settings.hcomp if has_server(settings.hcomp) else "",
+        )
 
     async def _serve(
-        self, project: Path, stop: asyncio.Event, ready: asyncio.Future, hcomp: str
+        self,
+        project: Path,
+        stop: asyncio.Event,
+        ready: asyncio.Future,
+        hcomp: str,
     ) -> None:
         # MCP connections must be opened and closed by the same task.
         async with McpTools(home() / "mcp.json", project, self, hcomp) as mcp:
@@ -359,7 +424,9 @@ class Backend(QObject):
 
     async def _set_site(self, site: Site | None, driver: Driver | None) -> None:
         if self._opening:
-            await self._cancel(self._opening[0])  # it may be waiting for the user
+            await self._cancel(
+                self._opening[0]
+            )  # it may be waiting for the user
         async with self._lock:
             await self._cancel(self._watch)
             self.chat = None
@@ -407,7 +474,11 @@ class Backend(QObject):
             try:
                 await self._survey(chat=chat)
                 if not self._turn and (reply := await chat.later()):
-                    self._submit(self._start(lambda reply=reply: self.agent.resume(reply)))
+                    self._submit(
+                        self._start(
+                            lambda reply=reply: self.agent.resume(reply)
+                        )
+                    )
             except PageBusy:
                 pass
             except TabClosed:
@@ -418,7 +489,9 @@ class Backend(QObject):
                 return
             await asyncio.sleep(1)
 
-    async def _survey(self, redo: bool = False, chat: Chat | None = None) -> None:
+    async def _survey(
+        self, redo: bool = False, chat: Chat | None = None
+    ) -> None:
         chat = chat or self.chat
         if not chat or self._pick:
             return
@@ -435,7 +508,9 @@ class Backend(QObject):
         self.working.emit(True)
         problem = ""
         try:
-            async with self._lock:  # a change of tab, site or project comes first
+            async with (
+                self._lock
+            ):  # a change of tab, site or project comes first
                 pass
             if not self.agent or not self.chat:
                 raise BrowserError("The website is not ready yet.")
@@ -477,7 +552,9 @@ class Backend(QObject):
         try:
             await self.chat.driver.show()
             if await self.chat.pick(part):
-                self.chat.note(f"the user picked {part}: {getattr(self.chat.site, part)}")
+                self.chat.note(
+                    f"the user picked {part}: {getattr(self.chat.site, part)}"
+                )
                 self.site_changed.emit(copy.deepcopy(self.chat.site))
         except asyncio.CancelledError:
             pass
@@ -492,7 +569,8 @@ class Backend(QObject):
 
     async def _close(self) -> None:
         # Stop work waiting for a Qt page, for a person, or for setup holding
-        # _lock. Do not interrupt a driver already being closed after a tab went away.
+        # _lock. Do not interrupt a driver already being closed after a tab
+        # went away.
         for task, cleanup in self._requests.items():
             if not cleanup:
                 task.cancel()
@@ -502,12 +580,18 @@ class Backend(QObject):
         if self._mcp_task and self.mcp is None:
             self._mcp_task.cancel()  # setup never reached the stop event
         # No more tabs can open. Release separate browser profiles concurrently,
-        # so one slow process cannot exhaust the shutdown timeout for all others.
+        # so one slow process cannot exhaust the shutdown timeout for all
+        # others.
         drivers = list(self._chats)
         self._chats.clear()
         results = await asyncio.gather(
-            *(driver.close() for driver in drivers), self._stop_servers(), return_exceptions=True
+            *(driver.close() for driver in drivers),
+            self._stop_servers(),
+            return_exceptions=True,
         )
         for result in results:
             if isinstance(result, Exception):
-                note("error", f"Shutdown could not finish: {type(result).__name__}")
+                note(
+                    "error",
+                    f"Shutdown could not finish: {type(result).__name__}",
+                )
