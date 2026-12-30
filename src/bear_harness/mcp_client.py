@@ -114,7 +114,12 @@ class McpTools:
     async def call(self, name: str, args: dict) -> str:
         client, tool = self.tools[name]
         detail = json.dumps(args, indent=2, ensure_ascii=False)
-        refusal = await self.ui.approve(f"Call {name}?", detail, name)
+        # Git writes can publish a different branch or replace a different file on
+        # each invocation. A previous approval must not cover those new arguments.
+        git_write = tool.name.startswith("git_") and not (
+            tool.annotations and tool.annotations.read_only_hint
+        )
+        refusal = await self.ui.approve(f"Call {name}?", detail, "" if git_write else name)
         if refusal:
             raise ToolError(refusal)
         # Raw @@sections arrive as text; give the server the type its schema asks for.

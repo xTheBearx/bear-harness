@@ -161,6 +161,9 @@ QTreeView, QListView, QTableView {
   selection-background-color: %(selection)s; selection-color: %(on-selection)s;
 }
 QTreeView { color: %(name)s; font-family: "%(mono-family)s"; }
+#gitSide { background: %(panel)s; }
+#gitTree { color: %(text)s; }
+#gitTree::item { height: %(list-row)dpx; }
 QTreeView::item:hover, QListView::item:hover { background: %(hover)s; color: %(text)s; }
 QTreeView::item:selected, QListView::item:selected {
   background: %(selection)s; color: %(on-selection)s;

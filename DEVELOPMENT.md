@@ -30,6 +30,25 @@ machine. They require no model account. The `-rs` flag prints the reason for
 each skipped test. On a machine with enough memory for multiple Qt browsers,
 add `-n 3` to run three test workers.
 
+### Git client and MCP server
+
+Keep a recent Git on `PATH`. The desktop and MCP server share
+[Repository](src/bear_harness/git_api.py). The desktop runs Git in background jobs.
+The [stdio server](src/bear_harness/git_mcp.py) binds one project root per process.
+Use a disposable repository to exercise writes. The following commands run the
+Git tests and show the server's launch options.
+
+```sh
+uv run --locked pytest -q -rs -k git
+uv run --locked bear-harness-mcp --help
+```
+
+The tests create temporary working trees and a bare local remote. They exercise
+actual Git and Qt, a local MCP subprocess and an in-memory MCP client. Network
+destination checks use a simulated transport. No GitHub account is needed.
+Repeat the Qt checks with `QT_SCALE_FACTOR=2` to check high-DPI layouts. See
+[Git tools for MCP clients](docs/GIT_MCP.md) for tool names and access modes.
+
 ### Optional integration tests
 
 Set these variables in the terminal where you run the tests. Each set of

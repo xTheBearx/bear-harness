@@ -57,6 +57,7 @@ class Commands(QMenuBar):
                 ("code", "Code", window.show_code),
                 ("browser", "Browser", window.show_chat),
                 ("debug", "Debug log", window.show_debug),
+                ("git", "Git", window.show_git),
             ),
             1,
         ):
@@ -70,6 +71,11 @@ class Commands(QMenuBar):
         )
         self.add("out", "Zoom out", "Ctrl+-", lambda: editor.zoom_by(-1))
         self.add("reset", "Reset zoom", "Ctrl+0", lambda: editor.zoom_by(0))
+
+        self.current = self.addMenu("&Git")
+        self.current.addAction(self.commands["git"])
+        self.current.addSeparator()
+        window.git.populate_menu(self.current)
 
         self.current = self.addMenu("&Browser")
         # Each popup has its own menu action and shares only the commands.
@@ -173,7 +179,7 @@ class Commands(QMenuBar):
             w.editor.close_page()
         elif w.panes.currentWidget() is w.debug:
             w._close_debug(w.debug)
-        else:
+        elif w.panes.currentWidget() is w.browser:
             w.close_chat(w.tabs.page())
 
     def refresh(self):
@@ -184,7 +190,12 @@ class Commands(QMenuBar):
         w.editor.bar.refresh()
         for action in self.editing:
             action.setEnabled(code)
-        for name, page in (("code", w.editor), ("browser", w.browser), ("debug", w.debug)):
+        for name, page in (
+            ("code", w.editor),
+            ("browser", w.browser),
+            ("debug", w.debug),
+            ("git", w.git),
+        ):
             actions[name].setChecked(page is pane)
         actions[theme_mode()].setChecked(True)
         actions["files"].setChecked(w.editor.files_visible())
@@ -195,7 +206,7 @@ class Commands(QMenuBar):
         actions["open"].setEnabled(w.project is not None)
         actions["reopen"].setEnabled(bool(w.editor.closed_files))
         actions["close"].setEnabled(
-            w.editor.can_close() if code else pane is w.debug or not w._busy
+            w.editor.can_close() if code else pane is w.debug or (pane is w.browser and not w._busy)
         )
         actions["settings"].setEnabled(not w._busy and w.site is not None)
         actions["attach"].setEnabled(code and w.editor.tree.currentIndex().isValid())
@@ -225,7 +236,7 @@ class Views(QFrame):
         self.setFixedHeight(S["views-bar"])
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.buttons = {}
-        for key in ("back", "forward", "code", "browser", "debug"):
+        for key in ("back", "forward", "code", "browser", "debug", "git"):
             action = commands.commands[key]
             tool = QToolButton()
             tool.setDefaultAction(action)

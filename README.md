@@ -10,6 +10,8 @@ run commands, compile or simulate VHDL and Verilog, and use MCP servers.
   SDC, QSF and UCF, Python, C, C++, JSON, XML, YAML, INI, Makefiles and memory files.
 - **Browser** lets you choose a website and check which message box, send button and
   reply Bear Harness found.
+- **Git** lets you review changes, commit, manage branches, sync with a remote and resolve
+  conflicts. You can use it without a chat account.
 - **Assistant** shows your requests, the responses and any actions waiting for approval.
 
 ## Before you use a site
@@ -55,6 +57,73 @@ folder. Set `BEAR_HARNESS_HOME` before starting the app to use another location.
 
 For installation with pip, see [Installing without uv](DEVELOPMENT.md#installing-without-uv).
 
+## Working with Git
+
+Open a project and press **Ctrl+4**. Bear Harness uses the Git installed on your computer.
+If the folder belongs to a repository, the view covers that whole repository. Check the
+root path at the bottom before staging everything. In a folder outside a repository, choose
+**Initialize…** to start one or **Clone…** to copy a repository into an empty folder.
+
+### Review and commit
+
+1. Save your edits in **Code**, then choose **Changes** in Git. Select a file to see its
+   patch. A file with both staged and unstaged edits appears in both groups.
+2. Select one or more files and choose **Stage**. Review the **Staged** group. **Unstage**
+   keeps your edits on disk. **Discard changes…** replaces unstaged edits with the staged
+   version and cannot be undone.
+3. Enter a commit message and choose **Commit** or press **Ctrl+Enter**. **Amend last
+   commit** replaces the previous commit. Avoid amending commits others have pulled.
+4. Use **Fetch…** to check the remote, **Pull…** to merge or rebase its changes and
+   **Push…** to publish. Check the destination and choose **Set upstream** for a new branch.
+   **Push all tags** publishes tags separately.
+
+Configure your name, email and any remote sign-in in Git first. Bear Harness runs Git
+without a terminal prompt. Use a credential helper or SSH agent for private remotes.
+Keep passwords and tokens out of URLs. Open trusted repositories only, as Git can run
+local hooks and configured helpers.
+
+Use **Show** to switch sections, or open the **Git** menu for the full command list.
+Right-click a row for commands that apply to it. Press **Ctrl+F** to filter the current
+list, **Esc** to clear the filter and **F5** to refresh after changes outside the app.
+
+| Section | What you can do |
+| --- | --- |
+| Changes | Review patches, stage or unstage files, commit and resolve conflicts. |
+| History | Browse earlier and newer commits across branches, inspect a patch, copy a hash, cherry-pick or revert. |
+| Branches | Create, switch, rename, delete, merge or rebase. A remote branch can start a local tracking branch. |
+| Tags | Create lightweight or annotated tags and delete local tags. |
+| Stashes | Save unfinished work, optionally include untracked files, preview, apply, pop or drop a stash. |
+| Remotes | Add a remote, inspect fetch and push addresses, change the address or remove the remote. |
+
+### Resolve a conflict
+
+1. Select a file under **Conflicts**. Compare **Current**, **Base** and **Incoming**.
+   During a rebase, **Current** is the new base and **Incoming** is the commit being replayed.
+2. Move between conflicts with **F7** and **Shift+F7**. Choose **Use current**, **Use
+   incoming** or **Use both**, or edit **Result** directly. **Ctrl+Z** undoes an edit.
+3. Review the complete result, then choose **Stage result**. If another program changed the
+   file, Bear Harness asks you to review the new version before replacing it.
+4. Repeat for the remaining files. Review **Staged** and choose **Continue** for a merge,
+   rebase, cherry-pick or revert. **Abort…** can discard resolution work. **Skip…** drops
+   the current commit where Git permits it. For a stash conflict, commit when ready.
+
+**Whole file** lets you keep one side or stage a deletion. Binary files, symbolic links,
+non-UTF-8 files and sides over 2 MiB use whole-file choices. For text with mixed line endings,
+the result editor uses the first line ending in the working file. Resolve submodule conflicts
+with Git directly. Patch previews stop at 1 MiB. Choose **Output…** to inspect a command's
+messages if something goes wrong.
+
+### Use Git with an assistant
+
+Open the repository root. Under **Settings → MCP servers**, choose **Add Git server**
+and **Apply**, then start a new chat. **Read only** offers nine tools for inspecting
+the repository. **Read and write** enables all 39 tools, including conflict resolution
+and push. Bear Harness asks before each Git write. Check the arguments and remember
+that a diff can send private code to your chat website.
+
+For other MCP clients, use the installed `bear-harness-mcp` command. See the
+[Git MCP guide](docs/GIT_MCP.md) for setup, permissions and the full list of tools.
+
 ## Sending files and code along
 
 The AI can read project files itself, but each file it asks for takes another message. To save
@@ -87,20 +156,20 @@ The AI may read, list, search and compile project files freely. Every edit, comm
 and MCP call waits for **Allow** or **Decline**. To steer it instead, type what it should do and
 press Send.
 "Allow all edits this session" and "Allow this tool this session" last until you change project
-or close the program. Commands always ask.
+or close the program. Commands and Git writes always ask.
 
 File tools cannot leave the project folder or change `.git`. Commands and MCP servers you
 approve can do anything you can, so read them first.
 
 ## Chats and tabs
 
-The view bar switches between **Code**, **Browser** and **Debug log**. Code and Browser
+The view bar switches between **Code**, **Browser**, **Debug log** and **Git**. Code and Browser
 each show their own tabs. Use **+** to open another tab. Drag tabs into a different order,
 and close one by middle-clicking it or clicking **×**.
 
 | Action | Shortcut |
 | --- | --- |
-| Switch to Code, Browser or Debug log | Ctrl+1, Ctrl+2 or Ctrl+3 |
+| Switch to Code, Browser, Debug log or Git | Ctrl+1, Ctrl+2, Ctrl+3 or Ctrl+4 |
 | Go back or forward in your view history | Alt+Left or Alt+Right |
 | Open a project or a file | Ctrl+Shift+O or Ctrl+O |
 | Close the current tab or reopen a closed file | Ctrl+W or Ctrl+Shift+T |
@@ -284,7 +353,9 @@ ask first, as they can reach files outside the project.
 
 ## MCP servers
 
-Enter them under **Settings > MCP servers**, in the format other MCP clients use:
+For the built-in Git server, see [Use Git with an assistant](#use-git-with-an-assistant).
+For additional servers, enter JSON under **Settings → MCP servers**. Keep any existing
+entries you want to use.
 
 ```json
 {

@@ -1,0 +1,181 @@
+"""Run the Git command line without a shell or interactive terminal."""
+
+from __future__ import annotations
+
+import os
+import re
+import signal
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+OUTPUT_LIMIT = 8 * 1024 * 1024
+DIFF_LIMIT = 1024 * 1024
+TIMEOUT = 60
+NETWORK_TIMEOUT = 180
+
+
+class GitError(RuntimeError):
+    """An error that can be reported to the caller."""
+
+
+def redact(text: str) -> str:
+    """Hide credentials and query strings echoed by remote commands."""
+    text = re.sub(r"(?i)\b(https?://)[^/\s]+@", r"\1[redacted]@", text)
+    text = re.sub(r"(://[^/\s:@]+:)[^/\s@]*@", r"\1[redacted]@", text)
+    return re.sub(r"(://[^\s?#]+)[?#][^\s]*", r"\1[redacted]", text)
+
+
+@dataclass
+class Result:
+    code: int
+    data: bytes
+    warning: str
+    truncated: bool
+
+    @property
+    def text(self) -> str:
+        return self.data.decode("utf-8", "replace")
+
+
+def _capture(stream, buf: bytearray, limit: int) -> None:
+    # Continue draining after the limit, or Git can block on a full pipe.
+    with stream:
+        while chunk := stream.read1(65536):
+            if len(buf) <= limit:
+                buf.extend(chunk[: limit + 1 - len(buf)])
+
+
+def _stop(process: subprocess.Popen) -> None:
+    try:
+        if os.name == "nt":
+            if process.poll() is None:
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    timeout=3,
+                    capture_output=True,
+                )
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def command(
+    folder: Path,
+    args: tuple[str, ...],
+    cancel: threading.Event,
+    deadline: float,
+    *,
+    accepted: tuple[int, ...] = (0,),
+    limit: int = OUTPUT_LIMIT,
+    allow_truncated: bool = False,
+) -> Result:
+    env = dict(os.environ)
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_PREFIX",
+        "GIT_NAMESPACE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_CONFIG",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DEFAULT_HASH",
+        "GIT_INTERNAL_SUPER_PREFIX",
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
+    ):
+        env.pop(name, None)
+    env.update(
+        GIT_TERMINAL_PROMPT="0",
+        GIT_ASKPASS="false",
+        GCM_INTERACTIVE="Never",
+        GIT_EDITOR=":",
+        GIT_SEQUENCE_EDITOR=":",
+        GIT_MERGE_AUTOEDIT="no",
+        GIT_SSH_COMMAND="ssh -o BatchMode=yes",
+        SSH_ASKPASS_REQUIRE="never",
+        GIT_OPTIONAL_LOCKS="0",
+        LC_ALL="C",
+    )
+    # Stash and other porcelain commands generate their own magic pathspecs.
+    # Override parsing only for invocations that take explicit file paths.
+    if "--" in args and args[0] in {
+        "add",
+        "rm",
+        "restore",
+        "checkout",
+        "ls-files",
+        "diff",
+        "show",
+        "log",
+    }:
+        env["GIT_LITERAL_PATHSPECS"] = "1"
+    if cancel.is_set():
+        raise GitError("Git operation cancelled.")
+    if time.monotonic() >= deadline:
+        raise GitError("Git operation timed out.")
+    try:
+        process = subprocess.Popen(
+            [
+                "git",
+                "--no-pager",
+                "-c",
+                "color.ui=false",
+                "-c",
+                "core.quotePath=false",
+                "-c",
+                "submodule.recurse=false",
+                *args,
+            ],
+            cwd=folder,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            start_new_session=os.name != "nt",
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+    except FileNotFoundError as exc:
+        raise GitError("Git is unavailable. Install Git and check the project folder.") from exc
+
+    out, err = bytearray(), bytearray()
+    readers = []
+    for stream, buf, size in ((process.stdout, out, limit), (process.stderr, err, 65536)):
+        reader = threading.Thread(target=_capture, args=(stream, buf, size), daemon=True)
+        reader.start()
+        readers.append(reader)
+    while process.poll() is None or any(r.is_alive() for r in readers):
+        if cancel.is_set() or time.monotonic() >= deadline:
+            _stop(process)
+            raise GitError(
+                "Git operation cancelled." if cancel.is_set() else "Git operation timed out."
+            )
+        for reader in readers:
+            reader.join(timeout=0.025)
+        if not any(r.is_alive() for r in readers) and process.poll() is None:
+            cancel.wait(0.01)
+    warning = redact(err.decode("utf-8", "replace").strip())
+    result = Result(process.returncode, bytes(out[:limit]), warning, len(out) > limit)
+    if result.code not in accepted:
+        reason = warning or redact(result.text.strip()) or f"Git exited with code {result.code}."
+        raise GitError(reason[:65536])
+    if result.truncated and not allow_truncated:
+        raise GitError("Git output exceeds the size limit. Choose fewer files or commits.")
+    return result

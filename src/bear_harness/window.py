@@ -36,6 +36,7 @@ from .dialogs import AddSite, Settings
 from .driver import Driver, ExtensionDriver, WindowDriver
 from .editor import EditorPane, FileEditor
 from .editor_io import Source
+from .git_view import GitPane
 from .menus import icon
 from .navigation import Commands, Views
 from .paste import PasteDriver
@@ -331,6 +332,8 @@ class MainWindow(QMainWindow):
         self.browser = BrowserPane(self.tabs)
         self.debug = DebugPane(self.known.values)
         self.assistant = AssistantPanel()
+        self.git = GitPane(self)
+        self._normal_assistant = True
         self._build()
         self._connect()
 
@@ -367,7 +370,7 @@ class MainWindow(QMainWindow):
         self.settings.setToolTip("Settings (Ctrl+,)")
         self.tab_row = panel("bar", row(self.tabs))
         self.tab_row.setFixedHeight(S["tab-row"])
-        # Both panes stay "visible", one covering the other. A browser that is really hidden
+        # The panes stay "visible", one covering the other. A browser that is really hidden
         # stops drawing, and many chat sites then stop writing their reply.
         self.panes = QStackedLayout()
         self.panes.setStackingMode(QStackedLayout.StackingMode.StackAll)
@@ -377,6 +380,7 @@ class MainWindow(QMainWindow):
         self.panes.addWidget(self.browser)
         self.debug.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.panes.addWidget(self.debug)
+        self.panes.addWidget(self.git)
         left = QWidget(objectName="centre")
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 0, 0)
@@ -428,6 +432,8 @@ class MainWindow(QMainWindow):
 
     def toggle_assistant(self) -> None:
         self.assistant.setVisible(self.assistant.isHidden())
+        if self.git.active:
+            self.saved.setValue("git/assistant", not self.assistant.isHidden())
         self.commands.refresh()
 
     def focus_assistant(self) -> None:
@@ -454,7 +460,7 @@ class MainWindow(QMainWindow):
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText("Choose File → Open project… to start.")
         box.setInformativeText(
-            "Use Ctrl+1 for Code, Ctrl+2 for Browser and Ctrl+3 for the debug log. "
+            "Use Ctrl+1 for Code, Ctrl+2 for Browser, Ctrl+3 for the debug log and Ctrl+4 for Git. "
             "Press Ctrl+O to open a file in your project.\n\n"
             "Choose a website in Browser. Use Ctrl+Shift+L to write a request. "
             "Review the files attached to it before pressing Enter. "
@@ -534,7 +540,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "panes") or not focus or focus.window() is not self:
             return super().focusNextPrevChild(forward)
         current = self.panes.currentWidget()
-        covered = [w for w in (self.editor, self.browser, self.debug) if w is not current]
+        covered = [w for w in (self.editor, self.browser, self.debug, self.git) if w is not current]
         widget = focus
         while True:
             widget = widget.nextInFocusChain() if forward else widget.previousInFocusChain()
@@ -554,6 +560,8 @@ class MainWindow(QMainWindow):
     def _escape(self) -> None:
         if self._picking:
             self.backend.cancel_pick()
+        elif self.git.active and self.git.filter.hasFocus():
+            self.git.filter.clear()
         elif self.editor.find_bar.isAncestorOf(QApplication.focusWidget()):
             self.editor.hide_find()
 
@@ -561,7 +569,17 @@ class MainWindow(QMainWindow):
 
     def _chosen(self, page: QWidget) -> None:
         chat, code = page in self.browser.pages(), page in self.editor.pages()
-        self.panes.setCurrentWidget(self.browser if chat else self.editor if code else self.debug)
+        self.panes.setCurrentWidget(self.browser if chat else self.editor if code else page)
+        if self.git.active != (page is self.git):
+            if page is self.git:
+                self._normal_assistant = not self.assistant.isHidden()
+                self.assistant.setVisible(
+                    self._busy or self.saved.value("git/assistant", False, type=bool)
+                )
+                self.git.setFocus()
+            else:
+                self.assistant.setVisible(self._normal_assistant or self._busy)
+            self.git.activate(page is self.git)
         self._update_tabs()
         if chat:
             self._use_chat(page)
@@ -572,11 +590,12 @@ class MainWindow(QMainWindow):
         if self._closing:
             return
         current = self.panes.currentWidget()
-        pages = current.pages() if current is not self.debug else [self.debug]
+        special = current in (self.debug, self.git)
+        pages = [current] if special else current.pages()
         for i, page in enumerate(self.tabs.pages()):
             self.tabs.setTabVisible(i, page in pages)
         single_blank = current is self.editor and len(pages) == 1 and not self.editor.view()
-        self.tab_row.setVisible(current is not self.debug and not single_blank)
+        self.tab_row.setVisible(not special and not single_blank)
         self.commands.refresh()
         self.views._icons()
 
@@ -598,6 +617,11 @@ class MainWindow(QMainWindow):
             action.setEnabled(not self._busy)
         self.kinds.addSeparator()
         self.kinds.addAction("Debug log", self.show_debug)
+
+    def show_git(self) -> None:
+        if self.git not in self.tabs.pages():
+            self.tabs.add(self.git, "Git")
+        self.tabs.choose(self.git)
 
     def show_debug(self) -> None:
         if self.debug not in self.tabs.pages():
@@ -624,6 +648,14 @@ class MainWindow(QMainWindow):
     def _show_place(self) -> None:
         self.zoom.setVisible(self.panes.currentWidget() is self.editor and bool(self.editor.view()))
         self.zoom.setText(f"{self.editor.zoom_percent} %")
+        if self.panes.currentWidget() is self.git:
+            status = self.git.status
+            self.place.setText(
+                f"{status['ahead']} ahead  ·  {status['behind']} behind"
+                if status.get("upstream")
+                else "Git"
+            )
+            return
         editor = self.editor.current()
         if self.panes.currentWidget() is not self.editor or not editor:
             self.place.setText("")
@@ -665,7 +697,11 @@ class MainWindow(QMainWindow):
             self._say("Wait for the assistant." if self._busy else "Choose an existing folder.")
             return
         folder = folder.resolve()
-        if folder != self.project and self.editor.settle_unsaved("The project is about to change."):
+        if (
+            folder != self.project
+            and self.git.may_leave_project()
+            and self.editor.settle_unsaved("The project is about to change.")
+        ):
             self.editor.close_all()
             self.open_project(folder)
             # The conversations so far are about the old project.
@@ -679,6 +715,7 @@ class MainWindow(QMainWindow):
         self.saved.setValue("projects", [text, *(p for p in self.recent() if p != text)][:10])
         log.project = text
         self.editor.set_project(self.project)
+        self.git.set_project(self.project)
         self.backend.set_project(self.project)
         self._fill_projects()
         self._check()
@@ -935,6 +972,9 @@ class MainWindow(QMainWindow):
     # --- the AI's turn ----------------------------------------------------------------
 
     def send(self, text: str) -> None:
+        if self.git.writing or self.git.conflict.dirty():
+            self._say("Finish the Git operation or stage your edited result first.", "warn")
+            return
         if not self.editor.settle_unsaved("The AI works on the files as they are on disk."):
             return
         self.assistant.ask.clear()
@@ -950,13 +990,16 @@ class MainWindow(QMainWindow):
             self.assistant.add_part(part)
 
     def _read_again(self) -> None:
-        if not self._busy:
+        if not self._busy and not self.git.writing and not self.git.conflict.dirty():
             self._working(True)
             self.backend.read_again()
 
     def _working(self, busy: bool) -> None:
         self._busy = busy
         self.assistant.set_busy(busy)
+        self.git.update_actions()
+        if not busy and self.git.active:
+            self.git.refresh()
         editor, browser = self.editor, self.browser
         for widget in (editor.projects, editor.browse, browser.sites, browser.add, browser.place,
                        browser.retry, self.settings):  # fmt: skip
@@ -1121,13 +1164,19 @@ class MainWindow(QMainWindow):
             self.editor.refresh_files_async()
 
     def closeEvent(self, event) -> None:
-        if not self.editor.settle_unsaved("Bear Harness is about to close."):
+        if not self.git.may_leave_project() or not self.editor.settle_unsaved(
+            "Bear Harness is about to close."
+        ):
             event.ignore()
             return
         self._closing = True
+        self.git.shutdown()
         self.editor.finish_recovery()
         self.editor.cancel_opens()
-        self.saved.setValue("assistant", not self.assistant.isHidden())
+        self.saved.setValue(
+            "assistant",
+            self._normal_assistant if self.git.active else not self.assistant.isHidden(),
+        )
         self.saved.setValue("splitter", self.splitter.saveState())
         self.saved.setValue("geometry", self.saveGeometry())
         self.saved.sync()
