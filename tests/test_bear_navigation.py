@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from bear_harness import window as gui
 from bear_harness.backend import Approval
+from bear_harness.driver import find_browser
 from bear_harness.preferences import settings, theme_mode
 from bear_harness.sites import Site, home
 from bear_harness.theme import S, app_icon, apply
@@ -39,22 +40,32 @@ def window(tmp_path):
     app.processEvents()
 
 
-def test_rename_keeps_existing_home_and_override_priority(tmp_path, monkeypatch):
+def test_home_and_settings_follow_override(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    for key in ("BEAR_HARNESS_HOME", "WILD_HARNESS_HOME"):
-        monkeypatch.delenv(key, raising=False)
-    old = tmp_path / ".wild-harness"
-    new = tmp_path / ".bear-harness"
-    assert home() == new
-    old.mkdir()
-    (old / "window.ini").write_text("[General]\nappearance=dark\n")
-    assert home() == old and theme_mode() == "dark" and not new.exists()
-    new.mkdir()
-    assert home() == new
-    monkeypatch.setenv("WILD_HARNESS_HOME", str(old))
-    assert home() == old
-    monkeypatch.setenv("BEAR_HARNESS_HOME", str(new))
-    assert home() == new
+    monkeypatch.delenv("BEAR_HARNESS_HOME", raising=False)
+    default = tmp_path / ".bear-harness"
+    assert home() == default
+    default.mkdir()
+    (default / "window.ini").write_text("[General]\nappearance=dark\n")
+    assert theme_mode() == "dark"
+    custom = tmp_path / "custom"
+    monkeypatch.setenv("BEAR_HARNESS_HOME", str(custom))
+    assert home() == custom and theme_mode() == "system"
+    assert Site(name="test", url="https://example.org").save() == custom / "sites" / "test.toml"
+    monkeypatch.setenv("BEAR_HARNESS_HOME", "")
+    assert home() == default and theme_mode() == "dark"
+
+
+def test_browser_override_takes_priority_over_site_choice(tmp_path, monkeypatch):
+    configured, override = tmp_path / "configured", tmp_path / "override"
+    configured.touch()
+    override.touch()
+    monkeypatch.delenv("BEAR_HARNESS_BROWSER", raising=False)
+    assert find_browser(str(configured)) == str(configured)
+    monkeypatch.setenv("BEAR_HARNESS_BROWSER", str(override))
+    assert find_browser(str(configured)) == str(override)
+    monkeypatch.setenv("BEAR_HARNESS_BROWSER", "")
+    assert find_browser(str(configured)) == str(configured)
 
 
 def test_window_identity_theme_and_size(window):

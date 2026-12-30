@@ -14,8 +14,18 @@ dependencies = [
     "PySide6>=6.9",
 ]
 
-[project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff"]
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-xdist>=3",
+    "ruff",
+]
+integration = [
+    "gradio==6.34.0",
+    "streamlit==1.69.0",
+    "httpx[socks]",
+]
 
 [project.urls]
 Repository = "https://github.com/xTheBearx/bear-harness"

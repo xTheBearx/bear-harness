@@ -761,11 +761,7 @@ def test_limits_and_missing_replies_are_reported(make, server):
 
 @pytest.fixture
 def separate_browser():
-    path = (
-        os.environ.get("BEAR_HARNESS_BROWSER")
-        or os.environ.get("WILD_HARNESS_BROWSER")
-        or "/opt/pw-browsers/chromium"
-    )
+    path = os.environ.get("BEAR_HARNESS_BROWSER") or "/opt/pw-browsers/chromium"
     if not Path(path).is_file():
         pytest.skip("set BEAR_HARNESS_BROWSER to Edge, Chrome or Chromium")
     return path

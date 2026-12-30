@@ -16,15 +16,9 @@ class SiteError(Exception):
 
 
 def home() -> Path:
-    """Keep existing installations on their original settings and profiles.
-
-    Do not silently move, merge or copy browser data. New installations get
-    the new directory, and an explicit path always wins.
-    """
-    if custom := os.environ.get("BEAR_HARNESS_HOME") or os.environ.get("WILD_HARNESS_HOME"):
-        return Path(custom)
-    current, old = Path.home() / ".bear-harness", Path.home() / ".wild-harness"
-    return old if not current.exists() and old.is_dir() else current
+    """The Bear Harness settings and browser profile directory."""
+    custom = os.environ.get("BEAR_HARNESS_HOME")
+    return Path(custom) if custom else Path.home() / ".bear-harness"
 
 
 PLACES = {

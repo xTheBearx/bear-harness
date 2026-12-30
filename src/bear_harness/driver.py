@@ -87,9 +87,7 @@ class Driver:
 
 
 def find_browser(choice: str) -> str:
-    choice = (
-        os.environ.get("BEAR_HARNESS_BROWSER") or os.environ.get("WILD_HARNESS_BROWSER") or choice
-    )
+    choice = os.environ.get("BEAR_HARNESS_BROWSER") or choice
     if choice not in ("auto", "edge", "chrome"):
         if Path(choice).is_file():
             return choice

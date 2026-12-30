@@ -28,21 +28,20 @@ run commands, compile or simulate VHDL and Verilog, and use MCP servers.
 
 ## Install and start
 
-Install Python 3.11 or later and Git. Open a terminal and run
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[Git](https://git-scm.com/downloads), then run these commands in a terminal on
+Windows, macOS or Linux.
 
 ```sh
-git clone https://github.com/xTheBearx/bear-harness
+git clone https://github.com/xTheBearx/bear-harness.git
 cd bear-harness
-python -m venv .venv
+uv run --locked --no-dev bear-harness
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate.bat` in Command Prompt.
-On macOS or Linux, run `source .venv/bin/activate`. Then install and start the app.
-
-```sh
-python -m pip install -e .
-bear-harness
-```
+On the first launch, uv sets up Python 3.12 and installs the app's dependencies.
+This can take a few minutes. To start Bear Harness again, open a terminal in the
+`bear-harness` folder and repeat the last command. To open a project directly,
+add its folder path after `bear-harness`.
 
 1. Choose **File → Open project…** and select your project folder.
 2. Switch to **Browser**, choose a website and sign in if needed.
@@ -51,22 +50,10 @@ bear-harness
 In **Settings → Appearance**, choose **System**, **Light** or **Dark**. Changes take effect
 when you press **Apply** or **OK**. Use the search box to find website and tool settings.
 
-### Upgrading from Wild Harness
+Bear Harness stores settings and browser profiles in `.bear-harness` in your home
+folder. Set `BEAR_HARNESS_HOME` before starting the app to use another location.
 
-In an existing checkout, update the remote and reinstall in your existing Python environment.
-
-```sh
-git remote set-url origin https://github.com/xTheBearx/bear-harness.git
-git pull --ff-only
-python -m pip install -e .
-bear-harness
-```
-
-The command is now `bear-harness`. New installations use `.bear-harness` in your home folder.
-If only `.wild-harness` exists, Bear Harness keeps using it for settings, logs and browser
-profiles. If both exist, it uses `.bear-harness`. Set `BEAR_HARNESS_HOME` to select another
-folder. The old `WILD_HARNESS_HOME` and `WILD_HARNESS_BROWSER` variables still work when their
-`BEAR_HARNESS_` replacements are unset.
+For installation with pip, see [Installing without uv](DEVELOPMENT.md#installing-without-uv).
 
 ## Sending files and code along
 
@@ -378,20 +365,5 @@ SIL Open Font License.
 
 ## Development
 
-```
-pip install -e ".[dev]"
-ruff check . && pytest
-```
-
-Do not add `.exe` files to this repository. A feature that needs a program, such as a simulator or
-compiler, must use one the user already has, from the `PATH` or from a path they set.
-
-The window tests use a fake chat site included in `tests/` and need no display. Set
-`BEAR_HARNESS_BROWSER` to the path of Edge, Chrome or Chromium to include the separate window, and
-`HCOMP` to the path of `hcomp` to include real simulations.
-
-The interface tests include optional local Gradio and Streamlit chats. Install Gradio
-6.34.0 and Streamlit 1.69.0 in the development environment and set `BEAR_HARNESS_FRAMEWORKS=1`
-before running pytest to include them. Each chat requests a file from a temporary
-project and checks that its contents come back. Both use scripted replies on loopback
-and require no model account.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the development environment, tests,
+dependency updates and package builds.

@@ -195,7 +195,7 @@ class Log(UI):
 
 
 @pytest.mark.skipif(
-    os.getenv("BEAR_HARNESS_FRAMEWORKS", os.getenv("WH_FRAMEWORKS")) != "1",
+    os.getenv("BEAR_HARNESS_FRAMEWORKS") != "1",
     reason="optional local frameworks",
 )
 @pytest.mark.asyncio
