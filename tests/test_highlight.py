@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from wild_harness.highlight import LANGUAGES, language_for
+from bear_harness.highlight import LANGUAGES, language_for
 
 
 def colors(name, *lines):

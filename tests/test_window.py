@@ -13,16 +13,16 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
-from wild_harness import window as window_module
-from wild_harness.assistant import ChangesCard
-from wild_harness.chat import LABELS
-from wild_harness.dialogs import AddSite, Settings
-from wild_harness.editor import EditorPane, FileEditor
-from wild_harness.hdl import HdlSettings
-from wild_harness.protocol import ATTACHED
-from wild_harness.sites import Site, load_site
-from wild_harness.theme import app_icon, apply
-from wild_harness.window import MainWindow
+from bear_harness import window as window_module
+from bear_harness.assistant import ChangesCard
+from bear_harness.chat import LABELS
+from bear_harness.dialogs import AddSite, Settings
+from bear_harness.editor import EditorPane, FileEditor
+from bear_harness.hdl import HdlSettings
+from bear_harness.protocol import ATTACHED
+from bear_harness.sites import Site, load_site
+from bear_harness.theme import app_icon, apply
+from bear_harness.window import MainWindow
 
 EDIT = """Changing it.
 ~~~~
@@ -105,7 +105,7 @@ def js(w, code):
 
 
 def log_text(w):
-    from wild_harness.assistant import TextBlock
+    from bear_harness.assistant import TextBlock
 
     return "\n".join(b.toPlainText() for b in w.assistant.findChildren(TextBlock))
 
@@ -444,7 +444,7 @@ def test_changing_the_project_starts_every_chat_afresh(make, server, tmp_path):
 
 
 def test_broken_website_file_does_not_stop_the_window(app, project, make):
-    from wild_harness.sites import home
+    from bear_harness.sites import home
 
     w = make()
     file = home() / "sites" / "fake.toml"
@@ -461,7 +461,7 @@ def test_broken_website_file_does_not_stop_the_window(app, project, make):
 
 
 def test_debug_log_tells_what_happened_without_the_words(make, server, project):
-    from wild_harness.record import log
+    from bear_harness.record import log
 
     log.clear()
     (project / "a.vhd").write_text("  q <= d;\n")
@@ -484,7 +484,7 @@ def test_debug_log_tells_what_happened_without_the_words(make, server, project):
     w.debug.describe_page.emit()
     until(lambda: "asked for by the user" in w.debug.view.toPlainText())
     text = w.debug.view.toPlainText()
-    for part in ("Wild Harness 0.", "Website fake", "entered by value", "as it should", "read_file",
+    for part in ("Bear Harness 0.", "Website fake", "entered by value", "as it should", "read_file",
                  "edit_file: ", "approval asked", "approval allowed", "turn     over", "Last reply",
                  "Message box, in ", "Warning: page says hello https://x.example/..."):  # fmt: skip
         assert part in text, part
@@ -502,7 +502,7 @@ def test_debug_log_tells_what_happened_without_the_words(make, server, project):
 
 
 def test_debug_log_describes_the_page_after_a_problem(make, server):
-    from wild_harness.record import log
+    from bear_harness.record import log
 
     w = make(reply_timeout=1)
     teach(w, server)
@@ -627,11 +627,11 @@ def test_other_buttons_that_say_continue_are_left_alone(make, server):
 
 def test_launch_message_and_icon(app):
     done = subprocess.run(
-        [sys.executable, "-c", "import wild_harness.app as a, sys; "
+        [sys.executable, "-c", "import bear_harness.app as a, sys; "
          "sys.modules['PySide6.QtWidgets'] = None; a.main()"],
         capture_output=True, text=True, timeout=20,
     )  # fmt: skip
-    assert done.stdout == "Launching Wild Harness...\n"  # printed before Qt starts loading
+    assert done.stdout == "Launching Bear Harness...\n"  # printed before Qt starts loading
     assert not app_icon().pixmap(32, 32).toImage().allGray()
 
 
@@ -759,12 +759,20 @@ def test_limits_and_missing_replies_are_reported(make, server):
     until(lambda: "usage limit" in log_text(w))
 
 
-@pytest.mark.skipif(
-    not Path(os.environ.get("WILD_HARNESS_BROWSER") or "/opt/pw-browsers/chromium").is_file(),
-    reason="set WILD_HARNESS_BROWSER to Edge, Chrome or Chromium",
-)
-def test_separate_browser_window(make, server):
-    path = os.environ.get("WILD_HARNESS_BROWSER") or "/opt/pw-browsers/chromium"
+@pytest.fixture
+def separate_browser():
+    path = (
+        os.environ.get("BEAR_HARNESS_BROWSER")
+        or os.environ.get("WILD_HARNESS_BROWSER")
+        or "/opt/pw-browsers/chromium"
+    )
+    if not Path(path).is_file():
+        pytest.skip("set BEAR_HARNESS_BROWSER to Edge, Chrome or Chromium")
+    return path
+
+
+def test_separate_browser_window(make, server, separate_browser):
+    path = separate_browser
     w = make(open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"],
              reply='[data-role="assistant"]')  # fmt: skip
     until(lambda: w.report.get("input") == "found", 30)
@@ -783,8 +791,8 @@ def test_separate_browser_window(make, server):
     until(lambda: "closed" in log_text(w))
 
 
-def test_new_chat_never_uses_the_old_tab_while_loading(make, server):
-    path = os.environ.get("WILD_HARNESS_BROWSER") or "/opt/pw-browsers/chromium"
+def test_new_chat_never_uses_the_old_tab_while_loading(make, server, separate_browser):
+    path = separate_browser
     server.go_on.set()
     w = make("slow", open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"],
              reply='[data-role="assistant"]')  # fmt: skip
@@ -801,9 +809,9 @@ def test_new_chat_never_uses_the_old_tab_while_loading(make, server):
     until(lambda: "In the new tab." in log_text(w))
 
 
-def test_separate_window_waits_for_sign_in(make, server):
+def test_separate_window_waits_for_sign_in(make, server, separate_browser):
     """The browser takes no connection while a page waits for a card or PIN."""
-    path = os.environ.get("WILD_HARNESS_BROWSER") or "/opt/pw-browsers/chromium"
+    path = separate_browser
     w = make("slow", open_in="edge", browser=path, browser_args=["--headless=new", "--no-sandbox"])
     until(lambda: w.backend.chat, 10)  # connected, although the site has not answered yet
     assert w.report.get("input") != "found"
@@ -815,7 +823,7 @@ def test_separate_window_waits_for_sign_in(make, server):
 def test_smart_card_is_asked_for_again(app, project, card_site, monkeypatch):
     from PySide6.QtNetwork import QSsl, QSslCertificate, QSslKey
 
-    from wild_harness import webview
+    from bear_harness import webview
 
     get, asked, answers = webview.Profiles.get, [], [False, True]
 

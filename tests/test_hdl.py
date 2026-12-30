@@ -9,8 +9,8 @@ import pytest
 from conftest import FakeUI
 from test_units import FakeChat, NoMcp
 
-from wild_harness.agent import Agent
-from wild_harness.hdl import (
+from bear_harness.agent import Agent
+from bear_harness.hdl import (
     Hdl,
     HdlSettings,
     Index,
@@ -26,8 +26,8 @@ from wild_harness.hdl import (
     unclear,
     unfinished,
 )
-from wild_harness.mcp_client import McpTools
-from wild_harness.tools import ProjectTools, ToolError
+from bear_harness.mcp_client import McpTools
+from bear_harness.tools import ProjectTools, ToolError
 
 
 def calls(hcomp, command):

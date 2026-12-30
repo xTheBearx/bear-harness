@@ -1,0 +1,11 @@
+# Bear Harness
+
+Before changing the interface, read [Bear Design](https://github.com/xTheBearx/bear-design/blob/main/DESIGN.md)
+and check the light and dark control samples. Use the shared controls in
+`src/bear_harness/theme.py` and the named values in `src/bear_harness/tokens.json`.
+Keep that file in sync with the design repository. The icon scheme is registered in
+[LOGO.md](https://github.com/xTheBearx/bear-design/blob/main/LOGO.md).
+
+Check keyboard and mouse operation, a 940-pixel window, both themes and 100% and 200%
+scale. Use `ruff check .` and `python -m pytest`. See the README for optional integration
+tests. Use the scripted local chats for tests. Keep third-party executables out of the tree.

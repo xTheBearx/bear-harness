@@ -1,17 +1,16 @@
-# wild-harness
+# <img src="src/bear_harness/icons/bear-harness-64.png" alt="" width="44"> Bear Harness
 
-A code editor for FPGA projects with an AI assistant that works through chat *websites*. Many
-sites give you an AI chat but no way to let it work on your files. wild-harness shows the site
-in its own window, passes messages back and forth, and gives the AI tools: read, search and
-edit project files, run commands, compile and simulate VHDL and Verilog, and call MCP servers.
+Bear Harness is an FPGA code editor that connects your project to an AI chat website.
+Ask questions about selected code, compare a proposed change with the original, and
+approve or decline it before it reaches your files. You can also let the assistant
+run commands, compile or simulate VHDL and Verilog, and use MCP servers.
 
-- **Code** tabs, one for each open file: project files, highlighting for VHDL, Verilog,
-  SystemVerilog, Tcl, ModelSim `.do`, constraints (XDC, SDC, QSF, UCF and others), Python, C, C++,
-  JSON, XML, YAML, INI, Makefiles and memory files. Proposed changes appear here as red and green
-  lines.
-- **Browser** tabs, one for each chat: the website, with its message box, send button and reply
-  text outlined.
-- **Assistant** panel: what you ask, what the AI does, and what needs your approval.
+- **Code** shows project files and proposed edits side by side with the assistant.
+  It highlights VHDL, Verilog, SystemVerilog, Tcl, ModelSim `.do`, constraints such as XDC,
+  SDC, QSF and UCF, Python, C, C++, JSON, XML, YAML, INI, Makefiles and memory files.
+- **Browser** lets you choose a website and check which message box, send button and
+  reply Bear Harness found.
+- **Assistant** shows your requests, the responses and any actions waiting for approval.
 
 ## Before you use a site
 
@@ -24,25 +23,50 @@ edit project files, run commands, compile and simulate VHDL and Verilog, and cal
 - Qwen's website terms (checked 25 December 2026) forbid "using bots to access the Service" and
   output by "automated or programmatic means". Its models can be run on your own computer instead,
   as described below.
-- wild-harness does not get around CAPTCHAs, rate limits or bot checks. It stops and hands
+- Bear Harness does not get around CAPTCHAs, rate limits or bot checks. It stops and hands
   over to you.
 
 ## Install and start
 
-Needs Python 3.11 or later.
+Install Python 3.11 or later and Git. Open a terminal and run
 
-```
-git clone https://github.com/xTheBearx/wild-harness
-cd wild-harness
+```sh
+git clone https://github.com/xTheBearx/bear-harness
+cd bear-harness
 python -m venv .venv
-.venv\Scripts\activate          (Windows)
-source .venv/bin/activate       (macOS, Linux)
-pip install -e .
-wild-harness
 ```
 
-Choose a project folder in the toolbar of the code tab and a website in the toolbar of the browser
-tab, then describe what you want in the Assistant panel. Enter sends; Shift+Enter starts a new line.
+On Windows, activate the environment with `.venv\Scripts\activate.bat` in Command Prompt.
+On macOS or Linux, run `source .venv/bin/activate`. Then install and start the app.
+
+```sh
+python -m pip install -e .
+bear-harness
+```
+
+1. Choose **File → Open project…** and select your project folder.
+2. Switch to **Browser**, choose a website and sign in if needed.
+3. Press **Ctrl+Shift+L** to write a request. **Enter** sends it and **Shift+Enter** starts a new line.
+
+In **Settings → Appearance**, choose **System**, **Light** or **Dark**. Changes take effect
+when you press **Apply** or **OK**. Use the search box to find website and tool settings.
+
+### Upgrading from Wild Harness
+
+In an existing checkout, update the remote and reinstall in your existing Python environment.
+
+```sh
+git remote set-url origin https://github.com/xTheBearx/bear-harness.git
+git pull --ff-only
+python -m pip install -e .
+bear-harness
+```
+
+The command is now `bear-harness`. New installations use `.bear-harness` in your home folder.
+If only `.wild-harness` exists, Bear Harness keeps using it for settings, logs and browser
+profiles. If both exist, it uses `.bear-harness`. Set `BEAR_HARNESS_HOME` to select another
+folder. The old `WILD_HARNESS_HOME` and `WILD_HARNESS_BROWSER` variables still work when their
+`BEAR_HARNESS_` replacements are unset.
 
 ## Sending files and code along
 
@@ -52,8 +76,8 @@ that, send them with your request:
 - **Type `@`** and choose a file, as in `Add a reset to @rtl/counter.vhd`. A file whose name you
   simply write, such as `counter.vhd`, goes along too if it fits in the message and only one file
   has that name.
-- **Select code** and press Ctrl+L, or right-click and choose "Ask the assistant about these
-  lines". Without a selection the whole file is meant.
+- **Select code** and press Ctrl+L, or right-click and choose **Ask the assistant about this**.
+  With no selection, the assistant receives the whole file if it fits.
 - **Right-click a file** in the list and choose "Send along with the request".
 
 What will be sent is shown above the box, with an × to leave it out. If a file is too long for one
@@ -83,8 +107,20 @@ approve can do anything you can, so read them first.
 
 ## Chats and tabs
 
-Files and chats share one row of tabs. **+** adds a code window or a browser window with one of
-your websites, × closes a tab, and tabs can be dragged into another order.
+The view bar switches between **Code**, **Browser** and **Debug log**. Code and Browser
+each show their own tabs. Use **+** to open another tab. Drag tabs into a different order,
+and close one by middle-clicking it or clicking **×**.
+
+| Action | Shortcut |
+| --- | --- |
+| Switch to Code, Browser or Debug log | Ctrl+1, Ctrl+2 or Ctrl+3 |
+| Go back or forward in your view history | Alt+Left or Alt+Right |
+| Open a project or a file | Ctrl+Shift+O or Ctrl+O |
+| Close the current tab or reopen a closed file | Ctrl+W or Ctrl+Shift+T |
+| Show or hide Project files or Assistant | Ctrl+B or Ctrl+Shift+B |
+| Zoom the editor or reset to 100% | Ctrl+mouse wheel or Ctrl+0 |
+| Open settings | Ctrl+, |
+| Show help | F1 |
 
 - **Code tabs** have the name of their file, with a * while it has unsaved changes. A file you open
   gets its own tab, or fills the empty code window you are in. All of them show the same project.
@@ -155,7 +191,7 @@ sometimes get file names wrong, so use the largest one your computer runs well.
 
 ## Signing in
 
-wild-harness never sees or stores passwords, PINs or codes. **Open in**, on the browser tab,
+Bear Harness never sees or stores passwords, PINs or codes. **Open in**, on the browser tab,
 sets where a website is used:
 
 | Open in | What it is | Use it for |
@@ -191,12 +227,12 @@ tried on a real site yet.
 
 ### If your company blocks it
 
-Many companies turn off remote debugging, which the separate window needs; wild-harness says so if
+Many companies turn off remote debugging, which the separate window needs. Bear Harness says so if
 that is the case. Then there are two other ways:
 
 - **My everyday Edge** needs Microsoft's [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm).
   Press Allow in Edge each time it connects. The extension warns that this opens your whole browser
-  to the program, with everything you are signed in to. wild-harness uses only the website's tab.
+  to the program, with everything you are signed in to. Bear Harness uses only the website's tab.
 - **Copy and paste** needs nothing installed. Paste each message into the chat, then copy the reply
   with the website's copy button. A reply that uses a tool is picked up as soon as you copy it.
 
@@ -204,8 +240,8 @@ Ask your IT department before using this with a company website, and don't work 
 
 While the separate window is open, other programs on your computer could connect to it.
 
-**Treat the folder `.wild-harness` in your home folder like a password**: it holds your
-signed-in sessions.
+**Keep your settings folder private.** It holds signed-in browser sessions and local
+[recovery copies](#recovering-unsaved-edits).
 
 ## Compiling and simulating
 
@@ -276,7 +312,7 @@ Enter them under **Settings > MCP servers**, in the format other MCP clients use
 ```
 
 `${NAME}` is replaced by an environment variable. Messages from local servers are written to
-`.wild-harness/logs`. Servers that need a browser (OAuth) sign-in are not supported yet.
+`.bear-harness/logs`. Servers that need a browser (OAuth) sign-in are not supported yet.
 
 ## Editing code
 
@@ -291,13 +327,30 @@ the file list for a new file or folder.
   the cursor.
 - Tab and Shift+Tab also indent the selection. Escape closes the search bar.
 
-Line endings and encoding are kept as they were.
+Drag a file from the current project into Code to open it. The editor preserves line endings
+and encoding. If another program changes the file, you can review the conflict before saving.
+
+### Recovering unsaved edits
+
+If the app closes unexpectedly, open the same project to review its recovery prompt.
+**Restore edits** brings the drafts back as unsaved tabs. **Ask later** keeps them for
+the next time you open the project. Neither action changes your project files.
+
+Bear Harness saves a local recovery copy of the original and edited text about once
+a second while you work. The latest keystrokes may be missing after a crash. These
+copies are stored unencrypted in your settings folder under `recovery` and removed
+when you save or deliberately discard the edits. Treat that folder as private.
+
+Recovery skips filenames the app flags as sensitive, files over the editor's size
+limit and projects containing the recovery folder. Only one window per project
+records drafts. Save your work regularly, especially when the app warns that
+recovery is unavailable.
 
 ## When a website does not work
 
-**+** and then **Debug log** opens a tab that shows what the program did and what it found on the
-page: which parts it knows, how the message was entered, when the reply came, which tools ran, and
-what the website wrote in its console. After a problem, or when you press **Describe page now**, it
+Open **Debug log** with **Ctrl+3** to see which parts of the page the program found,
+how the message was entered, when the reply came, which tools ran and what the website
+wrote in its console. After a problem, or when you press **Describe page now**, it
 also shows how the page is built around the message box and the reply.
 
 **Copy** takes it all, to paste into a bug report. Your messages, the replies, code and file names
@@ -317,6 +370,12 @@ The log is kept in memory only, and is gone when you close the program.
   is not run and the AI is asked to send it in smaller parts. Monaco shows tabs as spaces, so an
   edit to a file with tabs can fail there.
 
+## Fonts
+
+Bear Harness bundles [Inter](src/bear_harness/fonts/Inter-OFL.txt) for the interface and
+[JetBrains Mono NL](src/bear_harness/fonts/JetBrainsMonoNL-OFL.txt) for code. Both use the
+SIL Open Font License.
+
 ## Development
 
 ```
@@ -328,11 +387,11 @@ Do not add `.exe` files to this repository. A feature that needs a program, such
 compiler, must use one the user already has, from the `PATH` or from a path they set.
 
 The window tests use a fake chat site included in `tests/` and need no display. Set
-`WILD_HARNESS_BROWSER` to the path of Edge, Chrome or Chromium to include the separate window, and
+`BEAR_HARNESS_BROWSER` to the path of Edge, Chrome or Chromium to include the separate window, and
 `HCOMP` to the path of `hcomp` to include real simulations.
 
 The interface tests include optional local Gradio and Streamlit chats. Install Gradio
-6.34.0 and Streamlit 1.69.0 in the development environment and set `WH_FRAMEWORKS=1`
+6.34.0 and Streamlit 1.69.0 in the development environment and set `BEAR_HARNESS_FRAMEWORKS=1`
 before running pytest to include them. Each chat requests a file from a temporary
 project and checks that its contents come back. Both use scripted replies on loopback
 and require no model account.

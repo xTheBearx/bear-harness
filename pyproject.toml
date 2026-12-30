@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "wild-harness"
+name = "bear-harness"
 version = "0.1.0"
 description = "A code editor for FPGA projects with an AI that works through chat websites"
 readme = "README.md"
@@ -17,8 +17,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff"]
 
+[project.urls]
+Repository = "https://github.com/xTheBearx/bear-harness"
+Issues = "https://github.com/xTheBearx/bear-harness/issues"
+
 [project.scripts]
-wild-harness = "wild_harness.app:main"
+bear-harness = "bear_harness.app:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -34,4 +38,4 @@ select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["UP031"]  # the style sheet is full of braces, so % formatting is clearer there
 
 [tool.ruff.lint.per-file-ignores]
-"src/wild_harness/highlight.py" = ["E501"]
+"src/bear_harness/highlight.py" = ["E501"]

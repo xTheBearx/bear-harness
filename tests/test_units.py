@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 from conftest import FakeUI
 
-from wild_harness.agent import Agent, shares, shorten
-from wild_harness.attach import Part, matches, mentioned
-from wild_harness.chat import same_answer
-from wild_harness.driver import EXTENSION, BrowserError, find_extension, refuse_if_blocked
-from wild_harness.mcp_client import McpTools
-from wild_harness.protocol import (
+from bear_harness.agent import Agent, shares, shorten
+from bear_harness.attach import Part, matches, mentioned
+from bear_harness.chat import same_answer
+from bear_harness.driver import EXTENSION, BrowserError, find_extension, refuse_if_blocked
+from bear_harness.mcp_client import McpTools
+from bear_harness.protocol import (
     ATTACHED,
     GO_ON,
     IN_PANEL,
@@ -26,9 +26,9 @@ from wild_harness.protocol import (
     prose,
     unread,
 )
-from wild_harness.sites import Site, SiteError, load_site, site_names
-from wild_harness.tools import Change, ProjectTools, ToolError, check_args, file_filter, fit, tidy
-from wild_harness.ui import clean
+from bear_harness.sites import Site, SiteError, load_site, site_names
+from bear_harness.tools import Change, ProjectTools, ToolError, check_args, file_filter, fit, tidy
+from bear_harness.ui import clean
 
 
 def test_parse_sections_keep_text_exactly():
@@ -366,7 +366,7 @@ async def test_search_with_patterns_files_and_context(project):
 
 
 async def test_a_pattern_that_never_ends_is_stopped(project, monkeypatch):
-    monkeypatch.setattr("wild_harness.tools.SEARCH_TIME", 2)
+    monkeypatch.setattr("bear_harness.tools.SEARCH_TIME", 2)
     (project / "a.txt").write_text("a" * 60 + "!\n")
     with pytest.raises(ToolError, match="too long"):
         await ProjectTools(project, FakeUI()).search_files("(a+)+$", regex=True)
@@ -423,7 +423,7 @@ class FakeChat:
         self.rested = True
 
     async def wait_reply(self):
-        from wild_harness.chat import Reply
+        from bear_harness.chat import Reply
 
         if isinstance(self.replies[0], Reply):
             return self.replies.pop(0)
@@ -536,7 +536,7 @@ def test_text_the_page_did_not_show_is_never_used():
 
 
 async def test_an_answer_in_a_panel_or_partly_shown_is_asked_for_once(project):
-    from wild_harness.chat import Reply
+    from bear_harness.chat import Reply
 
     for reply, message, problem in (
         (Reply("Here it is.", [], panel="entity a is"), IN_PANEL, "Turn that feature off"),
@@ -570,7 +570,7 @@ def test_a_touched_up_answer_is_not_a_new_one():
 
 
 def test_debug_log_is_tidy():
-    from wild_harness.record import Log, first_sentence
+    from bear_harness.record import Log, first_sentence
 
     log = Log()
     log.project = "/work/secret plans"

@@ -58,7 +58,7 @@ class FakeUI:
 
 @pytest.fixture(autouse=True)
 def harness_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("WILD_HARNESS_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("BEAR_HARNESS_HOME", str(tmp_path / "home"))
 
 
 @pytest.fixture
