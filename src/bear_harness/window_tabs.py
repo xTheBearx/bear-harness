@@ -37,6 +37,8 @@ class WorkspaceMixin:
         box.setText(f"Bear Harness {package_version()}")
         box.setInformativeText(
             "An FPGA code editor with an AI assistant.\n\n"
+            "Free software under the GNU GPL, version 3, without any "
+            "warranty.\n\n"
             "Inter and JetBrains Mono NL use the SIL Open Font License."
         )
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
