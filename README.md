@@ -434,6 +434,14 @@ Bear Harness bundles [Inter](src/bear_harness/fonts/Inter-OFL.txt) for the inter
 [JetBrains Mono NL](src/bear_harness/fonts/JetBrainsMonoNL-OFL.txt) for code. Both use the
 SIL Open Font License.
 
+## Licence
+
+Copyright (C) 2026 xTheBearx and contributors
+
+Bear Harness is free software under the [GNU General Public License, version 3](LICENSE). It comes
+without any warranty. If you distribute the program, you must also offer its source code under the
+same licence.
+
 ## Development
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the development environment, tests,
