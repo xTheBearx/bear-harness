@@ -27,9 +27,9 @@ class AgentsMixin:
         self.page_windows: dict[Page, PageWindow] = {}
         self.setup: SetupWindow | None = None
         self._start_api()
+        # Problems are told once there is a chat to show them in.
         self.team, problem = load_team()
-        if problem:
-            self.assistant.add_problem(problem, False)
+        self._start_problems = [problem] if problem else []
 
     def _names(self, besides: AgentProfile | None = None) -> set[str]:
         known = [p.agent for p in self.browser.pages() if p.agent] + self.team
