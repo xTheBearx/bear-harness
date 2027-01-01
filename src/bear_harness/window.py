@@ -89,6 +89,8 @@ class MainWindow(
         self._fill_projects()
         self._fill_sites()
         self._open_first()
+        for problem in self._start_problems:
+            self.assistant.add_problem(problem, False)
         self._update_tabs()
         self._show_place()
         if self.saved.value("agents/open", False, type=bool):
