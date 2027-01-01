@@ -194,23 +194,19 @@ class ChangesCard(QFrame):
 
 
 class Conversation(QScrollArea):
+    """One chat: what was said, and what it waits for."""
+
     def __init__(self) -> None:
         super().__init__()
+        self.busy = False
+        self.approval = None  # the open Approval
+        self.cards: dict[str, QWidget] = {}  # questions that are still open
+        self.hint = ""  # what the user must do on the page
+        self.news = ""  # how a turn ended that the user has not seen: ✓ or ✕
+        self.copied = ""  # the message the user is to paste into the website
+        self.returned: tuple[str, list] | None = None  # a request not sent
         self.setAccessibleName("Conversation")
-        self.lines = QVBoxLayout()
-        self.lines.setContentsMargins(0, 0, S["gap"], 0)
-        self.lines.setSpacing(S["gap-group"])
-        self.empty = label(
-            "This chat is empty. Type a request below to start.", dim=True
-        )
-        self.empty.setWordWrap(True)
-        self.lines.addWidget(self.empty)
-        self.lines.addStretch(1)
-        inner = QWidget(objectName="log")
-        inner.setLayout(self.lines)
-        self.setWidgetResizable(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setWidget(inner)
+        self._lay_out()
         # Stay at the end while things are added, unless the user scrolls back.
         self._follow = True
         bar = self.verticalScrollBar()
@@ -227,6 +223,43 @@ class Conversation(QScrollArea):
         self.empty.hide()
         self.lines.insertWidget(self.lines.count() - 1, widget)
         QTimer.singleShot(30, self, self._to_end)
+
+    def _lay_out(self) -> None:
+        self.lines = QVBoxLayout()
+        self.lines.setContentsMargins(0, 0, S["gap"], 0)
+        self.lines.setSpacing(S["gap-group"])
+        self.empty = label(
+            "This chat is empty. Type a request below to start.", dim=True
+        )
+        self.empty.setWordWrap(True)
+        self.lines.addWidget(self.empty)
+        self.lines.addStretch(1)
+        inner = QWidget(objectName="log")
+        inner.setLayout(self.lines)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(inner)
+
+    @property
+    def waits(self) -> bool:
+        """Whether nothing more happens without the user."""
+        return bool(self.cards or self.hint or self.news == "✕")
+
+    @property
+    def sign(self) -> str:
+        """The state for the tab. Nothing stands for an idle chat."""
+        if self.cards or self.hint:
+            return "⚠"
+        return "◐" if self.busy else self.news
+
+    def put_card(self, kind: str, card: QWidget | None) -> None:
+        """Show a question in the place of the last one of its kind."""
+        if old := self.cards.pop(kind, None):
+            old.hide()
+            old.deleteLater()
+        if card:
+            self.cards[kind] = card
+            self.add(card)
 
     def _to_end(self) -> None:
         if self._follow:

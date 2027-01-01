@@ -30,6 +30,7 @@ from .protocol import (
     unread,
 )
 from .record import note
+from .seen_files import SeenFiles
 from .tools import ProjectTools, ToolError
 
 MAX_STEPS = 25
@@ -44,9 +45,12 @@ class Agent(RequestBuilder, AgentTools):
     project: Path
     ui: Any
     hdl: InitVar[HdlSettings | None] = None
+    seen: InitVar[SeenFiles | None] = None
 
-    def __post_init__(self, hdl: HdlSettings | None) -> None:
-        self.files = ProjectTools(self.project, self.ui)
+    def __post_init__(
+        self, hdl: HdlSettings | None, seen: SeenFiles | None
+    ) -> None:
+        self.files = ProjectTools(self.project, self.ui, seen)
         self.tools = {t.name: t for t in self.files.all()}
         self._register_output()
         self.sent = (

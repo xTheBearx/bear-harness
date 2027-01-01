@@ -1,4 +1,8 @@
-"""Assistant turns, file updates, undo and clipboard handoff."""
+"""Turns of the chats, file updates, undo and clipboard handoff.
+
+What the backend says of a chat ends with its driver. Only the chat in front may
+change the view or the status.
+"""
 
 from __future__ import annotations
 
@@ -8,12 +12,13 @@ from PySide6.QtGui import QGuiApplication
 
 from .assistant import ChangesCard
 from .backend import Approval
+from .driver import Driver
 from .editor_io import Source
 from .tools import Change
 
 
 class TurnMixin:
-    """Coordinate the active assistant turn with the editor and backend."""
+    """Coordinate the turns with the editor and backend."""
 
     def send(self, text: str) -> None:
         if self.git.writing or self.git.conflict.dirty():
@@ -28,13 +33,25 @@ class TurnMixin:
             return
         self.assistant.ask.clear()
         self.assistant.add_you(text)
-        self._working(
-            True
-        )  # at once, so the tab cannot be changed before the turn starts
-        self.backend.send(text, self.assistant.take_parts())
+        driver = self._chat.driver
+        # At once, so the tab cannot be closed before the turn starts.
+        self._working(True, driver)
+        self.backend.send(text, self.assistant.take_parts(), driver)
 
-    def _unsent(self, text: str, parts: list) -> None:
+    def stop(self) -> None:
+        self.backend.stop(self._chat.driver)
+
+    def _unsent(self, text: str, parts: list, driver=None) -> None:
         """Give a request back that did not reach the website."""
+        if talk := self._talk(driver):
+            talk.returned = (text, parts)
+            self._take_back()
+
+    def _take_back(self) -> None:
+        talk = self._chat.conversation
+        if not talk.returned:
+            return
+        (text, parts), talk.returned = talk.returned, None
         if not self.assistant.ask.toPlainText():
             self.assistant.ask.setPlainText(text)
         for part in parts:
@@ -46,58 +63,81 @@ class TurnMixin:
             and not self.git.writing
             and not self.git.conflict.dirty()
         ):
-            self._working(True)
-            self.backend.read_again()
+            self._working(True, self._chat.driver)
+            self.backend.read_again(self._chat.driver)
 
-    def _working(self, busy: bool) -> None:
-        self._busy = busy
-        self.assistant.set_busy(busy)
+    def _working(self, busy: bool, driver: Driver | None = None) -> None:
+        if not (talk := self._talk(driver)):
+            return
+        self.assistant.set_busy(busy, talk)
+        talk.hint = ""
+        if busy:
+            talk.news = ""
+        elif not self._in_front(driver):
+            talk.news = talk.news or "✓"
         self.git.update_actions()
         if not busy and self.git.active:
             self.git.refresh()
-        editor, browser = self.editor, self.browser
-        for widget in (
-            editor.projects,
-            editor.browse,
-            browser.sites,
-            browser.add,
-            browser.place,
-            browser.retry,
-            self.settings,
-        ):
-            widget.setEnabled(not busy)
-        self.tabs.lock(
-            p for p in browser.pages() if busy and p is not self._chat
-        )
-        self._replacements.clear()
+        if not self.agents_busy:
+            self._replacements.clear()
+        self._show_work()
         self.editor.refresh_files_async()
-        if busy:
-            self._say("Waiting for the AI")
-        else:
-            self._check()
+        if self._in_front(driver):
+            self._say_turn() if busy else self._check()
 
-    def _did(self, text: str, result: str, ok: bool) -> None:
-        self.assistant.add_did(text, result, ok)
+    def _said(self, text: str, driver: Driver | None = None) -> None:
+        if talk := self._talk(driver):
+            self.assistant.add_said(text, talk)
+
+    def _failed(self, text: str, can_read: bool, driver=None) -> None:
+        if talk := self._talk(driver):
+            self.assistant.add_problem(text, can_read, talk)
+            if not self._in_front(driver):
+                talk.news = "✕"
+                self._show_work()
+
+    def _hinted(self, text: str, driver: Driver | None = None) -> None:
+        if (talk := self._talk(driver)) and talk.busy:
+            talk.hint = text
+            self._show_work()
+        if self._in_front(driver):
+            self._say(text)
+
+    def _did(self, text: str, result: str, ok: bool, driver=None) -> None:
+        if talk := self._talk(driver):
+            self.assistant.add_did(text, result, ok, talk)
         self.editor.refresh_files_async()
 
-    def _asked(self, approval: Approval) -> None:
-        self.assistant.show()
+    def _asked(self, approval: Approval, driver: Driver | None = None) -> None:
+        if self._in_front(driver):
+            self.assistant.show()
+            self._present(approval)
+            self._say_turn()
+        elif talk := self._talk(driver):
+            self.assistant.show_approval(approval, "", talk)
+        self._show_work()
+
+    def _present(self, approval: Approval, front: bool = True) -> None:
+        """Ask in the chat in front, beside the proposed text."""
         summary = ""
         if approval.change:
-            view = self.editor.show_diff(*approval.change)
+            view = self.editor.show_diff(*approval.change, front=front)
             summary = (
                 f"{view.added} added, {view.removed} removed. Shown in the "
                 f"editor."
             )
         self.assistant.show_approval(approval, summary)
-        self._say("Waiting for your approval")
 
-    def _answered(self) -> None:
-        self.editor.close_diff()
-        self.assistant.close_approval()
-        self._say("Waiting for the AI")
+    def _answered(self, driver: Driver | None = None) -> None:
+        if self._in_front(driver):
+            self.editor.close_diff()
+        if talk := self._talk(driver):
+            self.assistant.close_approval(talk)
+            self._show_work()
+        if self._in_front(driver):
+            self._say_turn()
 
-    def _files_changed(self, changes: list[Change]) -> None:
+    def _files_changed(self, changes: list[Change], driver=None) -> None:
         for change in changes:
             if not (pending := self._replacements.pop(change.path, None)):
                 continue
@@ -112,7 +152,8 @@ class TurnMixin:
                     editor.load(Source.from_bytes(change.after))
                 except OSError as exc:
                     self.editor.warn(str(exc))
-        self.assistant.add_changes(changes)
+        if talk := self._talk(driver):
+            self.assistant.add_changes(changes, talk)
 
     def _allow(self, approval: Approval) -> None:
         if self._may_replace(approval):
@@ -154,7 +195,9 @@ class TurnMixin:
         except OSError as e:
             self.editor.warn(str(e))
         card.refresh()
-        self.backend.switched([c for c in changes if c in done])
+        self.backend.switched(
+            [c for c in changes if c in done], self._chat.driver
+        )
 
     def _confirm_switch(self, changes, verb):
         newer = ", ".join(c.name for c in changes if self._newer(c))
@@ -164,42 +207,56 @@ class TurnMixin:
             f"{verb} anyway",
         )
 
-    def _press_send(self, wanted: bool, name: str) -> None:
-        self.assistant.show_press_send(wanted, name)
+    def _press_send(self, wanted: bool, name: str, driver=None) -> None:
+        if not (talk := self._talk(driver)):
+            return
+        talk.hint = ""
+        self.assistant.show_press_send(wanted, name, talk)
+        self._show_work()
+        if not self._in_front(driver):
+            return
         if wanted:
             self.show_chat()
             what = f'"{name}"' if name else "send"
             self._say(f"Waiting for you to press {what} on the page")
         else:
-            self._say("Waiting for the AI")
+            self._say_turn()
 
     # --- copy and paste -----------------------------------------------------
 
-    def _copy(self, text: str) -> None:
-        self._copied = text
-        QGuiApplication.clipboard().setText(text)
+    def _copy(self, text: str, driver: Driver | None = None) -> None:
+        """Hand a message to the user. One of a chat that is not in front waits
+        until it is, and leaves the clipboard alone."""
+        if talk := self._talk(driver):
+            talk.copied = text
+        if self._in_front(driver):
+            QGuiApplication.clipboard().setText(text)
 
-    def _want_copied(self, wanted: bool) -> None:
-        self.assistant.show_copied(wanted)
-        changed = QGuiApplication.clipboard().dataChanged
-        if wanted:
-            self._say("Waiting for you to copy the AI's reply")
-            changed.connect(self._clipboard_changed)
-        else:
-            changed.disconnect(self._clipboard_changed)
+    def _want_copied(self, wanted: bool, driver: Driver | None = None) -> None:
+        if not (talk := self._talk(driver)):
+            return
+        self.assistant.show_copied(wanted, talk)
+        self._show_work()
+        if wanted and self._in_front(driver):
+            self._say_turn()
 
     def _clipboard_changed(self) -> None:
         # A finished tool call can only be the reply. Anything else waits for
         # the button.
+        if self._closing or not self._chat:
+            return
+        if "copy" not in self._chat.conversation.cards:
+            return
         text = QGuiApplication.clipboard().text()
         if "@@tool" in text and re.search(r"(?m)^\W*@@end", text):
             self._use_copied(False)
 
     def _use_copied(self, asked: bool) -> None:
         text = QGuiApplication.clipboard().text()
-        own, found = ("".join(t.split()) for t in (self._copied, text))
+        own = self._chat.conversation.copied
+        own, found = ("".join(t.split()) for t in (own, text))
         if found and not (own and own[:200] in found):
-            self.backend.use_copied(text)
+            self.backend.use_copied(text, self._chat.driver)
         elif asked:
             self.assistant.add_problem(
                 "Copy the AI's reply on the website first.", False

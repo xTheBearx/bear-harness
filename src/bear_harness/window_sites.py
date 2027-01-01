@@ -89,6 +89,7 @@ class SiteTabsMixin:
         """Let the assistant work in this chat."""
         if page is self._chat:
             return
+        self.editor.close_diff()
         self._chat, self.report = page, {}
         site = self.site
         self.browser.show_page(page, site.open_in if site else "")
@@ -98,6 +99,7 @@ class SiteTabsMixin:
             self.saved.setValue("site", site.name)
         self.backend.set_site(site, page.driver)
         self._check()
+        self._resume_view()
 
     def _load(self, name: str) -> Site | None:
         try:
@@ -169,23 +171,23 @@ class SiteTabsMixin:
         self._replace(keep, site)
 
     def new_chat(self) -> None:
-        if self._busy or not self.site:
+        if not self.site:
             return
         if away := self._away(self.site.name):
+            if away.conversation.busy:
+                return
             old, away.conversation = (
                 away.conversation,
                 self.assistant.open_conversation(),
             )
             self.assistant.close_conversation(old)
-            self._working(True)
-            self.backend.new_window_tab()
+            self._working(True, away.driver)
+            self.backend.new_window_tab(away.driver)
         else:
             self._go_to(self._open(self.site))
 
     def add_browser(self, name: str) -> None:
         """Add a browser window and go to it."""
-        if self._busy:
-            return
         self._fill_sites()
         if away := self._away(name):
             self.tabs.choose(away)
@@ -194,7 +196,7 @@ class SiteTabsMixin:
             self.tabs.choose(self._open(site))
 
     def close_chat(self, page: WebTab | AwayTab) -> None:
-        if self._busy:
+        if page.conversation.busy:
             return
         rest = [p for p in self.browser.pages() if p is not page]
         if not rest:

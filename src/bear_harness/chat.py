@@ -42,7 +42,6 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         self.ui = ui
         self._baseline: tuple[int, str] = (0, "")
         self._waiting = False  # a message was sent and its reply not yet read
-        self._last_send = 0.0
         self._message = ""
         self._sent: list[str] = []  # Start of each message in this chat.
         self._resting: str | None = None  # Last reply once the turn ends.

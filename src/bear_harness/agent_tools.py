@@ -203,7 +203,7 @@ class AgentTools:
         try:
             self._check_call(call)
             if call.name in self.mcp.tools:
-                result = await self.mcp.call(call.name, call.args)
+                result = await self.mcp.call(call.name, call.args, self.ui)
                 note("tool", f"MCP {call.name}: {len(result)} characters")
                 self.ui.activity(describe(call), result)
                 return result

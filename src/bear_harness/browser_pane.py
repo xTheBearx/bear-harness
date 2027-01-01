@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLineEdit,
     QSizePolicy,
+    QStackedLayout,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -63,8 +64,12 @@ DRIVERS = {
 class AwayTab(QWidget):
     """The tab of a chat that is not shown in this window."""
 
+    conversation = None  # what the Assistant shows for this chat
+
     def __init__(self, site: Site | None) -> None:
-        super().__init__()
+        super().__init__(objectName="centre")
+        # A page at work may be behind this one.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.site_name = site.name if site else ""
         self.driver = DRIVERS[site.open_in](site) if site else None
         words = label(
@@ -167,6 +172,10 @@ class BrowserPane(QWidget):
 
     def _layout(self, strip):
         self.views = QStackedWidget(objectName="centre")
+        # Covered pages can stay visible, see keep_running.
+        self.views.layout().setStackingMode(
+            QStackedLayout.StackingMode.StackAll
+        )
         self.views.setAttribute(
             Qt.WidgetAttribute.WA_StyledBackground
         )  # the editor is behind it
@@ -242,6 +251,11 @@ class BrowserPane(QWidget):
     def web(self) -> WebTab | None:
         return self.chat if isinstance(self.chat, WebTab) else None
 
+    @property
+    def away(self) -> bool:
+        """Whether the chat in front is in a window of its own."""
+        return isinstance(self.chat, AwayTab)
+
     def open(
         self, site: Site | None, on_close, after: QWidget | None = None
     ) -> WebTab | AwayTab:
@@ -291,6 +305,15 @@ class BrowserPane(QWidget):
             widget.setVisible(here)
         self.show_address()
         self.address_bar.arrange(self.width())
+
+    def keep_running(self, busy: list[QWidget]) -> None:
+        """Let pages at work paint behind the one in front.
+
+        A hidden browser stops painting, which can interrupt replies on some
+        chat sites. Idle ones are hidden, as they would only cost time.
+        """
+        for page in self.pages():
+            page.setVisible(page is self.chat or page in busy)
 
     def _go(self) -> None:
         if self.web:

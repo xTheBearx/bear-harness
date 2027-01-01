@@ -133,4 +133,4 @@ def test_shutdown_cancels_stalled_server_setup(app, tmp_path, monkeypatch):
     finally:
         backend.close()
         assert backend.wait_closed(timeout=3)
-    assert cancelled.is_set() and not backend._lock.locked()
+    assert cancelled.is_set() and not backend.changing.locked()

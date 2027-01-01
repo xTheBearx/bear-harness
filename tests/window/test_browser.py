@@ -41,23 +41,23 @@ def test_manual_send_and_stop(make, server):
     teach(w, server)
     server.replies += ["Fine.", "late", "Next one."]
     w.send("hello")
-    until(lambda: w.assistant._send_card)
+    until(lambda: w.assistant.conversation.cards.get("send"))
     spin(1)
     assert server.received == [] and w.tabs.page() is w.browser.web
     js(w, "document.querySelector('[type=submit]').click()")
     until(lambda: "Fine." in log_text(w) and not w._busy)
-    assert w.assistant._send_card is None
+    assert "send" not in w.assistant.conversation.cards
 
     server.delay = 2
     w.send("slow")
-    until(lambda: w.assistant._send_card)
+    until(lambda: w.assistant.conversation.cards.get("send"))
     js(w, "document.querySelector('[type=submit]').click()")
     spin(0.8)
     w.assistant.stop_button.click()
     until(lambda: "Stopped." in log_text(w) and not w._busy)
     server.delay = 0
     w.send("again")  # must wait for "late" and not mistake it for the answer
-    until(lambda: w.assistant._send_card)
+    until(lambda: w.assistant.conversation.cards.get("send"))
     js(w, "document.querySelector('[type=submit]').click()")
     until(lambda: "Next one." in log_text(w))
     assert "late" not in log_text(w)
@@ -320,9 +320,11 @@ def test_copy_and_paste(make, server, project):
     clipboard = QApplication.clipboard()
     until(lambda: w.report.get("input") == "found")
     w.send("Change a.vhd")
-    until(lambda: w.assistant._copy_card)
+    until(lambda: w.assistant.conversation.cards.get("copy"))
     assert "Change a.vhd" in clipboard.text()
-    w.assistant.use_button.click()  # nothing new was copied yet
+    w.assistant.conversation.cards[
+        "copy"
+    ].action.click()  # nothing new was copied yet
     assert "Copy the AI's reply" in log_text(w) and w._busy
     clipboard.setText(EDIT)  # a reply with a tool call is taken without a click
     until(lambda: w.assistant.approval)
@@ -332,7 +334,7 @@ def test_copy_and_paste(make, server, project):
     clipboard.setText("All done.")
     spin(0.3)
     assert w._busy
-    w.assistant.use_button.click()
+    w.assistant.conversation.cards["copy"].action.click()
     until(lambda: not w._busy)
     assert "All done." in log_text(w) and "~~~~" not in log_text(w)
     assert server.received == []

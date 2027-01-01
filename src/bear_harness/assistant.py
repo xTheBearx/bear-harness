@@ -51,11 +51,6 @@ class AssistantPanel(PromptsMixin, QFrame):
 
     def __init__(self) -> None:
         super().__init__(objectName="assistant")
-        self.approval: Approval | None = None
-        self._card: QWidget | None = None
-        self._send_card: QWidget | None = None
-        self._copy_card: QWidget | None = None
-        self._busy = False
         self._problem = ""
         self.parts: list[Part] = []  # what goes along with the next request
 
@@ -111,19 +106,36 @@ class AssistantPanel(PromptsMixin, QFrame):
 
     # --- conversation -------------------------------------------------------
 
-    def _add(self, widget: QWidget) -> QWidget:
-        self.conversations.currentWidget().add(widget)
-        return widget
+    @property
+    def conversation(self) -> Conversation | None:
+        """The one in front."""
+        return self.conversations.currentWidget()
+
+    @property
+    def approval(self) -> Approval | None:
+        return self.conversation.approval if self.conversation else None
+
+    @property
+    def allow_button(self) -> QWidget:
+        return self.conversation.cards["approval"].action
+
+    @property
+    def _busy(self) -> bool:
+        return bool(self.conversation and self.conversation.busy)
+
+    def _add(self, widget: QWidget, to: Conversation | None = None) -> None:
+        (to or self.conversation).add(widget)
 
     def open_conversation(self) -> Conversation:
         """Start an empty conversation and show it."""
         conversation = Conversation()
         self.conversations.addWidget(conversation)
-        self.conversations.setCurrentWidget(conversation)
+        self.show_conversation(conversation)
         return conversation
 
     def show_conversation(self, conversation: Conversation) -> None:
         self.conversations.setCurrentWidget(conversation)
+        self._refresh()
 
     def close_conversation(self, conversation: Conversation) -> None:
         self.conversations.removeWidget(conversation)
@@ -142,10 +154,10 @@ class AssistantPanel(PromptsMixin, QFrame):
     def add_you(self, text: str) -> None:
         self._add(self._boxed("you", TextBlock(text)))
 
-    def add_said(self, text: str) -> None:
-        self._add(TextBlock(text))
+    def add_said(self, text: str, to: Conversation | None = None) -> None:
+        self._add(TextBlock(text), to)
 
-    def add_did(self, text: str, result: str, ok: bool) -> None:
+    def add_did(self, text: str, result: str, ok: bool, to=None) -> None:
         line = QWidget()
         words = TextBlock(
             clean(text) if ok else f"{clean(text)}: {clean(result)[:300]}"
@@ -153,7 +165,7 @@ class AssistantPanel(PromptsMixin, QFrame):
         line.setLayout(row(self._result(ok), words))
         preview = html.escape(clean(result)[:1500]).replace("\n", "<br>")
         line.setToolTip(f"<p>{preview}</p>")
-        self._add(line)
+        self._add(line, to)
 
     @staticmethod
     def _result(ok: bool):
@@ -163,7 +175,7 @@ class AssistantPanel(PromptsMixin, QFrame):
         mark.setAlignment(Qt.AlignmentFlag.AlignTop)
         return mark
 
-    def add_problem(self, text: str, can_read: bool) -> None:
+    def add_problem(self, text: str, can_read: bool, to=None) -> None:
         line = QWidget()
         layout = QVBoxLayout(line)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -173,18 +185,19 @@ class AssistantPanel(PromptsMixin, QFrame):
             layout.addLayout(
                 row(button("Read latest reply", self.read_again.emit), None)
             )
-        self._add(line)
+        self._add(line, to)
 
-    def add_changes(self, changes: list[Change]) -> None:
+    def add_changes(self, changes: list[Change], to=None) -> None:
         card = ChangesCard(changes)
         card.switch.connect(lambda which: self.switch.emit(card, which))
-        self._add(card)
+        self._add(card, to)
 
     # --- request box ----------------------------------------------------------
 
-    def set_busy(self, busy: bool) -> None:
-        self._busy = busy
-        for card in self.findChildren(ChangesCard):
+    def set_busy(self, busy: bool, to: Conversation | None = None) -> None:
+        to = to or self.conversation
+        to.busy = busy
+        for card in to.findChildren(ChangesCard):
             card.setEnabled(not busy)
         self._refresh()
 
@@ -204,12 +217,6 @@ class AssistantPanel(PromptsMixin, QFrame):
         self.stop_button.setEnabled(self._busy)
         self.stop_button.setToolTip(
             "Stop this request" if self._busy else "No request is running."
-        )
-        self.reset.setEnabled(not self._busy)
-        self.reset.setToolTip(
-            "Wait for a reply or press Stop."
-            if self._busy
-            else "Start a new chat"
         )
         self.ask.setPlaceholderText(
             "Or type what to do instead, and press Send"

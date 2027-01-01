@@ -1,4 +1,4 @@
-"""The background thread: runs the AI's turn, MCP servers and the browser logic.
+"""The background thread: runs the chats, MCP servers and the browser logic.
 
 The window calls the public methods; answers come back as Qt signals.
 """
@@ -11,8 +11,6 @@ import itertools
 import threading
 from pathlib import Path
 
-from .agent import Agent
-from .backend_bridge import Approval as Approval
 from .backend_bridge import BackendBridge
 from .chat import Chat
 from .driver import (
@@ -26,6 +24,8 @@ from .hdl import HdlSettings, has_server, program_version
 from .mcp_client import McpTools
 from .paste import PasteChat, PasteDriver
 from .record import note
+from .runner import Approval as Approval
+from .runner import Runner, Workspace
 from .sites import Site, home
 from .tools import ToolError
 
@@ -35,17 +35,14 @@ class Backend(BackendBridge):
 
     def __init__(self) -> None:
         super().__init__()
-        self.chat: Chat | None = None
-        self.agent: Agent | None = None
+        self.current: Runner | None = None  # the chat in front
+        self.workspace: Workspace | None = None
         self.mcp: McpTools | None = None
         self.show_outlines = True
         self._ids = itertools.count(1)
-        self._always: set[str] = set()
-        self._pending: tuple[int, asyncio.Future] | None = None
-        self._turn: asyncio.Task | None = None
         self._pick: asyncio.Task | None = None
         self._watch: asyncio.Task | None = None
-        self._chats: dict[Driver, Chat] = {}  # one for each browser tab
+        self._runners: dict[Driver | None, Runner] = {}  # one for each tab
         self._opening: tuple[asyncio.Task, Driver] | None = None
         self._mcp_task: asyncio.Task | None = None
         self._mcp_stop = asyncio.Event()
@@ -53,18 +50,33 @@ class Backend(BackendBridge):
         self._requests: dict[
             asyncio.Task, bool
         ] = {}  # task -> already closing a driver
-        self._lock = asyncio.Lock()
+        self.changing = asyncio.Lock()  # of tab, site or project
         self.loop = asyncio.new_event_loop()
         self._thread = threading.Thread(
             target=self._run, name="harness", daemon=True
         )
         self._thread.start()
 
+    @property
+    def chat(self) -> Chat | None:
+        return self.current.chat if self.current else None
+
+    def next_id(self) -> int:
+        return next(self._ids)
+
+    def runner(self, driver: Driver | None) -> Runner:
+        """The one for a tab. None stands for what belongs to no tab."""
+        if driver not in self._runners:
+            self._runners[driver] = Runner(self, driver)
+        return self._runners[driver]
+
     # Worker tasks
 
     async def _set_project(self, project: Path) -> None:
-        async with self._lock:
-            self.agent = None
+        async with self.changing:
+            self.workspace = None
+            for runner in self._runners.values():
+                runner.renew()
             await self._stop_servers()
             hdl, version, server = await asyncio.to_thread(self._find_hcomp)
             await self._connect_servers(project, server)
@@ -79,8 +91,7 @@ class Backend(BackendBridge):
                 f"{len(self.mcp.tools)} tools, "
                 f"{version or 'no hcomp'}",
             )
-            self._always.clear()
-            self.agent = Agent(self.chat, self.mcp, project, self, hdl)
+            self.workspace = Workspace(project, self.mcp, hdl)
 
     async def _connect_servers(self, project: Path, server: str) -> None:
         ready = self.loop.create_future()
@@ -110,7 +121,7 @@ class Backend(BackendBridge):
         try:
             version = program_version(settings.hcomp)
         except ValueError as e:
-            self.error(
+            self.fail(
                 f"VHDL and Verilog are not checked: {e} See HDL tools in "
                 f"Settings."
             )
@@ -129,7 +140,8 @@ class Backend(BackendBridge):
         hcomp: str,
     ) -> None:
         # MCP connections must be opened and closed by the same task.
-        async with McpTools(home() / "mcp.json", project, self, hcomp) as mcp:
+        ui = self.runner(None)
+        async with McpTools(home() / "mcp.json", project, ui, hcomp) as mcp:
             ready.set_result(mcp)
             await stop.wait()
 
@@ -144,64 +156,76 @@ class Backend(BackendBridge):
             await self._cancel(
                 self._opening[0]
             )  # it may be waiting for the user
-        async with self._lock:
+        async with self.changing:
             await self._cancel(self._watch)
-            self.chat = None
+            self.current = None
             if site is None or driver is None:
                 return
-            if driver not in self._chats:
-                if site.open_in == "extension":
-                    self.hint("Press Allow in your browser to connect")
-                self._opening = (asyncio.current_task(), driver)
-                try:
-                    await driver.start()
-                finally:
-                    self._opening = None
-                kind = PasteChat if isinstance(driver, PasteDriver) else Chat
-                self._chats[driver] = kind(site, driver, self)
-            self.chat = self._chats[driver]
-            self.chat.site = site  # another tab may have learned more about it
-            self.chat.note(f"now in use, open in {site.open_in}")
+            runner = self.runner(driver)
+            if not runner.chat:
+                await self._open_chat(runner, site)
+            self.current = runner
+            if not runner.turn:
+                # Another tab may have learned more about the site.
+                runner.chat.site = site
+            runner.chat.note(f"now in use, open in {site.open_in}")
             await self._watch_chat()
+
+    async def _open_chat(self, runner: Runner, site: Site) -> None:
+        driver = runner.driver
+        if site.open_in == "extension":
+            runner.hint("Press Allow in your browser to connect")
+        self._opening = (asyncio.current_task(), driver)
+        try:
+            await driver.start()
+        finally:
+            self._opening = None
+        kind = PasteChat if isinstance(driver, PasteDriver) else Chat
+        runner.chat = kind(site, driver, runner)
 
     async def _forget(self, driver: Driver) -> None:
         if self._opening and self._opening[1] is driver:
             await self._cancel(self._opening[0])
-        async with self._lock:
-            if chat := self._chats.pop(driver, None):
-                if chat is self.chat:
+        async with self.changing:
+            runner = self._runners.pop(driver, None)
+            if runner and runner.chat:
+                if runner is self.current:
                     await self._cancel(self._watch)
-                    self.chat = None
+                    self.current = None
                 await driver.close()
 
     async def _watch_chat(self) -> None:
         await self._cancel(self._watch)
-        self._watch = asyncio.create_task(self._watching(self.chat))
+        self._watch = asyncio.create_task(self._watching(self.current))
 
     async def _update_site(self, site: Site) -> None:
-        async with self._lock:
-            if self.chat and self.chat.site.name == site.name:
-                self.chat.site = site
-                if isinstance(self.chat.driver, WindowDriver):
-                    self.chat.driver.site = site
+        async with self.changing:
+            for chat in filter(None, (r.chat for r in self._runners.values())):
+                if chat.site.name != site.name:
+                    continue
+                chat.site = copy.deepcopy(site)
+                if isinstance(chat.driver, WindowDriver):
+                    chat.driver.site = chat.site
 
-    async def _watching(self, chat: Chat) -> None:
+    async def _watching(self, runner: Runner) -> None:
         """Keep the "found" lights and outlines up to date."""
+        chat = runner.chat
         while True:
             try:
                 await self._survey(chat=chat)
-                if not self._turn and (reply := await chat.later()):
-                    self._submit(
-                        self._start(
-                            lambda reply=reply: self.agent.resume(reply)
-                        )
+                if not runner.turn and (reply := await chat.later()):
+                    self.submit(
+                        runner.run(
+                            lambda reply=reply: runner.agent.resume(reply)
+                        ),
+                        driver=runner.driver,
                     )
             except PageBusy:
                 pass
             except TabClosed:
                 return
             except BrowserError as e:
-                self._fail(str(e))
+                self.fail(str(e), driver=runner.driver)
                 self.surveyed.emit(chat.driver, {"closed": True})
                 return
             await asyncio.sleep(1)
@@ -217,51 +241,6 @@ class Backend(BackendBridge):
             self.site_changed.emit(copy.deepcopy(chat.site))
         await chat.outline(self.show_outlines)
         self.surveyed.emit(chat.driver, report)
-
-    async def _start(self, work) -> None:
-        if self._turn:
-            return
-        self._turn = asyncio.current_task()
-        self.working.emit(True)
-        problem = ""
-        try:
-            await self._prepare_turn()
-            await work()
-        except asyncio.CancelledError:
-            problem = "after Stop"
-            self._fail("Stopped.", True)
-        except BrowserError as e:
-            problem = "after the problem"
-            self._fail(str(e), True)
-        except ToolError:
-            problem = "after the problem"
-            raise
-        finally:
-            self._turn = None
-            note("turn", "over")
-            if problem:
-                self._submit(self._describe_page(problem))
-            if self.agent and (changes := self.agent.files.take_changes()):
-                self.changed.emit(changes)
-            self.working.emit(False)
-
-    async def _prepare_turn(self) -> None:
-        # Finish any change of tab, site or project before the turn starts.
-        async with self._lock:
-            pass
-        if not self.agent or not self.chat:
-            raise BrowserError("The website is not ready yet.")
-        self.agent.chat = self.chat
-
-    async def _describe_page(self, why: str) -> None:
-        """Put in the debug log how the page is built."""
-        if not (chat := self.chat):
-            return
-        try:
-            text = await asyncio.wait_for(chat.sketch(), 8)
-        except (BrowserError, PageBusy, TimeoutError) as e:
-            text = f"not possible: {type(e).__name__}"
-        note("page", f"{chat.site.name}, {why}: {text}")
 
     async def _start_pick(self, part: str) -> None:
         if self._pick or not self.chat:
@@ -288,21 +267,21 @@ class Backend(BackendBridge):
 
     async def _close(self) -> None:
         # Stop work waiting for a Qt page, for a person, or for setup holding
-        # _lock. Do not interrupt a driver already being closed after a tab
+        # the lock. Do not interrupt a driver already being closed after a tab
         # went away.
         for task, cleanup in self._requests.items():
             if not cleanup:
                 task.cancel()
         await self._cancel(self._watch)
         await asyncio.gather(*self._requests, return_exceptions=True)
-        self.chat = None
+        self.current = None
         if self._mcp_task and self.mcp is None:
             self._mcp_task.cancel()  # setup never reached the stop event
         # No more tabs can open. Release separate browser profiles concurrently,
         # so one slow process cannot exhaust the shutdown timeout for all
         # others.
-        drivers = list(self._chats)
-        self._chats.clear()
+        drivers = [r.driver for r in self._runners.values() if r.chat]
+        self._runners.clear()
         results = await asyncio.gather(
             *(driver.close() for driver in drivers),
             self._stop_servers(),

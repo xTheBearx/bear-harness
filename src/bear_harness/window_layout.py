@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QMenu,
     QSplitter,
@@ -47,6 +47,7 @@ class WindowLayoutMixin:
         line = row(
             self.light,
             self.status,
+            self.waiting,
             self.place,
             self.zoom,
             margins=(S["gap-group"], 0, S["gap-group"], 0),
@@ -60,6 +61,10 @@ class WindowLayoutMixin:
     def _commands(self):
         self.light = Dot()
         self.status = Elided("Ready")
+        self.waiting = button("", self.go_to_waiting)
+        self.waiting.setToolTip("Go to the chat that needs you")
+        self.waiting.setProperty("state", "warn")
+        self.waiting.hide()
         self.place = label(dim=True)
         self.zoom = QToolButton(
             toolTip="Reset zoom (Ctrl+0)", accessibleName="Reset zoom"
@@ -142,7 +147,7 @@ class WindowLayoutMixin:
     def _connect_assistant(self, backend) -> None:
         panel_ = self.assistant
         panel_.send.connect(self.send)
-        panel_.stop.connect(backend.stop)
+        panel_.stop.connect(self.stop)
         panel_.switch.connect(self._undo)
         panel_.ask.naming.connect(backend.list_files)
         panel_.new_chat.connect(self.new_chat)
@@ -151,18 +156,22 @@ class WindowLayoutMixin:
         panel_.always.connect(self._always)
         panel_.decline.connect(self._decline)
         panel_.use_copied.connect(lambda: self._use_copied(True))
-        panel_.copy_again.connect(lambda: self._copy(self._copied))
+        panel_.copy_again.connect(
+            lambda: self._copy(self._chat.conversation.copied)
+        )
+        clipboard = QGuiApplication.clipboard()
+        clipboard.dataChanged.connect(self._clipboard_changed)
 
         self._connect_backend(backend, panel_)
 
     def _connect_backend(self, backend, panel_) -> None:
-        backend.said.connect(panel_.add_said)
+        backend.said.connect(self._said)
         backend.did.connect(self._did)
-        backend.failed.connect(panel_.add_problem)
+        backend.failed.connect(self._failed)
         backend.changed.connect(self._files_changed)
         backend.listed.connect(panel_.ask.set_names)
         backend.unsent.connect(self._unsent)
-        backend.hinted.connect(self._say)
+        backend.hinted.connect(self._hinted)
         backend.asked.connect(self._asked)
         backend.answered.connect(self._answered)
         backend.send_wanted.connect(self._press_send)

@@ -176,7 +176,8 @@ class McpTools:
             f"{json.dumps(tool.input_schema)}"
         )
 
-    async def call(self, name: str, args: dict) -> str:
+    async def call(self, name: str, args: dict, ui=None) -> str:
+        """Run a tool once the user of the chat that wants it agrees."""
         client, tool = self.tools[name]
         detail = json.dumps(args, indent=2, ensure_ascii=False)
         # Each Git write can affect a different branch or file. Ask for
@@ -184,7 +185,7 @@ class McpTools:
         git_write = tool.name.startswith("git_") and not (
             tool.annotations and tool.annotations.read_only_hint
         )
-        refusal = await self.ui.approve(
+        refusal = await (ui or self.ui).approve(
             f"Call {name}?", detail, "" if git_write else name
         )
         if refusal:
