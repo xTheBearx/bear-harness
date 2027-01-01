@@ -8,7 +8,12 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from bear_harness.sites import Site, load_site
-from bear_harness.team import AgentProfile, load_team, save_team
+from bear_harness.team import (
+    AgentProfile,
+    load_team,
+    save_team,
+    team_file,
+)
 
 from .support import EDIT, js, spin, until
 from .test_browser import separate_browser as separate_browser
@@ -397,3 +402,14 @@ def test_agent_with_copy_and_paste_needs_no_check(make):
     assert setup.ready and "is ready" in setup.trial.words.text()
     setup.go.click()
     assert rows(w)["reviewer"].send == "You, by hand"
+
+
+def test_damaged_team_file_does_not_stop_the_start(make):
+    team_file().parent.mkdir(parents=True, exist_ok=True)
+    team_file().write_text("{not json")
+    w = make()
+    until(lambda: w._chat)
+    assert (
+        w.team == []
+        and team_file().with_name("agents-unreadable.json").exists()
+    )
