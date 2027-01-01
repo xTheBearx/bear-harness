@@ -15,6 +15,7 @@ from pathlib import Path
 from .edits import closest as closest
 from .edits import fit as fit
 from .file_io import write_bytes
+from .seen_files import SeenFiles
 from .tool_catalog import Tool as Tool
 from .tool_catalog import ToolError as ToolError
 from .tool_catalog import check_args as check_args
@@ -88,9 +89,10 @@ def numbered(name: str, first: int, part: list[str], total: int) -> str:
 
 
 class ProjectTools:
-    def __init__(self, root: Path, ui) -> None:
+    def __init__(self, root: Path, ui, seen: SeenFiles | None = None) -> None:
         self.root = root.resolve()
         self.ui = ui
+        self.seen = seen or SeenFiles()
         self.changes: dict[Path, Change] = {}  # what this turn has done so far
         # Names of the files saved since the last reset.
         self.saved: list[str] = []
@@ -171,6 +173,7 @@ class ProjectTools:
 
     async def read_file(self, path: str, start: int = 1, count: int = 0) -> str:
         name, lines = await self.content(path)
+        self.seen.saw(name, lines)
         first = max(start, 1)
         part = (
             lines[first - 1 : first - 1 + count]
@@ -266,6 +269,7 @@ class ProjectTools:
         if (self._load(full, rel) if full.exists() else None) != before:
             raise ToolError(f"{name} changed in the meantime. Read it again.")
         self._commit_change(full, name, data)
+        self.seen.wrote(name, before, after)
         return f"{name} saved."
 
     def _commit_change(self, full: Path, name: str, data: bytes) -> None:
@@ -315,6 +319,8 @@ class ProjectTools:
         if full.is_dir():
             raise ToolError(f"{rel.as_posix()} is a folder.")
         before = self._load(full, rel) if full.exists() else None
+        if before is not None:
+            self.seen.check(rel.as_posix(), before)
         after = content.replace("\r\n", "\n")
         if after and not after.endswith("\n"):
             after += "\n"
