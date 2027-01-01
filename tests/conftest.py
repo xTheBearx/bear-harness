@@ -10,7 +10,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import keyring
 import pytest
+from fake_api import start_api
+from keyring.backend import KeyringBackend
+
+from bear_harness import api_service
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if hasattr(os, "geteuid") and os.geteuid() == 0:
@@ -66,6 +71,44 @@ class FakeUI:
 @pytest.fixture(autouse=True)
 def harness_home(tmp_path, monkeypatch):
     monkeypatch.setenv("BEAR_HARNESS_HOME", str(tmp_path / "home"))
+
+
+class MemoryStore(KeyringBackend):
+    """A key store that is gone after the test."""
+
+    priority = 5
+
+    def __init__(self):
+        self.keys = {}
+
+    def get_password(self, service, username):
+        return self.keys.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.keys[service, username] = password
+
+    def delete_password(self, service, username):
+        del self.keys[service, username]
+
+
+@pytest.fixture(autouse=True)
+def key_store(monkeypatch):
+    """No test may touch the keys of whoever runs it."""
+    store, before = MemoryStore(), keyring.get_keyring()
+    keyring.set_keyring(store)
+    monkeypatch.setattr("bear_harness.api_keys._held", {})
+    yield store
+    keyring.set_keyring(before)
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """A stand-in for every provider, so that no real one is asked."""
+    httpd = start_api()
+    monkeypatch.setitem(api_service.ADDRESSES, "anthropic", httpd.url)
+    yield httpd
+    httpd.go_on.set()
+    httpd.shutdown()
 
 
 class ChatHandler(BaseHTTPRequestHandler):

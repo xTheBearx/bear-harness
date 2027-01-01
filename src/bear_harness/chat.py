@@ -319,6 +319,9 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
             self.site.reply = ""  # Learn the selector as on a new website.
         return await self._wait_reply(again=True)
 
+    def take_back(self) -> None:
+        """A message did not go out. On a website nothing is left of it."""
+
     def accept_current(self) -> None:
         """Make the next wait_reply() take whatever reply is on the page now."""
         self._as_is = True

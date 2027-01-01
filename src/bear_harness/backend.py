@@ -11,6 +11,7 @@ import itertools
 import threading
 from pathlib import Path
 
+from .api_chat import ApiChat, ApiDriver
 from .backend_bridge import BackendBridge
 from .chat import Chat
 from .driver import (
@@ -181,8 +182,8 @@ class Backend(BackendBridge):
             await driver.start()
         finally:
             self._opening = None
-        kind = PasteChat if isinstance(driver, PasteDriver) else Chat
-        runner.chat = kind(site, driver, runner)
+        kinds = {ApiDriver: ApiChat, PasteDriver: PasteChat}
+        runner.chat = kinds.get(type(driver), Chat)(site, driver, runner)
 
     async def _forget(self, driver: Driver) -> None:
         if self._opening and self._opening[1] is driver:

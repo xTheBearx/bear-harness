@@ -12,16 +12,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .api_about import ApiFacts
 from .send_switch import SendSwitch, send_note
 from .sites import PLACES, Site
 from .team import AgentProfile
-from .theme import S, button, elided, label, refresh_state, row
-
-
-def wrapped(text: str = "", *, dim: bool = True):
-    out = label(text, dim=dim)
-    out.setWordWrap(True)
-    return out
+from .theme import (
+    S,
+    button,
+    elided,
+    label,
+    refresh_state,
+    row,
+    wrapped,
+)
 
 
 class TaskBox(QPlainTextEdit):
@@ -53,6 +56,7 @@ class AboutAgent(QScrollArea):
         self.place = elided()
         self.sender = SendSwitch()
         self.note = wrapped()
+        self.api = ApiFacts()
         self.problem = wrapped(dim=False)
         refresh_state(self.problem, "fail")
         self.problem.hide()
@@ -66,7 +70,7 @@ class AboutAgent(QScrollArea):
         self._lay_out()
 
     def _lay_out(self) -> None:
-        form = QFormLayout()
+        form = self.form = QFormLayout()
         form.setSpacing(S["gap"])
         for title, field in (
             ("Name", self.name),
@@ -82,9 +86,11 @@ class AboutAgent(QScrollArea):
         column.setSpacing(S["gap"])
         column.addLayout(form)
         column.insertWidget(1, self.problem)
-        column.addWidget(label("Who presses send", strong=True))
-        column.addWidget(self.sender)
-        column.addWidget(self.note)
+        self.web = [label("Who presses send", strong=True), self.sender]
+        self.web += [self.note, self.page]
+        for part in self.web[:-1]:
+            column.addWidget(part)
+        column.addWidget(self.api)
         column.addLayout(row(self.page, self.remove, None))
         column.addStretch(1)
         self.setWidgetResizable(True)
@@ -97,12 +103,21 @@ class AboutAgent(QScrollArea):
             self.name.setText(agent.name)
             self.task.setPlainText(agent.task)
             self._edited()
+        for field in (self.site, self.place):
+            self.form.setRowVisible(field, not agent.api)
+        for part in self.web:
+            part.setVisible(not agent.api)
+        self.api.setVisible(bool(agent.api))
+        self.remove.setVisible(agent.kept)
+        if not agent.api:
+            self._show_site(site)
+
+    def _show_site(self, site: Site | None) -> None:
         self.site.setText(site.name if site else "None yet")
         self.place.setText(PLACES[site.open_in] if site else "")
         self.sender.show_site(site)
         self.note.setText(send_note(site))
         self.page.setEnabled(bool(site))
-        self.remove.setVisible(agent.kept)
 
     def show_problem(self, text: str) -> None:
         self.problem.setText(f"✕ {text}")

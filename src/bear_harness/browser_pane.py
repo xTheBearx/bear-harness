@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import delete
 
+from .api_chat import ApiDriver
 from .chat import LABELS
 from .driver import ExtensionDriver, WindowDriver
 from .menus import icon
@@ -53,12 +54,16 @@ ELSEWHERE = {
     "then copy its reply.\n\n"
     "Open the website in any browser and start a new chat there. Then "
     "type your request here.",
+    "api": "This agent works through an API, so it has no page.\n\n"
+    "Type your request in the Assistant panel. Its model, key and cost are "
+    "on the About page there.",
 }
 
 DRIVERS = {
     "edge": WindowDriver,
     "extension": ExtensionDriver,
     "copy": PasteDriver,
+    "api": ApiDriver,
 }
 
 
@@ -347,10 +352,11 @@ class BrowserPane(QWidget):
         self._front = page
         self._show_front()
         here = isinstance(page, WebTab)
+        self.address_bar.setVisible(place != "api")
         self.sites.setCurrentIndex(self.sites.findText(page.site_name))
         self.place.setCurrentIndex(self.place.findData(place))
-        self.strip.setVisible(place not in ("copy", ""))
-        self.retry.setVisible(place not in ("copy", ""))
+        self.strip.setVisible(place not in ("copy", "api", ""))
+        self.retry.setVisible(place not in ("copy", "api", ""))
         self.retry.setText("Retry card" if here else "Reopen")
         self.retry.setToolTip(
             "Ask for your smart card or certificate again"

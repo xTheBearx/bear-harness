@@ -15,7 +15,14 @@ class AgentCommands:
             "Ctrl+Shift+N",
             window.new_agent,
         )
+        self.add(
+            "new-api-agent",
+            "New API agent…",
+            "Ctrl+Shift+A",
+            lambda: window.new_api_agent(),
+        )
         self.add("agent-page", "Show page", "", lambda: window.show_page())
+        self.add("agent-api", "Change model or key…", "", window.change_api)
         self.add("agent-close", "Close chat", "", self._close_chat)
         self.add("agent-remove", "Remove agent…", "", window.remove_agent)
 
@@ -24,6 +31,8 @@ class AgentCommands:
 
     def _agent_state(self, w, actions):
         agent = w._chat and w._chat.agent
-        actions["agent-page"].setEnabled(w.site is not None)
+        api = bool(agent and agent.api)
+        actions["agent-page"].setEnabled(w.site is not None and not api)
+        actions["agent-api"].setEnabled(api and not w._busy)
         actions["agent-close"].setEnabled(not w._busy)
         actions["agent-remove"].setEnabled(bool(agent and agent.kept))

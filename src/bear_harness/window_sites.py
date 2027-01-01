@@ -86,6 +86,9 @@ class SiteTabsMixin:
         page = self.browser.open(site, self.close_chat, after)
         page.agent = agent or self._new_agent(site)
         page.conversation = self.assistant.open_conversation()
+        if page.agent.api:
+            page.driver.owner = page.agent
+            page.conversation.again = "Go on"
         self.browser.name_tab(page)
         if page.agent.role:
             self.backend.set_role(page.driver, page.agent.role)
@@ -102,13 +105,15 @@ class SiteTabsMixin:
         site = self.site
         self.browser.show_page(page, site.open_in if site else "")
         self.assistant.show_conversation(page.conversation)
-        if site:
+        if site and not page.agent.api:
             self.saved.setValue("site", site.name)
         self.backend.set_site(site, page.driver)
         self._check()
         self._resume_view()
 
     def _load(self, name: str) -> Site | None:
+        if (known := self.known.get(name)) and known.open_in == "api":
+            return known
         try:
             return load_site(name)
         except SiteError as e:
@@ -193,13 +198,15 @@ class SiteTabsMixin:
     def new_chat(self) -> None:
         if not self.site:
             return
-        if away := self._away(self.site.name):
+        if self.browser.away:
+            away = self._chat  # a website has one such window, which is this
             if away.conversation.busy:
                 return
             old, away.conversation = (
                 away.conversation,
                 self.assistant.open_conversation(),
             )
+            away.conversation.again = old.again
             self.assistant.close_conversation(old)
             self._working(True, away.driver)
             self.backend.new_window_tab(away.driver)

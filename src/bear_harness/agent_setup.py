@@ -14,11 +14,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .agent_about import wrapped
 from .agent_steps import PartsForm, SignInForm, TrialForm, WebsiteForm
 from .page_window import PageWindow
 from .sites import SiteError
-from .theme import M, S, button, elided, label, panel, refresh_state, row
+from .theme import (
+    M,
+    S,
+    button,
+    elided,
+    label,
+    panel,
+    refresh_state,
+    row,
+    wrapped,
+)
 from .ui import clean
 
 STEPS = ("Website", "Sign in", "Check the page", "Test message")

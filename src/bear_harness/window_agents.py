@@ -6,15 +6,16 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QMenu, QMessageBox
 
 from .agent_setup import SetupWindow
-from .agent_steps import Choice
 from .agent_table import Row
 from .browser_pane import AwayTab
 from .driver import WindowDriver
 from .page_window import PageWindow
 from .send_switch import WHO
-from .sites import Site
+from .sites import Site, SiteError
+from .spending import spending
 from .team import AgentProfile, free_name, load_team, name_problem, save_team
 from .webview import WebTab
+from .window_api import cost_today
 
 Page = WebTab | AwayTab
 
@@ -25,6 +26,7 @@ class AgentsMixin:
     def _load_team(self) -> None:
         self.page_windows: dict[Page, PageWindow] = {}
         self.setup: SetupWindow | None = None
+        self._start_api()
         self.team, problem = load_team()
         if problem:
             self.assistant.add_problem(problem, False)
@@ -52,17 +54,20 @@ class AgentsMixin:
         self.agents.table.setFocus()
 
     def _agent_rows(self) -> list[Row]:
-        pages = self.browser.pages()
+        pages, today = self.browser.pages(), spending().agents
         here = [p.agent for p in pages]
-        return [self._page_row(page) for page in pages] + [
-            Row(
-                a, "off", a.name, a.site, "Opens when you choose it", "", a.task
-            )
+        return [self._page_row(page, today) for page in pages] + [
+            self._away_row(a, today)
             for a in self.team
             if not any(a is one for one in here)
         ]
 
-    def _page_row(self, page: Page) -> Row:
+    @staticmethod
+    def _away_row(a: AgentProfile, today: dict) -> Row:
+        state, cost = "Opens when you choose it", cost_today(a, today)
+        return Row(a, "off", a.name, a.site, state, "", cost, a.task)
+
+    def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
         kind, state = page.conversation.state
         if self.setup and self.setup.page is page:
@@ -71,18 +76,20 @@ class AgentsMixin:
         if site and site.open_in == "copy":
             send = "You, by hand"
         where = page.site_name or "No website"
-        return Row(page, kind, agent.name, where, state, send, agent.task)
+        cost = cost_today(agent, today)
+        return Row(page, kind, agent.name, where, state, send, cost, agent.task)
 
     def _show_agents_state(self) -> None:
         """Bring the view, the About page and the page windows up to date."""
         if self._closing or not self._chat:
             return
         self.agents.show_rows(self._agent_rows(), self._chat)
-        self.agents.page.setEnabled(self.site is not None)
         site = self.site
+        self.agents.page.setEnabled(bool(site) and site.open_in != "api")
         self.browser.sender.show_site(site)
         agent, where = self._chat.agent, self._chat.site_name
         self.assistant.about.show_agent(agent, site)
+        self._show_spending(agent)
         self.assistant.website.setText(agent.name if agent.kept else where)
         for window in list(self.page_windows.values()):
             window.refresh()
@@ -101,9 +108,13 @@ class AgentsMixin:
             self._go_to(page)
 
     def _open_agent(self, agent: AgentProfile) -> Page | None:
-        site = self._load(agent.site)
-        if not site:
+        try:
+            site = agent.open_site()
+        except SiteError as e:
+            self.assistant.add_problem(str(e), False)
             return None
+        if site.open_in == "api":
+            return self._open(site, agent=agent)
         if (away := self._away(site.name)) and site.open_in != "copy":
             self._say(
                 f"{site.name} has one window, and {away.agent.name} works "
@@ -132,7 +143,7 @@ class AgentsMixin:
     def set_submit(self, submit: str, name: str = "") -> None:
         """Change who presses send on a website, for all its chats."""
         site = self.known.get(name) if name else self.site
-        if not site or site.submit == submit:
+        if not site or site.submit == submit or site.open_in == "api":
             return
         site.submit = submit
         try:
@@ -148,6 +159,7 @@ class AgentsMixin:
         if problem := name_problem(name, self._names(page.agent)):
             about.show_problem(problem)
             return
+        self._rename_spender(page.agent.name, name)
         page.agent.name, page.agent.task = name, task
         try:
             self.keep_agent(page)
@@ -175,6 +187,8 @@ class AgentsMixin:
         box.setText(f"Remove {agent.name}?")
         box.setInformativeText(
             "Its name and task are lost. The website and its sign-in stay."
+            if not agent.api
+            else "Its name and task are lost. Its key stays in the key store."
         )
         remove = box.addButton("Remove", QMessageBox.ButtonRole.AcceptRole)
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
@@ -213,10 +227,11 @@ class AgentsMixin:
     def _page_actions(self, menu: QMenu, page: Page) -> None:
         busy, site = page.conversation.busy, self.site_of(page)
         show = menu.addAction("Show page", lambda: self.show_page(page))
+        show.setVisible(not page.agent.api)
         show.setEnabled(site is not None)
         stop = menu.addAction("Stop", lambda: self.backend.stop(page.driver))
         stop.setEnabled(busy)
-        if site and site.open_in != "copy":
+        if site and site.open_in not in ("copy", "api"):
             menu.addSeparator()
             for submit, who in WHO.items():
                 one = menu.addAction(
@@ -235,7 +250,7 @@ class AgentsMixin:
     def show_page(self, page: Page | None = None, passing=False) -> None:
         """Show the page of an agent in a window, over any view."""
         page = page or self._chat
-        if not self.site_of(page):
+        if not self.site_of(page) or page.agent.api:
             return
         self.use_page(page)
         window = self.page_windows.get(page)
@@ -265,56 +280,3 @@ class AgentsMixin:
     def page_returned(self) -> None:
         if not self._closing:
             self._show_work()
-
-    # --- setting up -----------------------------------------------------------
-
-    def new_agent(self) -> None:
-        if not self.setup:
-            site = self._chat.site_name if self._chat else ""
-            self.setup = SetupWindow(self, site or "duck")
-            self.setup.show()
-        self.setup.raise_()
-        self.setup.activateWindow()
-
-    def begin_agent(self, choice: Choice, old: Page | None) -> Page:
-        """The page for an agent being set up. Raises ValueError, SiteError
-        or OSError if what was filled in cannot be used."""
-        site = choice.site
-        same = old is not None and old.site_name == site.name
-        self._check_choice(choice, old, same)
-        if choice.changed and site.name not in self.known:
-            site.save()
-        if choice.new_site:
-            self._fill_sites()
-        if same:
-            page = old
-            page.agent.name, page.agent.task = choice.name, choice.task
-        else:
-            agent = AgentProfile(choice.name, site.name, choice.task)
-            page = self._open(self.known.get(site.name, site), agent=agent)
-        self.set_submit(site.submit, site.name)
-        return page
-
-    def _check_choice(self, choice: Choice, old: Page | None, same: bool):
-        mine = old.agent if old else None
-        if problem := name_problem(choice.name, self._names(mine)):
-            raise ValueError(problem)
-        site = choice.site
-        if site.open_in != "app" and not same and self._away(site.name):
-            raise ValueError(
-                f"{site.name} has one window here, which is in use. Close "
-                "that chat first, or choose another website."
-            )
-
-    def test_agent(self, page: Page) -> None:
-        self._working(True, page.driver)
-        self.backend.test(page.driver)
-
-    def pick_part(self, part: str) -> None:
-        """Pick on the page being set up, which is in front."""
-        self.use_page(self.setup.page)
-        self._pick(part)
-
-    def _tested(self, text: str, ok: bool, driver) -> None:
-        if self.setup and self.setup.page and self.setup.page.driver is driver:
-            self.setup.tested(text, ok)

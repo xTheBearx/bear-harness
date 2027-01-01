@@ -62,6 +62,19 @@ decision or operation with its own tests. Keep the public entry points stable.
   [setup window](src/bear_harness/agent_setup.py) is one with steps beside it.
   Change who presses send only through `set_submit` in `window_agents.py`. It
   also reaches chats at work and keeps late news of a page from undoing it.
+- An API agent stands on the same footing as a website agent. Its
+  [ApiSite](src/bear_harness/api_service.py) takes the place of a `Site`, and
+  its [chat](src/bear_harness/api_chat.py) sends and waits like `Chat`, so the
+  agent loop, tools and approvals do not know the difference.
+  [One file](src/bear_harness/api_formats.py) knows how each provider writes,
+  and [another](src/bear_harness/api_client.py) the connection. Send Anthropic's
+  content blocks back unchanged, also hidden ones, or it refuses the next
+  request. Get keys only through [api_keys](src/bear_harness/api_keys.py), and
+  never put one in a note, a file or an error. Update
+  [the prices](src/bear_harness/api_prices.py) from the provider's list and
+  change the date in the README with them.
+- Tests use [a stand-in](tests/fake_api.py) for all providers and a key store
+  in memory. No test may ask a real provider or touch real keys.
 - [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,
   search and file operations. [Opening files](src/bear_harness/editor_open.py)
   checks each pending read against the active disk snapshot.

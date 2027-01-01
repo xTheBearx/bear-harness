@@ -217,6 +217,13 @@ def label(
     return out
 
 
+def wrapped(text: str = "", *, dim: bool = True) -> QLabel:
+    """Words that may take several lines."""
+    out = label(text, dim=dim)
+    out.setWordWrap(True)
+    return out
+
+
 class Elided(QLabel):
     """Keep the full name available for the tooltip and accessibility."""
 

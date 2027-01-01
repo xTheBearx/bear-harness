@@ -191,9 +191,8 @@ class AssistantPanel(PromptsMixin, QFrame):
         layout.setSpacing(S["gap"])
         layout.addLayout(row(self._result(False), TextBlock(text)))
         if can_read:
-            layout.addLayout(
-                row(button("Read latest reply", self.read_again.emit), None)
-            )
+            again = (to or self.conversation).again
+            layout.addLayout(row(button(again, self.read_again.emit), None))
         self._add(line, to)
 
     def add_changes(self, changes: list[Change], to=None) -> None:

@@ -172,6 +172,9 @@ class Runner:
     def found(self) -> None:
         self.backend.found(self.chat)
 
+    def spent(self) -> None:
+        self.backend.spent.emit()
+
     # Approvals
 
     async def approve(
