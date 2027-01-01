@@ -21,7 +21,7 @@ class MailMixin:
         self._members: list[Member] = []
         self.rules, problem = load_rules()
         if problem:
-            self.assistant.add_problem(problem, False)
+            self._start_problems.append(problem)
         post, view = self.backend.post, self.agents.messages
         post.posted.connect(self._posted)
         post.loaded.connect(self._mail_loaded)

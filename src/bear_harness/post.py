@@ -15,6 +15,7 @@ from dataclasses import replace
 from PySide6.QtCore import Signal
 
 from .agent_request import shorten
+from .driver import PageBusy
 from .mail_book import MailBook, Member
 from .mail_store import MOVING, Message
 from .rules import Rules
@@ -233,9 +234,24 @@ class Post(MailBook):
                 times = self._sent.setdefault(m.sender, deque(maxlen=1000))
                 times.append(time.monotonic())
                 self.change(m, "going")
+            await self._look_at(runner)
             await runner.agent.receive(messages)
 
         await runner.run(work)
+
+    async def _look_at(self, runner) -> None:
+        """Find the parts of a page that was never long in front. The one in
+        front is looked at all the time."""
+        chat = runner.chat
+        for _ in range(10):
+            known = chat.site.input or chat.site.open_in in ("copy", "api")
+            if known or runner is self.backend.current:
+                return
+            try:
+                await self.backend._survey(chat=chat)
+            except PageBusy:
+                pass
+            await asyncio.sleep(0.5)
 
     def moved(self, driver, state: str) -> None:
         """What was handed to an agent is on its page now, or sent."""

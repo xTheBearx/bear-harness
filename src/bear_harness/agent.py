@@ -19,6 +19,8 @@ from .chat import Reply
 from .hdl import Hdl, HdlSettings
 from .mcp_client import McpTools
 from .protocol import (
+    ASKED,
+    ASKED_BY_AGENT,
     ATTACHED,
     GO_ON,
     IN_PANEL,
@@ -74,6 +76,8 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
         """Without a list of parts, no file that is named goes along."""
         self.sent, self.wrote, self.last = False, False, ""
         message = self._message(request)
+        if parts is None:
+            message = message.replace(ASKED, ASKED_BY_AGENT, 1)
         room = self.chat.site.max_chars - len(message) - 100
         self._showing = {}
         if parts is not None and (
