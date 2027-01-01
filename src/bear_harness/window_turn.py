@@ -87,6 +87,7 @@ class TurnMixin:
 
     def _said(self, text: str, driver: Driver | None = None) -> None:
         if talk := self._talk(driver):
+            talk.said = text
             self.assistant.add_said(text, talk)
 
     def _failed(self, text: str, can_read: bool, driver=None) -> None:

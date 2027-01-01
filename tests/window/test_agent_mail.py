@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 
-from bear_harness.mail_store import store_file
+from bear_harness.mail_store import Message, Store, store_file
 from bear_harness.message_card import Earlier
 from bear_harness.rules import load_rules
 from bear_harness.rules_window import RulesWindow
@@ -83,7 +83,9 @@ def test_website_and_api_agents_talk(pair, server, api):
         "✓ Answered",
         "✓ Read",
     ]
-    assert "Port 8080." in words(writer)
+    # Who answers sees the answer once, and where it went.
+    assert words(writer).count("Port 8080.") == 1
+    assert "Sent to fake as the answer" in words(writer)
     assert rows(w)["fake"].state == "Ready"
 
 
@@ -116,7 +118,7 @@ def test_talk_without_end_is_paused(pair, server, api):
     start(w, "Talk to writer")
     assert quiet(w, 3) == ["answered", "read", "held"]
     assert writer.conversation.state[0] == "waits"
-    assert rows(w)["writer"].state == "Messages for it are held back"
+    assert rows(w)["writer"].state == "Messages held back"
     w.agents.need.help.click()
     assert w._chat is writer
     card = writer.conversation.cards["held"]
@@ -208,6 +210,37 @@ def test_what_was_said_is_offered_after_a_restart(pair, server, api, project):
     assert "Nice to meet you" not in server.received[-1]
 
 
+def test_after_a_crash_the_user_decides(make, server, project):
+    store = Store(True)
+    for text, state in (("Under way", "sent"), ("In line", "waits")):
+        store.add(str(project), Message("old", "fake", text, state=state))
+    store.close()
+    w = make()
+    cards = until(
+        lambda: (
+            len(w._chat.conversation.cards) == 2 and w._chat.conversation.cards
+        )
+    )
+    unsure, held = cards["unknown"], cards["held"]
+    assert (unsure.action.text(), held.action.text()) == (
+        "Send again",
+        "Deliver",
+    )
+    assert not server.received
+    press(unsure, "Withdraw")
+    server.replies.append("Done.")
+    held.action.click()
+    # Its sender is gone by now, so the answer has nowhere to go.
+    until(lambda: len(w.mail) == 3 and not w.agents_busy)
+    assert [m.state for m in w.mail.values()] == [
+        "withdrawn",
+        "answered",
+        "failed",
+    ]
+    assert "In line" in server.received[0]
+    assert "Under way" not in server.received[0]
+
+
 def rules_of(w):
     w.agents.rules.click()
     return w.findChildren(RulesWindow)[-1]
@@ -245,3 +278,17 @@ def test_damaged_rules_are_told(app, server, project):
     finally:
         w.close()
         w.deleteLater()
+
+
+def test_long_message_is_cut_to_what_a_website_takes(make, server, api):
+    w = make(max_chars=6000)
+    site = w._chat
+    add(w)
+    w.use_page(site)
+    w.use_page(w.browser.pages()[-1])
+    api.replies += [tell("fake", "long " * 1500), "Waiting.", "Good."]
+    server.replies.append("It was cut.")
+    start(w, "Write to fake")
+    assert quiet(w, 2) == ["answered", "read"]
+    assert len(server.received[0]) <= 6000
+    assert "more characters" in server.received[0]

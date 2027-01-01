@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QCheckBox,
-    QFormLayout,
     QFrame,
+    QGridLayout,
     QSpinBox,
     QVBoxLayout,
 )
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 from .api_fields import LimitField
 from .page_window import Framed
 from .rules import KEPT_DAYS, Rules
-from .theme import S, button, label, refresh_state, row, wrapped
+from .theme import S, button, label, refresh_state, wrapped
 
 
 class Count(QSpinBox):
@@ -63,24 +63,20 @@ class RulesWindow(Framed):
         column = QVBoxLayout()
         column.setContentsMargins(*([S["dialog-margin"]] * 4))
         column.setSpacing(S["gap-group"])
-        column.addWidget(label("Messages", strong=True))
-        column.addWidget(
-            wrapped(
-                "Agents write to each other freely. These limits stop talk "
-                "that never ends."
-            )
+        talk = wrapped(
+            "Agents write to each other freely. These limits stop talk that "
+            "never ends."
         )
-        column.addLayout(self._limits())
-        column.addWidget(label("Money", strong=True))
-        column.addLayout(
-            self._form(
-                ("All API agents", self.money, "A day. Websites do not count.")
-            )
-        )
-        column.addWidget(label("What is saved", strong=True))
-        column.addWidget(self.save)
-        column.addWidget(self.about)
-        column.addWidget(self.problem)
+        for part in (
+            label("Messages", strong=True),
+            talk,
+            self._limits(),
+            label("What is saved", strong=True),
+            self.save,
+            self.about,
+            self.problem,
+        ):
+            column.addWidget(part)
         holder = QFrame()
         holder.setLayout(column)
         self.body.addWidget(holder, 1)
@@ -88,24 +84,33 @@ class RulesWindow(Framed):
         self.ok.setDefault(True)
         self.add_buttons(None, self.ok, button("Cancel", self.reject))
 
-    def _limits(self) -> QFormLayout:
-        return self._form(
-            ("In a row without you", self.row, "Then both are paused."),
-            ("From one agent", self.minute, "More than this wait."),
-            ("No answer after", self.patience, "Then the sender is told."),
-        )
-
-    @staticmethod
-    def _form(*lines) -> QFormLayout:
-        form = QFormLayout()
-        form.setSpacing(S["gap"])
-        for title, field, effect in lines:
+    def _limits(self) -> QFrame:
+        """Each limit, and what happens at it."""
+        frame = QFrame()
+        grid = QGridLayout(frame)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(S["gap"])
+        grid.setColumnStretch(2, 1)
+        for line, (title, field, effect) in enumerate(
+            (
+                ("In a row without you", self.row, "Then both are paused."),
+                ("From one agent", self.minute, "More than this wait."),
+                ("No answer after", self.patience, "Then the sender is told."),
+                ("", None, ""),
+                ("All API agents", self.money, "A day. Websites do not count."),
+            )
+        ):
+            if not field:
+                grid.addWidget(label("Money", strong=True), line, 0)
+                grid.setRowMinimumHeight(line, S["rail"])
+                continue
             field.setFixedWidth(S["card-min"] + S["rail"])
             name = label(title)
-            name.setFixedWidth(S["card-min"])  # the same in both forms
             name.setBuddy(field)
-            form.addRow(name, row(field, label(effect, dim=True), None))
-        return form
+            grid.addWidget(name, line, 0)
+            grid.addWidget(field, line, 1)
+            grid.addWidget(label(effect, dim=True), line, 2)
+        return frame
 
     def _show_saving(self, _on: bool = True) -> None:
         if self.save.isChecked():

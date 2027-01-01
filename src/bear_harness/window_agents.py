@@ -64,7 +64,7 @@ class AgentsMixin:
 
     def _away_row(self, a: AgentProfile, today: dict) -> Row:
         kind, state = "off", "Opens when you choose it"
-        if count := len(self._waiting_for(a.name, "waits", "held")):
+        if count := len(self._waiting_for(a.name, "waits", "held", "unknown")):
             kind, state = (
                 "waits",
                 (

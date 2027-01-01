@@ -155,5 +155,6 @@ class AgentMail:
     async def receive(self, messages: list[Message]) -> None:
         """Work on messages of other agents. Files that they name are not
         attached, as only the user can hand those out."""
-        room = self.chat.site.max_chars // 2
+        before = len(self._message(""))
+        room = max(self.chat.site.max_chars - before - 800, 500)
         await self._turn(quote(messages, room), None)

@@ -109,7 +109,7 @@ class HeldCard(QFrame):
         for text in self._words():
             column.addWidget(text)
         self.action = button(
-            "Let them go on" if self._in_a_row() else "Deliver",
+            self._verb(),
             lambda: self.let_go.emit(numbers),
             primary=True,
         )
@@ -121,14 +121,18 @@ class HeldCard(QFrame):
     def _in_a_row(self) -> bool:
         return any(m.why == "row" for m in self.messages)
 
+    def _verb(self) -> str:
+        if self._in_a_row():
+            return "Let them go on"
+        unsure = self.messages[0].state == "unknown"
+        return "Send again" if unsure else "Deliver"
+
     def _words(self) -> list[QWidget]:
         count, first = len(self.messages), self.messages[0]
         if self._in_a_row():
             pair = next(m for m in self.messages if m.why == "row")
             return [
-                wrapped(
-                    f"{pair.sender} and {pair.receiver} are paused", dim=False
-                ),
+                self._title(f"{pair.sender} and {pair.receiver} are paused"),
                 wrapped(
                     f"They wrote the most messages in a row that you allow "
                     f"without you. {self._waiting(count)} This keeps two "
@@ -137,12 +141,21 @@ class HeldCard(QFrame):
                 ),
             ]
         return [
-            wrapped(self._waiting(count), dim=False),
+            self._title(self._waiting(count)),
             wrapped(reason(first)),
         ]
 
+    @staticmethod
+    def _title(text: str) -> QWidget:
+        title = wrapped(text, dim=False)
+        title.setProperty("strong", True)
+        return title
+
     def _waiting(self, count: int) -> str:
         name = self.messages[0].receiver
+        if self.messages[0].state == "unknown":
+            what = f"{count} messages" if count > 1 else "1 message"
+            return f"{what} may not have reached {name}"
         return (
             f"{count} messages wait for {name}."
             if count > 1

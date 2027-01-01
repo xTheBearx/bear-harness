@@ -177,8 +177,15 @@ class Post(MailBook):
 
     async def run(self) -> None:
         """Look for what is due until the program ends."""
+        told = ""
         while True:
-            self._safely(self.beat)
+            try:
+                self._safely(self.beat)
+            except Exception as e:  # or no message would ever go out again
+                problem = f"Messages cannot go out: {type(e).__name__}: {e}"
+                if problem != told:
+                    told = problem
+                    self.backend.fail(problem)
             await asyncio.sleep(BEAT)
 
     def beat(self) -> None:

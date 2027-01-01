@@ -80,14 +80,19 @@ class MailMixin:
             name, talk = page.agent.name, page.conversation
             # The receiver sees it once it gets there.
             came = message.state not in ("waits", "held", "withdrawn")
-            if name == message.sender or (name == message.receiver and came):
+            sent = name == message.sender and message.id not in talk.answers
+            if sent or (name == message.receiver and came):
                 self._show_card(talk, message)
         self._show_mail()
 
-    @staticmethod
-    def _show_card(talk, message: Message) -> None:
+    def _show_card(self, talk, message: Message) -> None:
         if card := talk.mail.get(message.id):
             card.show_state(message)
+        elif message.kind == "answer" and message.text == talk.said:
+            # The one who answers said it just now. Once is enough.
+            talk.answers.add(message.id)
+            to = f"Sent to {message.receiver} as the answer"
+            self.assistant.add_did(to, message.text, True, talk)
         else:
             card = talk.mail[message.id] = MessageCard(message)
             talk.add(card)
@@ -115,9 +120,14 @@ class MailMixin:
         return ", ".join(dict.fromkeys(asked))
 
     def _show_held(self, page) -> None:
-        held = self._waiting_for(page.agent.name, "held")
+        for state in ("held", "unknown"):
+            self._show_question(page, state)
+
+    def _show_question(self, page, state: str) -> None:
+        """Ask the user about the messages for an agent in this state."""
+        held = self._waiting_for(page.agent.name, state)
         talk = page.conversation
-        old = talk.cards.get("held")
+        old = talk.cards.get(state)
         if (old.messages if old else []) == held:
             return
         card = None
@@ -126,7 +136,7 @@ class MailMixin:
             card.let_go.connect(self.let_go)
             card.withdrawn.connect(self.withdraw)
             card.wanted.connect(self.show_messages)
-        talk.put_card("held", card)
+        talk.put_card(state, card)
 
     def _deliver(self, driver: Driver) -> None:
         """An agent has messages to get. They wait while the user needs the

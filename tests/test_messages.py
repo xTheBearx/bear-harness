@@ -304,3 +304,19 @@ async def test_post_looks_by_itself(post):
     await asyncio.sleep(1.2)
     task.cancel()
     assert went[:1] == ["tester"]
+
+
+async def test_a_fault_does_not_end_the_looking(post, monkeypatch):
+    calls = []
+
+    def beat():
+        calls.append(1)
+        raise RuntimeError("odd")
+
+    monkeypatch.setattr(post, "beat", beat)
+    monkeypatch.setattr("bear_harness.post.BEAT", 0)
+    task = asyncio.create_task(post.run())
+    await asyncio.sleep(0.05)
+    task.cancel()
+    assert len(calls) > 1
+    assert post.backend.failed == ["Messages cannot go out: RuntimeError: odd"]
