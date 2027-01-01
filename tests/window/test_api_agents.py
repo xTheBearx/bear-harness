@@ -5,6 +5,7 @@ import pytest
 from keyring.backends import fail
 from PySide6.QtWidgets import QPushButton
 
+from bear_harness.dialogs import Settings
 from bear_harness.record import log
 from bear_harness.sites import home
 from bear_harness.spending import set_limit, spend
@@ -233,3 +234,18 @@ def test_saved_agent_opens_again(make, api, last):
     assert w._chat.agent is agent
     ask(w, "Hi")
     assert "Back again." in words(w._chat)
+
+
+def test_settings_open_for_an_api_agent(make, api):
+    w = make()
+    add(w)
+    w.open_settings()
+    dialog = w.findChild(Settings)
+    until(lambda: dialog.ok.isEnabled())
+    done = []
+    dialog.applied.connect(
+        lambda: done.append((dialog.tools_changed, dialog.site_changed))
+    )
+    dialog.standard.setCurrentIndex(1)
+    dialog.ok.click()
+    assert until(lambda: done) == [(True, False)]

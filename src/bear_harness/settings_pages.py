@@ -96,6 +96,12 @@ class SettingsPagesMixin:
         return page
 
     def _website(self, site: Site) -> QWidget:
+        if site.open_in == "api":
+            return _wrapped(
+                "The agent in front works through an API. Its model, key and "
+                "cost are on the About page of the Assistant panel. Choose a "
+                "website agent to see its website here."
+            )
         page = QWidget()
         form = _layout(QFormLayout(page))
         form.addRow("Website", label(site.name))

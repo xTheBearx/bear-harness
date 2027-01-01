@@ -386,15 +386,7 @@ class Settings(SettingsPagesMixin, _Dialog):
             self.check_edits.isChecked(),
         )
         text = self.mcp.toPlainText()
-        values = {k: f.text().strip() for k, f in self.fields.items()}
-        values |= {
-            "submit": self.sending.submit,
-            "max_chars": self.max_chars.value(),
-            "stable_seconds": self.stable.value(),
-        }
-        old = vars(self.site)
-        hosts = old["hosts"] if values["url"] == old["url"] else []
-        site = Site(**(old | values | {"hosts": hosts}))
+        site = self._changed_site()
         return _Update(
             site,
             save_site=site != self.site,
@@ -405,6 +397,19 @@ class Settings(SettingsPagesMixin, _Dialog):
             servers=text if text != self.mcp_before else None,
             theme=self.theme.currentText().lower(),
         )
+
+    def _changed_site(self) -> Site:
+        if self.site.open_in == "api":
+            return self.site  # its page has nothing to fill in
+        values = {k: f.text().strip() for k, f in self.fields.items()}
+        values |= {
+            "submit": self.sending.submit,
+            "max_chars": self.max_chars.value(),
+            "stable_seconds": self.stable.value(),
+        }
+        old = vars(self.site)
+        hosts = old["hosts"] if values["url"] == old["url"] else []
+        return Site(**(old | values | {"hosts": hosts}))
 
     def _saved(self, update: _Update) -> None:
         self.site_changed = update.save_site
