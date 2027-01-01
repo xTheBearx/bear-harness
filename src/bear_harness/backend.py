@@ -43,6 +43,7 @@ class Backend(BackendBridge):
         self._pick: asyncio.Task | None = None
         self._watch: asyncio.Task | None = None
         self._runners: dict[Driver | None, Runner] = {}  # one for each tab
+        self._submits: dict[str, str] = {}  # site name -> who presses send
         self._opening: tuple[asyncio.Task, Driver] | None = None
         self._mcp_task: asyncio.Task | None = None
         self._mcp_stop = asyncio.Event()
@@ -206,6 +207,21 @@ class Backend(BackendBridge):
                 chat.site = copy.deepcopy(site)
                 if isinstance(chat.driver, WindowDriver):
                     chat.driver.site = chat.site
+
+    async def _set_submit(self) -> None:
+        self._apply_submits()
+        # Once more, for a tab that is being opened with the old setting.
+        async with self.changing:
+            self._apply_submits()
+
+    def _apply_submits(self) -> None:
+        for chat in filter(None, (r.chat for r in self._runners.values())):
+            submit = self._submits.get(chat.site.name)
+            chat.site.submit = submit or chat.site.submit
+
+    async def _test(self, driver: Driver) -> None:
+        runner = self.runner(driver)
+        await runner.run(runner.test, needs_project=False)
 
     async def _watching(self, runner: Runner) -> None:
         """Keep the "found" lights and outlines up to date."""

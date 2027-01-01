@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,6 +22,7 @@ from .chat import LABELS
 from .driver import ExtensionDriver, WindowDriver
 from .menus import icon
 from .paste import PasteDriver
+from .send_switch import SendSwitch
 from .sites import PLACES, Site
 from .tabs import Tabs
 from .theme import Combo, Dot, S, button, changed, label, row
@@ -65,6 +66,7 @@ class AwayTab(QWidget):
     """The tab of a chat that is not shown in this window."""
 
     conversation = None  # what the Assistant shows for this chat
+    agent = None  # who works in this chat
 
     def __init__(self, site: Site | None) -> None:
         super().__init__(objectName="centre")
@@ -93,6 +95,21 @@ class AwayTab(QWidget):
         self.deleteLater()
 
 
+class Elsewhere(QWidget):
+    """Stands for a page that is open in a window of its own."""
+
+    def __init__(self, bring_back) -> None:
+        super().__init__(objectName="centre")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        words = label("This page is open in a window of its own.", dim=True)
+        self.back = button("Show it here", bring_back)
+        column = QVBoxLayout(self)
+        column.addStretch(1)
+        for widget in (words, self.back):
+            column.addWidget(widget, alignment=Qt.AlignmentFlag.AlignCenter)
+        column.addStretch(1)
+
+
 class PageBar(QFrame):
     """Keep whole groups of browser controls together as the pane narrows."""
 
@@ -117,11 +134,7 @@ class PageBar(QFrame):
 
     def _required_width(self, columns: int) -> int:
         widths = [part.minimumSizeHint().width() for part in self.parts]
-        if columns == 2 and len(widths) == 3:
-            # Keep the selectors together above the full-width address.
-            content = max(widths[0] + widths[2], widths[1])
-        else:
-            content = sum(max(widths[i::columns]) for i in range(columns))
+        content = sum(max(widths[i::columns]) for i in range(columns))
         return content + (columns + 1) * S["gap"]
 
     def arrange(self, width):
@@ -129,17 +142,13 @@ class PageBar(QFrame):
         while columns > 1 and self._required_width(columns) > width:
             columns -= 1
             if columns == 3 and len(self.parts) == 4:
-                columns = 2  # two balanced rows of status controls
+                columns = 2  # two balanced rows of controls
         if columns == self.columns:
             return
         self.columns = columns
         for i, widget in enumerate(self.parts):
             self.grid.setColumnStretch(i, int(i == self.stretch % columns))
-            if columns == 2 and len(self.parts) == 3:
-                position = ((0, 0, 1, 1), (1, 0, 1, 2), (0, 1, 1, 1))[i]
-                self.grid.addWidget(widget, *position)
-            else:
-                self.grid.addWidget(widget, i // columns, i % columns)
+            self.grid.addWidget(widget, i // columns, i % columns)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -154,9 +163,14 @@ class BrowserPane(QWidget):
     known.
     """
 
+    wanted = Signal(object)  # a page to take back from its own window
+
     def __init__(self, tabs: Tabs) -> None:
         super().__init__()
         self.tabs = tabs
+        self._pages: list[WebTab | AwayTab] = []
+        self._front: WebTab | AwayTab | None = None
+        self._lent: dict[QWidget, Elsewhere] = {}  # pages in other windows
         self.profiles = Profiles()
         self._selectors()
         self.retry = button("Retry card")
@@ -186,7 +200,8 @@ class BrowserPane(QWidget):
             [
                 row(label("Website", dim=True), self.sites, self.add),
                 row(self.back, self.reload, self.retry, self.address),
-                row(label("Open in", dim=True), self.place),
+                row(label("Open in", dim=True), self.place, None),
+                row(label("Send by", dim=True), self.sender, None),
             ],
             1,
         )
@@ -220,10 +235,12 @@ class BrowserPane(QWidget):
     def _selectors(self):
         self.sites = Combo()
         self.sites.setAccessibleName("Website")
+        self.sites.setMinimumContentsLength(9)
         self.add = button("Add website…")
         self.address = QLineEdit()
         self.address.setAccessibleName("Website address")
         self.address.setPlaceholderText("Website address")
+        self.address.setMinimumWidth(S["card-min"] - S["rail"])
         self.address.returnPressed.connect(self._go)
         keep = self.address.sizePolicy()
         keep.setRetainSizeWhenHidden(True)  # so "Open in" stays where it is
@@ -232,7 +249,8 @@ class BrowserPane(QWidget):
         self.place.setAccessibleName("Open in")
         for key, name in PLACES.items():
             self.place.addItem(name, key)
-        self.place.setMinimumContentsLength(max(map(len, PLACES.values())) - 3)
+        self.place.setMinimumContentsLength(max(map(len, PLACES.values())) - 6)
+        self.sender = SendSwitch()
 
     def _icons(self) -> None:
         self.back.setIcon(icon("back"))
@@ -240,12 +258,12 @@ class BrowserPane(QWidget):
 
     def pages(self) -> list[WebTab | AwayTab]:
         """The browser windows, in the order of their tabs."""
-        return [p for p in self.tabs.pages() if self.views.indexOf(p) >= 0]
+        return [p for p in self.tabs.pages() if p in self._pages]
 
     @property
     def chat(self) -> WebTab | AwayTab | None:
         """The browser window used last. The assistant works in this one."""
-        return self.views.currentWidget()
+        return self._front
 
     @property
     def web(self) -> WebTab | None:
@@ -262,9 +280,7 @@ class BrowserPane(QWidget):
         """Add a tab without going to it."""
         if site and site.open_in == "app":
             page = WebTab(site.name, self.profiles.get(site.name), site.url)
-            page.titleChanged.connect(
-                lambda title: self.tabs.name(page, title or site.name)
-            )
+            page.titleChanged.connect(lambda _title: self.name_tab(page))
             page.iconChanged.connect(
                 lambda icon: self.tabs.set_icon(page, icon)
             )
@@ -272,6 +288,7 @@ class BrowserPane(QWidget):
         else:
             page = AwayTab(site)
         pages = self.pages()
+        self._pages.append(page)
         self.views.addWidget(page)
         self.tabs.add(
             page,
@@ -281,7 +298,45 @@ class BrowserPane(QWidget):
         )
         return page
 
+    def name_tab(self, page: WebTab | AwayTab) -> None:
+        """Call the tab of an agent with a name by that, and others by what
+        the page says."""
+        title = page.title() if isinstance(page, WebTab) else ""
+        title = title or page.site_name or "Browser"
+        known = page.agent and page.agent.kept
+        self.tabs.name(page, f"{page.agent.name}: {title}" if known else title)
+
+    def lend(self, page: WebTab | AwayTab) -> None:
+        """Let a page be shown in a window of its own."""
+        stand = Elsewhere(lambda: self.wanted.emit(page))
+        self._lent[page] = stand
+        self.views.addWidget(stand)
+        self.views.removeWidget(page)
+        self._show_front()
+
+    def take_back(self, page: WebTab | AwayTab) -> None:
+        if stand := self._lent.pop(page, None):
+            self.views.addWidget(page)
+            self.views.removeWidget(stand)
+            stand.hide()
+            stand.deleteLater()
+            self._show_front()
+
+    def lent(self, page: QWidget) -> bool:
+        return page in self._lent
+
+    def _show_front(self) -> None:
+        if self._front:
+            front = self._lent.get(self._front, self._front)
+            self.views.setCurrentWidget(front)
+        for page, stand in self._lent.items():
+            stand.setVisible(page is self._front)
+
     def remove(self, page: WebTab | AwayTab) -> None:
+        self.take_back(page)
+        self._pages.remove(page)
+        if page is self._front:
+            self._front = None
         self.tabs.remove(page)
         self.views.removeWidget(page)
         if isinstance(page, WebTab):
@@ -289,7 +344,8 @@ class BrowserPane(QWidget):
         page.dispose()
 
     def show_page(self, page: WebTab | AwayTab, place: str) -> None:
-        self.views.setCurrentWidget(page)
+        self._front = page
+        self._show_front()
         here = isinstance(page, WebTab)
         self.sites.setCurrentIndex(self.sites.findText(page.site_name))
         self.place.setCurrentIndex(self.place.findData(place))
@@ -313,7 +369,15 @@ class BrowserPane(QWidget):
         chat sites. Idle ones are hidden, as they would only cost time.
         """
         for page in self.pages():
-            page.setVisible(page is self.chat or page in busy)
+            if not self.lent(page):
+                page.setVisible(page is self.chat or page in busy)
+
+    def keep_awake(self, busy: list[QWidget]) -> None:
+        """Let pages at work go on while the window is minimised. They would
+        be told that nobody sees them and could stop showing the reply."""
+        for page in busy:
+            if isinstance(page, WebTab) and page.site_page:
+                page.site_page.setVisible(True)
 
     def _go(self) -> None:
         if self.web:

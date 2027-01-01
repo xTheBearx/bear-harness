@@ -56,6 +56,7 @@ class Agent(RequestBuilder, AgentTools):
         self.sent = (
             False  # whether the request being worked on has reached the website
         )
+        self.role = self._told_role = ""  # what this AI is told of itself
         self._outputs: dict[int, str] = {}
         self._numbers = itertools.count(1)
         self._showing: dict[str, str] = {}
@@ -87,6 +88,7 @@ class Agent(RequestBuilder, AgentTools):
             message += f"\n\n{ATTACHED}\n\n{attached}"
         await self.chat.send(message)
         self.sent = self.chat.introduced = True
+        self._told_role = self.role
         self.chat.shown |= self._showing
         for change in self.chat.switched:
             change.told = change.undone

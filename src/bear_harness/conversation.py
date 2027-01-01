@@ -22,6 +22,13 @@ from .theme import S, button, code_font, label, row
 from .tools import Change
 from .ui import clean
 
+# The open questions, and how to say that they wait for the user.
+ASKS = {
+    "approval": "Waiting for your approval",
+    "send": "Waiting for you to press send on the page",
+    "copy": "Waiting for you to copy the AI's reply",
+}
+
 
 class TextBlock(QTextEdit):
     """Selectable plain text that wraps anywhere and is as tall as its
@@ -239,6 +246,23 @@ class Conversation(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setWidget(inner)
+
+    @property
+    def asks(self) -> str:
+        """What the user has to do, if anything."""
+        waiting = (text for kind, text in ASKS.items() if kind in self.cards)
+        return next(waiting, self.hint)
+
+    @property
+    def state(self) -> tuple[str, str]:
+        """The kind of state and a few words on it, for the list of agents."""
+        if self.asks:
+            return "waits", self.asks
+        if self.news == "✕":
+            return "waits", "Ended with a problem"
+        if self.busy:
+            return "busy", "At work"
+        return "idle", "Done" if self.news else "Ready"
 
     @property
     def waits(self) -> bool:

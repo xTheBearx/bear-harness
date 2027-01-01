@@ -298,6 +298,11 @@ ATTACHED = (
 
 # Text found only in the harness's own messages, so a page's text can be told
 # from a reply.
+# What a named agent is told of itself, with the first request.
+ROLE = 'In this project your name is "{name}". Your task: {task}'
+ROLE_OVER = "Your earlier task no longer counts."
+TEST_MESSAGE = "Reply with the word ready."
+
 OWN_TEXT = (INSTRUCTIONS.partition(".")[0], CLOSING)
 
 _SAMPLES = parse(INSTRUCTIONS.replace("{{", "{").replace("}}", "}"))

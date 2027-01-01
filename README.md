@@ -5,6 +5,7 @@ Ask questions about selected code, compare a proposed change with the original, 
 approve or decline it before it reaches your files. You can also let the assistant
 run commands, compile or simulate VHDL and Verilog, and use MCP servers.
 
+- **Agents** lists the AIs at work for you, how each one stands and which of them needs you.
 - **Code** shows project files and proposed edits side by side with the assistant.
   It highlights VHDL, Verilog, SystemVerilog, Tcl, ModelSim `.do`, constraints such as XDC,
   SDC, QSF and UCF, Python, C, C++, JSON, XML, YAML, INI, Makefiles and memory files.
@@ -59,7 +60,7 @@ For installation with pip, see [Installing without uv](DEVELOPMENT.md#installing
 
 ## Working with Git
 
-Open a project and press **Ctrl+4**. Bear Harness uses the Git installed on your computer.
+Open a project and press **Ctrl+5**. Bear Harness uses the Git installed on your computer.
 If the folder belongs to a repository, the view covers that whole repository. Check the
 root path at the bottom before staging everything. In a folder outside a repository, choose
 **Initialize…** to start one or **Clone…** to copy a repository into an empty folder.
@@ -161,15 +162,53 @@ They last until you change project or close the program. Commands and Git writes
 File tools cannot leave the project folder or change `.git`. Commands and MCP servers you
 approve can do anything you can, so read them first.
 
+## Agents
+
+An agent is an AI with a chat of its own. Every open chat is one. Open **Agents** to see them all:
+the figures at the top count them by state, and pressing one shows only those. Choose an agent to
+see its conversation in the Assistant panel and to write to it. **Enter** goes to the request box.
+
+### Set up a website agent
+
+Press **New website agent…** or Ctrl+Shift+N. A window leads through four steps:
+
+1. **Website:** choose one or add another, give the agent a name and a task, and choose
+   [who presses send](#who-presses-send).
+2. **Sign in** on the page, if the website asks for it.
+3. **Check the page:** see which parts were found. **Pick** corrects one.
+4. **Test message:** Bear Harness writes "Reply with the word ready." and reads the answer. If you
+   press send yourself on this website, press it there. You can skip the test.
+
+After the test the window closes to the background, where the page keeps working. Tick **Keep this
+window open** to close it yourself. **Cancel** closes the page again. A website you added stays.
+
+**Show page** brings the page of an agent back in a window, over any view. When you press send
+yourself and are in Agents, that window opens when a message is ready, and closes once you sent it.
+
+The agent is told its name and task with your first request. **About**, in the Assistant panel,
+shows them with the website and who presses send, and lets you change them. Agents with a name are
+in the list again the next time you start Bear Harness. Choosing one opens its page with a new chat.
+**Remove agent…** forgets its name and task.
+
+### Who presses send
+
+At first **you** press send on every website. You can let Bear Harness do it, for each website by
+itself: **About** in the Assistant panel, **Send by** above the page in Browser, a right-click on
+the agent, **Settings**, and the setup window all show and change the same setting. It counts for
+all chats with that website, from the next message.
+
+Some websites' terms restrict automated use. Check them before you switch this on.
+
 ## Chats and tabs
 
-The view bar switches between **Code**, **Browser**, **Debug log** and **Git**. Code and Browser
-each show their own tabs. Use **+** to open another tab. Drag tabs into a different order,
+The view bar switches between **Agents**, **Code**, **Browser**, **Debug log** and **Git**. Code
+and Browser each show their own tabs. Use **+** to open another tab. Drag tabs into a different order,
 and close one by middle-clicking it or clicking **×**.
 
 | Action | Shortcut |
 | --- | --- |
-| Switch to Code, Browser, Debug log or Git | Ctrl+1, Ctrl+2, Ctrl+3 or Ctrl+4 |
+| Switch to Agents, Code, Browser, Debug log or Git | Ctrl+1 to Ctrl+5 |
+| Set up a website agent | Ctrl+Shift+N |
 | Go back or forward in your view history | Alt+Left or Alt+Right |
 | Open a project or a file | Ctrl+Shift+O or Ctrl+O |
 | Close the current tab or reopen a closed file | Ctrl+W or Ctrl+Shift+T |
@@ -228,7 +267,7 @@ If the AI only says what it will do ("I'll check the file first") and stops ther
 to go ahead. On sites where you press send yourself, that message waits in the box for you.
 
 **Cut-off answers:** when a site stops a long answer and shows a button such as "Continue
-generating", the harness presses it if "Press send for me" is on, and asks you to press it
+generating", the harness presses it if it also presses send there, and asks you to press it
 otherwise. It also asks you when the button only says "Continue", as that can mean other things.
 
 **Side panels:** some sites put code in a panel next to the chat (canvas, artifacts). A tool call in
@@ -239,8 +278,8 @@ You can also use what the page offers for another answer, such as Duck.ai's **2n
 new answer uses a tool, the harness carries on from it. To stay with that AI, press **Continue With
 This Answer** on the page before you press Ask; otherwise the result goes to the first AI.
 
-By default you press the site's send button yourself. **Settings** can turn on "Press send for me"
-for sites that allow it. If replies are cut off because the AI pauses to think, raise "Reply is
+By default you press the site's send button yourself, see [Who presses send](#who-presses-send).
+If replies are cut off because the AI pauses to think, raise "Reply is
 done after", or set the "Still-writing selector" to something the page shows only while writing.
 
 When the harness sees no Stop button during a reply, it waits up to two extra seconds
@@ -258,7 +297,7 @@ runs a model and gives it a chat page:
 llama-server -hf bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M -c 16384
 ```
 
-Then add `http://localhost:8080` as a website, and turn on "Press send for me" in Settings.
+Then add `http://localhost:8080` as a website, and let Bear Harness press send there.
 This page was tested with Qwen2.5-Coder 1.5B and 3B. Models that small handle simple files but
 sometimes get file names wrong, so use the largest one your computer runs well.
 
@@ -423,7 +462,7 @@ recovery is unavailable.
 
 ## When a website does not work
 
-Open **Debug log** with **Ctrl+3** to see which parts of the page the program found,
+Open **Debug log** with **Ctrl+4** to see which parts of the page the program found,
 how the message was entered, when the reply came, which tools ran and what the website
 wrote in its console. After a problem, or when you press **Describe page now**, it
 also shows how the page is built around the message box and the reply.
