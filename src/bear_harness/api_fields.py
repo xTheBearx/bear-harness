@@ -32,9 +32,10 @@ class LimitField(QDoubleSpinBox):
             minimum=0, maximum=10_000, singleStep=0.5, decimals=2, prefix="$"
         )
         self.setAccessibleName("At most a day")
+        self.setSpecialValueText("No limit")  # for 0
         self.setToolTip(
-            "At the limit no more is sent until tomorrow. A request that is "
-            "already on its way can go a little over it."
+            "0 means no limit. At a limit no more is sent until tomorrow, but "
+            "a request that is already on its way can go a little over it."
         )
         self.setValue(dollars)
 
@@ -157,8 +158,8 @@ class ModelField(QWidget):
             ),
             wrapped(
                 "Dollars for a million tokens, from the provider's price "
-                "list. Without them the cost is not measured, and the limit "
-                "cannot count this agent."
+                "list. Without them the cost is not measured, and a limit "
+                "you set cannot count this agent."
             ),
         )
 

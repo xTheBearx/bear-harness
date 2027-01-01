@@ -223,10 +223,11 @@ Agents shows what each one spent today, and its About page shows the total. Pric
 models come from its price list of December 2026. For other providers, enter the price that the
 window asks for. Without a price the cost reads "not measured". Models on this computer are free.
 
-All API agents together may spend **$2.00 a day** until you change **At most a day**. At the limit
-nothing more is sent until tomorrow. A request that is already on its way can go a little over it,
-and agents whose price is not known are not counted. The figures are an estimate, so the bill of
-the provider is what counts. Set a limit there as well.
+There is no limit on what they spend until you set one. **At most a day**, on the About page of an
+API agent and in its setup window, counts for all API agents together, and 0 takes it away again.
+At the limit nothing more is sent until tomorrow. A request that is already on its way can go a
+little over it, and agents whose price is not known are not counted. The figures are an estimate,
+so the bill of the provider is what counts. Most providers let you set a limit there too.
 
 ### Who presses send
 

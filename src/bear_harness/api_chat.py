@@ -15,7 +15,7 @@ from .api_keys import find_key
 from .api_prices import Usage, cost
 from .chat import Reply
 from .paste import PasteChat, PasteDriver
-from .spending import spend, spending
+from .spending import spend, spending_problem
 
 # For an answer that stopped before the provider counted it.
 LETTERS = 4  # in a token, about
@@ -59,7 +59,7 @@ class ApiChat(PasteChat):
 
     async def _ask(self) -> None:
         setup = self.site.setup
-        if not setup.local and (problem := spending().problem):
+        if not setup.local and (problem := self._limit_problem()):
             raise ApiError(problem)
         key = await asyncio.to_thread(find_key, setup)
         call = Call(setup, key)
@@ -69,6 +69,13 @@ class ApiChat(PasteChat):
             await call.close()
             raise
         self._open = call
+
+    @staticmethod
+    def _limit_problem() -> str:
+        try:
+            return spending_problem()
+        except OSError as e:
+            return f"The cost could not be saved: {e}"
 
     def _say_again(self, text: str) -> None:
         self.ui.activity(text, "")

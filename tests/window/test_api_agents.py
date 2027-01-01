@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QPushButton
 
 from bear_harness.record import log
 from bear_harness.sites import home
-from bear_harness.spending import set_limit
+from bear_harness.spending import set_limit, spend
 from bear_harness.team import load_team
 
 from .support import EDIT, until
@@ -139,18 +139,21 @@ def test_models_on_this_computer_are_free(make, api):
 def test_limit_gives_the_request_back(make, api):
     w = make()
     page = add(w)
-    w.set_spending_limit(0)
+    limit = w.assistant.about.api.limit
+    assert limit.text() == "No limit"
+    spend("another", 1.0, True)
+    limit.setValue(0.5)
     until(lambda: w.assistant.send_button.isEnabled())
     w.send("Write the manual")
     until(lambda: "limit for today is reached" in words(page))
     until(lambda: w.assistant.ask.toPlainText() == "Write the manual")
     assert not api.asked
     w.assistant.sections.setCurrentIndex(1)
-    w.assistant.about.api.limit.setValue(5)
+    limit.setValue(5)
     api.replies.append("Here it is.")
     ask(w, "Write the manual")
     assert "Here it is." in words(page)
-    assert w.assistant.about.api.total.text() == "under $0.01"
+    assert w.assistant.about.api.total.text() == "$1.01"
 
 
 def test_limit_in_the_middle_of_the_work(make, api):

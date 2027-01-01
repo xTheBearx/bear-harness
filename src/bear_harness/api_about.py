@@ -67,7 +67,7 @@ class ApiFacts(QWidget):
         self.cost.setText(cost)
         self.note.setVisible(cost == "not measured")
         self.note.setText(
-            "The price of this model is not known, so the limit cannot count "
+            "The price of this model is not known, so a limit cannot count "
             "it. You can enter the price under “Change model or key”."
         )
         self.shared.setVisible(not setup.local)

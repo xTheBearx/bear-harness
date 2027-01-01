@@ -113,6 +113,15 @@ def test_prices():
         setup(price_in=-1)
 
 
+def test_there_is_no_limit_until_one_is_set():
+    spending.spend("writer", 999, True)
+    assert spending.spending().limit == 0 and not spending.spending_problem()
+    spending.set_limit(5)
+    assert "$5.00" in spending.spending_problem()
+    spending.set_limit(0)
+    assert not spending.spending_problem()
+
+
 def test_a_new_day_starts_at_nothing(monkeypatch):
     spending.set_limit(3)
     spending.spend("writer", 1.5, True)
@@ -127,10 +136,12 @@ def test_a_new_day_starts_at_nothing(monkeypatch):
 
 
 @pytest.mark.parametrize("text", ["{", "[]", '{"agents": 1}'])
-def test_unreadable_figures_fall_back_to_the_usual_limit(text):
+def test_a_lost_limit_is_told_before_more_is_spent(text):
     spending.spending_file().parent.mkdir(parents=True)
     spending.spending_file().write_text(text)
-    assert spending.spending().limit == spending.LIMIT
+    assert spending.spending().lost
+    assert "could not be read" in spending.spending_problem()
+    assert not spending.spending_problem()  # the user sent it again
     spending.spend("writer", 0.5, True)
     assert spending.spending().total.dollars == 0.5
 

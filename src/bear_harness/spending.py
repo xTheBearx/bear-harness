@@ -1,4 +1,4 @@
-"""What each API agent spent today, and the limit for all of them."""
+"""What each API agent spent today, and the limit that the user can set."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pathlib import Path
 from .record import note
 from .sites import home
 
-LIMIT = 2.0  # dollars a day, for all API agents together
 _lock = threading.RLock()  # the window reads what the background writes
 
 
@@ -34,9 +33,10 @@ class Spent:
 
 @dataclass
 class Spending:
-    limit: float = LIMIT
+    limit: float = 0.0  # dollars a day for all agents; 0 stands for no limit
     day: str = ""
     agents: dict[str, Spent] = field(default_factory=dict)
+    lost: bool = False  # a limit may have been set, but could not be read
 
     @property
     def total(self) -> Spent:
@@ -49,7 +49,13 @@ class Spending:
     @property
     def problem(self) -> str:
         """Why no more paid requests may go out today. Empty if they may."""
-        if self.total.dollars < self.limit:
+        if self.lost:
+            return (
+                "The file with today's costs and your limit could not be "
+                "read, so nothing was sent. There is no limit now. Set one "
+                "on the About page of an API agent, or send again to go on."
+            )
+        if not self.limit or self.total.dollars < self.limit:
             return ""
         return (
             f"The limit for today is reached: {self.total} of "
@@ -72,13 +78,14 @@ def spending() -> Spending:
         try:
             data = json.loads(spending_file().read_text(encoding="utf-8"))
             agents = {n: Spent(**one) for n, one in data["agents"].items()}
-            now = Spending(float(data["limit"]), str(data["day"]), agents)
+            day, limit = str(data["day"]), float(data.get("limit", 0))
+            now = Spending(limit, day, agents, bool(data.get("lost")))
         except FileNotFoundError:
             now = Spending()
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             kind = type(e).__name__
             note("error", f"The spending file is unreadable: {kind}")
-            now = Spending()
+            now = Spending(lost=True)
         if now.day != _today():
             now.day, now.agents = _today(), {}
         return now
@@ -103,10 +110,22 @@ def spend(name: str, dollars: float | None, sure: bool) -> None:
         _save(now)
 
 
-def set_limit(dollars: float) -> None:
+def spending_problem() -> str:
+    """Why a paid request may not go out now. Raises OSError."""
     with _lock:
         now = spending()
-        now.limit = dollars
+        problem = now.problem
+        if now.lost:
+            now.lost = False  # told once
+            _save(now)
+        return problem
+
+
+def set_limit(dollars: float) -> None:
+    """Stop at so much a day. 0 takes the limit away. Raises OSError."""
+    with _lock:
+        now = spending()
+        now.limit, now.lost = dollars, False
         _save(now)
 
 
