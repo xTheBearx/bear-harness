@@ -7,13 +7,15 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QLineEdit,
-    QSizePolicy,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from .agent_table import STATES, AgentTable, Card, Row
-from .theme import S, button, elided, label, panel, row
+from .browser_pane import PageBar
+from .messages_view import MessagesPane
+from .theme import Options, S, button, elided, label, row
 
 
 class Need(QFrame):
@@ -51,7 +53,7 @@ class Need(QFrame):
 
 
 class AgentsPane(QWidget):
-    """Figures, the first thing that waits, and the table."""
+    """Figures, the first thing that waits, and the agents or messages."""
 
     created = Signal()
     api_created = Signal()
@@ -66,6 +68,7 @@ class AgentsPane(QWidget):
         self.cards = {kind: Card(kind) for kind in STATES}
         for card in self.cards.values():
             card.clicked.connect(lambda _=False, c=card: self._only(c))
+        self.messages = MessagesPane()
         self.none = label("", dim=True)
         self.none.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lay_out(self._toolbar())
@@ -84,35 +87,53 @@ class AgentsPane(QWidget):
         )
         self.page = button("Show page", self.page_wanted.emit)
         self.page.setToolTip("Show the page of the chosen agent in a window")
-        self.filter = QLineEdit(placeholderText="Filter agents  (Ctrl+F)")
-        self.filter.setAccessibleName("Filter agents")
+        self.rules = button("Rules…")
+        self.rules.setToolTip(
+            "Limits for messages and money, and what is saved"
+        )
+        self.sections = Options(["Agents", "Messages"], name="Show")
+        self.sections.currentIndexChanged.connect(self._section)
+        self.filter = QLineEdit(placeholderText="Filter  (Ctrl+F)")
+        self.filter.setAccessibleName("Filter agents or messages")
         self.filter.setFixedWidth(S["card-min"] + S["rail"])
         self.filter.textChanged.connect(self._show)
-        line = row(
-            new,
-            self.new_api,
-            self.page,
-            None,
-            self.filter,
-            margins=(S["gap"], S["field-pad"], S["gap"], S["field-pad"]),
+        return PageBar(
+            [
+                row(self.sections, None),
+                row(new, self.new_api, self.page, self.rules, None),
+                row(None, self.filter),
+            ],
+            1,
         )
-        bar = panel("strip", line)
-        bar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        return bar
 
     def _lay_out(self, bar: QFrame) -> None:
         inner = QVBoxLayout()
         inner.setContentsMargins(*([S["gap-group"]] * 4))
         inner.setSpacing(S["gap-group"])
-        inner.addLayout(row(*self.cards.values()))
+        self.figures = QWidget()
+        self.figures.setLayout(row(*self.cards.values()))
+        inner.addWidget(self.figures)
         inner.addWidget(self.need)
-        inner.addWidget(self.table, 1)
-        inner.addWidget(self.none)
+        agents = QWidget()
+        listed = QVBoxLayout(agents)
+        listed.setContentsMargins(0, 0, 0, 0)
+        listed.setSpacing(S["gap-group"])
+        listed.addWidget(self.table, 1)
+        listed.addWidget(self.none)
+        self.lists = QStackedWidget()
+        self.lists.addWidget(agents)
+        self.lists.addWidget(self.messages)
+        inner.addWidget(self.lists, 1)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         column.addWidget(bar)
         column.addLayout(inner, 1)
+
+    def _section(self, index: int) -> None:
+        """Show the agents or the messages between them."""
+        self.lists.setCurrentIndex(index)
+        self.figures.setVisible(index == 0)
 
     def show_rows(self, rows: list[Row], current: object) -> None:
         self.rows, self.table.current = rows, current
@@ -130,6 +151,7 @@ class AgentsPane(QWidget):
     def _show(self) -> None:
         kinds = [k for k, card in self.cards.items() if card.isChecked()]
         words = self.filter.text().casefold().split()
+        self.messages.filter(self.filter.text())
         shown = [
             r
             for r in self.rows

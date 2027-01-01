@@ -27,6 +27,7 @@ ASKS = {
     "approval": "Waiting for your approval",
     "send": "Waiting for you to press send on the page",
     "copy": "Waiting for you to copy the AI's reply",
+    "held": "Messages for it are held back",
 }
 
 
@@ -209,6 +210,7 @@ class Conversation(QScrollArea):
         self.approval = None  # the open Approval
         self.cards: dict[str, QWidget] = {}  # questions that are still open
         self.again = "Read latest reply"  # what helps after a problem
+        self.mail: dict[int, QWidget] = {}  # cards of messages, by number
         self.hint = ""  # what the user must do on the page
         self.news = ""  # how a turn ended that the user has not seen: ✓ or ✕
         self.copied = ""  # the message the user is to paste into the website

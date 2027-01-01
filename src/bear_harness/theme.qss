@@ -176,10 +176,11 @@ QPlainTextEdit:focus, QTextEdit:focus, QTreeView:focus, QListView:focus {
   border-bottom: %(focus-line)dpx solid %(accent)s;
 }
 #block { background: transparent; border: 0; }
-#you, #changes, #part, #card {
+#you, #changes, #part, #card, #message {
   background: %(chrome)s; border: %(line)dpx solid %(border)s; border-radius: %(radius-card)dpx;
 }
 #card { border-left: %(card-edge)dpx solid %(chosen)s; }
+#message { background: transparent; }
 #names::item { padding: 0 %(gap)dpx; }
 QScrollArea, #log { background: transparent; border: 0; }
 QSplitter::handle { background: %(border)s; }
@@ -213,4 +214,4 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #figureCard:checked { background: %(toggle-bg)s; }
 #figureCard:focus { border-top: %(focus-line)dpx solid %(accent)s; padding: 0; }
 #figure { font-size: %(figure)dpx; font-weight: %(semibold)d; }
-#agentTable::item { padding-left: %(field-pad)dpx; }
+#plainTable::item { padding-left: %(field-pad)dpx; }

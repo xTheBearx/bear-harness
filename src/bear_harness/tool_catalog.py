@@ -22,6 +22,7 @@ class Tool:
     listed: bool = (
         True  # False for one the AI is told about only when it is of use
     )
+    quiet: bool = False  # True for one that shows what it did by itself
 
 
 def _argument(tool: Tool, key: str, value: object) -> int | bool | str:

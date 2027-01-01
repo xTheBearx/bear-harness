@@ -29,6 +29,9 @@ def describe(call: Call) -> str:
         else "Read more of the output",
         "check_hdl": f"Check {a.get('files', 'all VHDL and Verilog files')}",
         "run_test": f"Simulate {a.get('top')}",
+        "list_agents": "List the other agents",
+        "send_message": f"Write to {a.get('to')}",
+        "answer_message": f"Answer message m{a.get('id')}",
     }.get(call.name, f"Use {call.name[:80]}")
 
 
@@ -219,7 +222,8 @@ class AgentTools:
             )
             passed = call.name != "run_test" or result.startswith("PASSED")
             done = ": passed" if call.name == "run_test" and passed else ""
-            self.ui.activity(describe(call) + done, result, ok=passed)
+            if not tool.quiet:
+                self.ui.activity(describe(call) + done, result, ok=passed)
             return result
         except (ToolError, OSError) as e:
             self._note_failure(call, e)

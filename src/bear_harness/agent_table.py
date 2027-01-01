@@ -4,20 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
-    QAbstractItemView,
-    QApplication,
-    QHeaderView,
-    QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-)
+from PySide6.QtWidgets import QPushButton, QVBoxLayout
 
-from .theme import C, S, changed, label
-from .ui import clean
+from .plain_table import PlainTable
+from .theme import C, S, label
 
 # A kind of state: its sign, its colour and the title of its card.
 STATES = {
@@ -84,79 +76,29 @@ class Card(QPushButton):
         )
 
 
-class AgentTable(QTableWidget):
+class AgentTable(PlainTable):
     """One row for each agent. The chosen one is in the Assistant panel."""
 
-    chosen = Signal(object)  # the key of a row
     opened = Signal(object)  # by a double click or Enter
     menu_wanted = Signal(object, QPoint)
 
     def __init__(self) -> None:
-        super().__init__(0, len(COLUMNS))
-        self.rows: list[Row] = []
-        self.current: object = None
-        self.setObjectName("agentTable")
-        self.setAccessibleName("Agents")
-        self.setHorizontalHeaderLabels(list(COLUMNS))
-        self.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.setShowGrid(False)
-        self.setWordWrap(False)
-        self.setTabKeyNavigation(False)
+        super().__init__("Agents", COLUMNS)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._headers()
-        self.itemSelectionChanged.connect(self._selected)
-        self.cellDoubleClicked.connect(lambda *_: self._open())
-        self.customContextMenuRequested.connect(self._menu)
-        changed(QApplication.instance()).connect(self._refill)
-
-    def _headers(self) -> None:
-        self.verticalHeader().hide()
-        self.verticalHeader().setMinimumSectionSize(S["list-row"])
-        self.verticalHeader().setDefaultSectionSize(S["queue-row"])
         header = self.horizontalHeader()
-        header.setFixedHeight(S["table-header"])
-        header.setHighlightSections(False)
-        header.setDefaultAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        header.setStretchLastSection(True)
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for index, width in enumerate(COLUMNS.values()):
-            if width:
-                self.setColumnWidth(index, width)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         header.setSectionsClickable(True)
         header.setSortIndicatorShown(True)
         header.sortIndicatorChanged.connect(self._refill)
-
-    def _refill(self, *_) -> None:
-        self.fill(self.rows)
+        self.cellDoubleClicked.connect(lambda *_: self._open())
+        self.customContextMenuRequested.connect(self._menu)
 
     def fill(self, rows: list[Row]) -> None:
-        """Show these agents. The chosen row stays chosen."""
-        self.rows = self._sorted(rows)
-        blocker = QSignalBlocker(self)
-        self.setRowCount(len(self.rows))
-        for line, one in enumerate(self.rows):
-            for column, text in enumerate(one.cells()):
-                self._put(line, column, clean(text))
-            tone = QColor(C[STATES[one.kind][1]])
-            self.item(line, list(COLUMNS).index("State")).setForeground(tone)
-        self._mark_current()
-        blocker.unblock()
+        super().fill(self._sorted(rows))
 
-    def _put(self, line: int, column: int, text: str) -> None:
-        item = self.item(line, column)
-        if item is None:
-            item = QTableWidgetItem()
-            self.setItem(line, column, item)
-        if item.text() != text:
-            item.setText(text)
-            item.setToolTip(text)
+    def paint_row(self, line: int, one: Row) -> None:
+        tone = QColor(C[STATES[one.kind][1]])
+        self.cell(line, "State").setForeground(tone)
 
     def _sorted(self, rows: list[Row]) -> list[Row]:
         header = self.horizontalHeader()
@@ -167,27 +109,6 @@ class AgentTable(QTableWidget):
         return sorted(
             rows, key=lambda r: r.cells()[column].casefold(), reverse=down
         )
-
-    def choose(self, key: object) -> None:
-        """Mark the agent in front, without saying that it was chosen."""
-        self.current = key
-        blocker = QSignalBlocker(self)
-        self._mark_current()
-        blocker.unblock()
-
-    def _mark_current(self) -> None:
-        lines = [n for n, r in enumerate(self.rows) if r.key is self.current]
-        if lines:
-            self.selectRow(lines[0])
-        else:
-            self.clearSelection()
-
-    def key_at(self, line: int) -> object:
-        return self.rows[line].key if 0 <= line < len(self.rows) else None
-
-    def _selected(self) -> None:
-        if lines := self.selectionModel().selectedRows():
-            self.chosen.emit(self.key_at(lines[0].row()))
 
     def _open(self) -> None:
         if key := self.key_at(self.currentRow()):
