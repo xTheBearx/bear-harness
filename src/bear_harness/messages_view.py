@@ -46,13 +46,8 @@ class MessageTable(PlainTable):
         self.cell(line, "Delivery").setForeground(color)
         self.cell(line, "Time").setForeground(QColor(C["muted"]))
 
-    def _mark_current(self) -> None:
-        # Numbers are equal without being the same object.
-        for number, one in enumerate(self.rows):
-            if one.key == self.current:
-                self.selectRow(number)
-                return
-        self.clearSelection()
+    def is_current(self, key: object) -> bool:
+        return key == self.current
 
 
 class MessagesPane(QWidget):
@@ -154,16 +149,19 @@ class MessagesPane(QWidget):
         if not message:
             return
         about = {"answer": "answers", "notice": "is about"}.get(message.kind)
+        about = about if message.about else ""
         self.head.setText(
             f"{message.name}: {message.sender or 'Bear Harness'} to "
             f"{message.receiver}"
             + (f", {about} m{message.about}" if about else "")
+            + (", asks for approval" if message.kind == "request" else "")
         )
         self.state.setText(receipt(message))
         refresh_state(self.state, SIGNS[message.state][1])
         self.why.setText(reason(message))
         if self.text.toPlainText() != clean(message.text):
             self.text.setPlainText(clean(message.text))
-        self.again.setVisible(message.state in AGAIN)
+        asks = message.kind == "request"  # only who asks can ask again
+        self.again.setVisible(message.state in AGAIN and not asks)
         self.again.setText(AGAIN.get(message.state, ""))
         self.back.setVisible(message.state in BACK)

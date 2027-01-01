@@ -6,7 +6,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QPlainTextEdit
 
 from .backend import Approval
-from .conversation import Conversation, TextBlock
+from .conversation import LEAD, Conversation, TextBlock
 from .theme import S, button, code_font, label, row
 from .ui import clean
 
@@ -24,6 +24,10 @@ class PromptsMixin:
         to: Conversation | None = None,
     ) -> None:
         to = to or self.conversation
+        to.put_card(LEAD, None)
+        if approval.decider:
+            self._show_lead(approval, to)
+            return
         to.approval = approval
         items = self._approval_items(approval, summary)
         allow = button("Allow", lambda: self.allow.emit(approval), primary=True)
@@ -42,12 +46,30 @@ class PromptsMixin:
         to.put_card("approval", card)
         self._refresh()
 
+    def _show_lead(self, approval: Approval, to: Conversation) -> None:
+        """A request that another agent decides, unless the user does."""
+        to.approval = None
+        to.put_card("approval", None)
+        words = label(f"◐ {approval.decider} decides this, as its lead.")
+        words.setWordWrap(True)
+        mine = button(
+            "Decide it myself", lambda: self.take_over.emit(approval.id)
+        )
+        items = self._approval_items(approval, "")
+        card = self._boxed("card", *items, words, row(mine, None))
+        card.action, card.decider = mine, approval.decider
+        to.put_card(LEAD, card)
+        self._refresh()
+
     def _approval_items(self, approval, summary):
         title = TextBlock(approval.title)
         font = title.font()
         font.setWeight(QFont.Weight.DemiBold)
         title.setFont(font)
         items: list = [title]
+        if approval.note:
+            items.append(label(f"{approval.note}.", dim=True))
+            items[-1].setWordWrap(True)
         if summary:
             items.append(label(summary, dim=True))
             items[-1].setWordWrap(True)
@@ -68,6 +90,7 @@ class PromptsMixin:
         to = to or self.conversation
         to.approval = None
         to.put_card("approval", None)
+        to.put_card(LEAD, None)
         self._refresh()
 
     def show_press_send(

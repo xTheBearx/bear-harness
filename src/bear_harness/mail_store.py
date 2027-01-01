@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS message (
 CREATE TABLE IF NOT EXISTS line (
     id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, agent TEXT,
     kind TEXT, text TEXT, at REAL);
+CREATE TABLE IF NOT EXISTS decision (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, asker TEXT,
+    decider TEXT, title TEXT, kind TEXT, allowed INTEGER, reason TEXT,
+    detail TEXT, at REAL);
 CREATE INDEX IF NOT EXISTS line_agent ON line (project, agent);
 """
 
@@ -58,7 +62,7 @@ class Message:
     sender: str  # empty for a note from Bear Harness itself
     receiver: str
     text: str
-    kind: str = "question"  # or "answer" or "notice"
+    kind: str = "question"  # or "answer", "notice" or "request"
     about: int = 0  # the message that an answer or a notice is about
     state: str = "waits"
     why: str = ""  # why it is held back or failed
@@ -84,6 +88,21 @@ class Line:
     at: float = 0.0
 
 
+@dataclass(frozen=True)
+class Decision:
+    """Who allowed or declined what, and why."""
+
+    asker: str
+    decider: str  # empty for the user
+    title: str
+    kind: str  # of approvals.KINDS
+    allowed: bool
+    reason: str = ""
+    detail: str = ""
+    at: float = 0.0
+
+
+_DECIDED = "asker, decider, title, kind, allowed, reason, detail, at"
 _COLUMNS = "sender, receiver, text, kind, about, state, why, at"
 
 
@@ -118,6 +137,7 @@ class Store:
         with self._data:
             self._data.execute("DELETE FROM message WHERE at < ?", (oldest,))
             self._data.execute("DELETE FROM line WHERE at < ?", (oldest,))
+            self._data.execute("DELETE FROM decision WHERE at < ?", (oldest,))
 
     # Messages
 
@@ -163,6 +183,26 @@ class Store:
             *(m.about, m.state, m.why, m.at),
         )
 
+    # Decisions
+
+    def decide(self, project: str, d: Decision) -> None:
+        with self._data:
+            self._data.execute(
+                f"INSERT INTO decision (project, {_DECIDED}) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (project, *(getattr(d, n) for n in _DECIDED.split(", "))),
+            )
+
+    def decisions(self, project: str) -> list[Decision]:
+        found = self._data.execute(
+            f"SELECT {_DECIDED} FROM decision WHERE project = ? ORDER BY id",
+            (project,),
+        )
+        return [
+            Decision(**dict(zip(_DECIDED.split(", "), values, strict=True)))
+            for values in found
+        ]
+
     # Conversations
 
     def note(self, project: str, agent: str, kind: str, text: str) -> None:
@@ -191,6 +231,8 @@ class Store:
                 ("line", "agent"),
                 ("message", "sender"),
                 ("message", "receiver"),
+                ("decision", "asker"),
+                ("decision", "decider"),
             ):
                 self._data.execute(
                     f"UPDATE {table} SET {column} = ? WHERE {column} = ?",
@@ -203,6 +245,10 @@ class Store:
             self._data.execute("DELETE FROM line WHERE agent = ?", (agent,))
             self._data.execute(
                 "DELETE FROM message WHERE sender = ? OR receiver = ?",
+                (agent, agent),
+            )
+            self._data.execute(
+                "DELETE FROM decision WHERE asker = ? OR decider = ?",
                 (agent, agent),
             )
 

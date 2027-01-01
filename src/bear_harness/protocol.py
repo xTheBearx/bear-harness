@@ -302,6 +302,10 @@ ATTACHED = (
 # from a reply.
 # What a named agent is told of itself, with the first request.
 ROLE = 'In this project your name is "{name}". Your task: {task}'
+ROLE_BY_LEAD = (
+    'In this project your name is "{name}". Another agent, your lead, started '
+    "you for this task: {task}"
+)
 ROLE_OVER = "Your earlier task no longer counts."
 TEST_MESSAGE = "Reply with the word ready."
 

@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import asdict, dataclass
 
+from .hierarchy import Always
 from .record import note
 from .sites import home
 
@@ -20,12 +21,23 @@ class Rules:
     a_minute: int = 6  # messages that one agent may send
     patience: int = 10  # minutes until a sender is told of no answer
     save: bool = True  # keep messages and conversations for KEPT_DAYS
+    # What comes to the user even under a lead that may approve.
+    ask_git: bool = True
+    ask_secret: bool = True
+    ask_outside: bool = True
 
     def __post_init__(self) -> None:
         # 0 stands for no limit.
         for name in ("in_a_row", "a_minute", "patience"):
             setattr(self, name, max(0, int(getattr(self, name))))
         self.save = bool(self.save)
+        for name in ("ask_git", "ask_secret", "ask_outside"):
+            # Only a plain false lets a lead decide this.
+            setattr(self, name, getattr(self, name) is not False)
+
+    @property
+    def always(self) -> Always:
+        return Always(self.ask_git, self.ask_secret, self.ask_outside)
 
 
 def load_rules() -> tuple[Rules, str]:

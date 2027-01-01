@@ -13,7 +13,14 @@ from .page_window import PageWindow
 from .send_switch import WHO
 from .sites import Site, SiteError
 from .spending import spending
-from .team import AgentProfile, free_name, load_team, name_problem, save_team
+from .team import (
+    AgentProfile,
+    forget_name,
+    free_name,
+    load_team,
+    name_problem,
+    save_team,
+)
 from .webview import WebTab
 from .window_api import cost_today
 
@@ -56,11 +63,12 @@ class AgentsMixin:
     def _agent_rows(self) -> list[Row]:
         pages, today = self.browser.pages(), spending().agents
         here = [p.agent for p in pages]
-        return [self._page_row(page, today) for page in pages] + [
+        rows = [self._page_row(page, today) for page in pages] + [
             self._away_row(a, today)
             for a in self.team
             if not any(a is one for one in here)
         ]
+        return self._under_leads(rows)
 
     def _away_row(self, a: AgentProfile, today: dict) -> Row:
         kind, state = "off", "Opens when you choose it"
@@ -102,6 +110,7 @@ class AgentsMixin:
         agent, where = self._chat.agent, self._chat.site_name
         self.assistant.about.show_agent(agent, site)
         self._show_spending(agent)
+        self._show_leads()
         self.assistant.website.setText(agent.name if agent.kept else where)
         for window in list(self.page_windows.values()):
             window.refresh()
@@ -177,6 +186,7 @@ class AgentsMixin:
         self._rename_spender(page.agent.name, name)
         post = self.backend.post
         post.ask(post.rename, page.agent.name, name)
+        forget_name(self.team, page.agent.name, name)
         page.agent.name, page.agent.task = name, task
         try:
             self.keep_agent(page)
@@ -220,12 +230,14 @@ class AgentsMixin:
 
     def _forget_agent(self, agent: AgentProfile) -> None:
         self.team = [one for one in self.team if one is not agent]
+        forget_name(self.team, agent.name)
         try:
             save_team(self.team)
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
         self.backend.post.ask(self.backend.post.forget, agent.name)
         agent.kept, agent.task = False, ""
+        agent.lead = agent.standin = ""
         for page in self.browser.pages():
             if page.agent is agent:
                 self.backend.set_role(page.driver, "")
@@ -243,6 +255,7 @@ class AgentsMixin:
             self._page_actions(menu, key)
         if agent.kept:
             menu.addSeparator()
+            menu.addAction("Arrange…", lambda: self.arrange_agents(agent.name))
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))
         menu.popup(place)
 

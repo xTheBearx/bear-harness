@@ -98,8 +98,11 @@ class PlainTable(QTableWidget):
         self._mark_current()
         blocker.unblock()
 
+    def is_current(self, key: object) -> bool:
+        return key is self.current
+
     def _mark_current(self) -> None:
-        lines = [n for n, r in enumerate(self.rows) if r.key is self.current]
+        lines = [n for n, r in enumerate(self.rows) if self.is_current(r.key)]
         if lines:
             self.selectRow(lines[0])
         else:

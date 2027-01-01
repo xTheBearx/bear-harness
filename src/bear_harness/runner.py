@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .agent import Agent
 from .agent_mail import Mailbox
+from .approvals import Ask
+from .approvals import Verdict as Verdict
 from .chat import Chat
 from .driver import BrowserError, Driver, PageBusy
 from .hdl import HdlSettings
@@ -17,6 +19,7 @@ from .protocol import TEST_MESSAGE, prose
 from .record import note
 from .seen_files import SeenFiles
 from .tools import ProjectTools, ToolError
+from .turn_ends import USER
 
 
 @dataclass
@@ -26,6 +29,9 @@ class Approval:
     detail: str
     can_always: bool
     change: tuple[Path, str, str] | None  # file, text before, text after
+    kind: str = "user"  # of approvals.KINDS
+    decider: str = ""  # the lead that decides; empty for the user
+    note: str = ""  # why it comes to the user after all
 
 
 @dataclass
@@ -59,6 +65,7 @@ class Runner:
         self.agent: Agent | None = None  # once a request was made
         self.turn: asyncio.Task | None = None
         self.role = ""  # what the AI is told of itself
+        self._stopper = USER  # who stopped the last turn
         self._always: set[str] = set()
         self._pending: tuple[int, asyncio.Future, str] | None = None
 
@@ -82,7 +89,8 @@ class Runner:
             await (self._answering(work) if needs_project else work())
         except asyncio.CancelledError:
             problem = "after Stop"
-            self._fail("Stopped.")
+            lead = self._stopper != USER
+            self._fail(f"{self._stopper} stopped it." if lead else "Stopped.")
         except BrowserError as e:
             problem = "after the problem"
             self._fail(str(e))
@@ -98,10 +106,10 @@ class Runner:
         try:
             await work()
         except asyncio.CancelledError:
-            post.broke(me, "", stopped=True)
+            post.broke(me, "", self._stopper)
             raise
         except Exception as e:
-            post.broke(me, str(e) or type(e).__name__, stopped=False)
+            post.broke(me, str(e) or type(e).__name__)
             raise
         post.finished(me, self.agent.last if self.agent else "")
 
@@ -154,8 +162,9 @@ class Runner:
             text = f"not possible: {type(e).__name__}"
         note("page", f"{chat.site.name}, {why}: {text}")
 
-    def stop(self) -> None:
+    def stop(self, who: str = USER) -> None:
         if self.turn:
+            self._stopper = who
             self.turn.cancel()
 
     # What the chat and the tools say
@@ -197,36 +206,42 @@ class Runner:
 
     # Approvals
 
-    async def approve(
-        self,
-        title: str,
-        detail: str = "",
-        always_key: str = "",
-        change: tuple | None = None,
-    ) -> str | None:
-        """Ask the user. Returns None if allowed, else the message for the
-        AI."""
-        if always_key and always_key in self._always:
+    async def approve(self, ask: Ask) -> str | None:
+        """Ask the user, or the lead that may decide. Returns None if allowed,
+        else the message for the AI."""
+        if ask.always_key and ask.always_key in self._always:
             return None
         approval = Approval(
-            self.backend.next_id(), title, detail, bool(always_key), change
+            self.backend.next_id(),
+            ask.title,
+            ask.detail,
+            bool(ask.always_key),
+            ask.change,
+            ask.kind,
         )
         future = asyncio.get_running_loop().create_future()
-        self._pending = (approval.id, future, always_key)
-        self.backend.asked.emit(approval, self.driver)
-        note("approval", "asked", f"{title}\n{detail}")
+        self._pending = (approval.id, future, ask.always_key)
+        note("approval", "asked", f"{ask.title}\n{ask.detail}")
+        verdict, desk = None, self.backend.post.desk
         try:
-            refusal = await future
+            desk.open(self, approval)
+            verdict = await future
             note(
-                "approval", "declined" if refusal else "allowed", refusal or ""
+                "approval",
+                "declined" if verdict.refusal else "allowed",
+                verdict.refusal or "",
             )
-            return refusal
+            return verdict.refusal
         finally:
             self._pending = None
+            desk.close(approval, verdict)
             self.backend.answered.emit(self.driver)
 
     def settle(
-        self, approval_id: int, refusal: str | None, always: bool = False
+        self,
+        approval_id: int,
+        verdict: Verdict,
+        always: bool = False,
     ) -> None:
         # The id makes sure a late click never answers a newer question or the
         # question of another chat.
@@ -236,4 +251,4 @@ class Runner:
         if always:
             self._always.add(key)
         if not future.done():
-            future.set_result(refusal)
+            future.set_result(verdict)

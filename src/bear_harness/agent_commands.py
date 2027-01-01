@@ -29,6 +29,8 @@ class AgentCommands:
             "",
             window.show_messages,
         )
+        self.add("agent-decisions", "Decisions", "", window.show_decisions)
+        self.add("agent-arrange", "Arrange agents…", "", window.arrange_agents)
         self.add("agent-rules", "Rules for all agents…", "", window.show_rules)
         self.add("agent-close", "Close chat", "", self._close_chat)
         self.add("agent-remove", "Remove agent…", "", window.remove_agent)

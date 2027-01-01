@@ -18,7 +18,7 @@ from .driver import (
     PageBusy,
 )
 from .record import first_sentence, note
-from .runner import Approval
+from .runner import Approval, Verdict
 from .sites import Site
 from .tools import Change, ToolError
 
@@ -154,6 +154,11 @@ class BackendBridge(QObject):
         """Use the chat in one tab. The chats in other tabs stay as they are."""
         self.submit(self._set_site(copy.deepcopy(site), driver))
 
+    def open_behind(self, site: Site, driver: Driver) -> None:
+        self.submit(
+            self._open_behind(copy.deepcopy(site), driver), driver=driver
+        )
+
     def update_site(self, site: Site) -> None:
         """Use changed settings without reopening the page."""
         self._submits[site.name] = site.submit
@@ -264,7 +269,7 @@ class BackendBridge(QObject):
     ) -> None:
         def work() -> None:
             for runner in self._runners.values():
-                runner.settle(approval_id, refusal, always)
+                runner.settle(approval_id, Verdict(refusal), always)
 
         self._call(work)
 

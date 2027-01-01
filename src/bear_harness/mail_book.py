@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from .hierarchy import Place, Tree
 from .mail_store import MOVING, Line, Message, Store, delete_saved
 from .record import note
 from .rules import Rules, load_rules
@@ -26,6 +27,7 @@ class Member:
     task: str = ""
     runs_on: str = ""
     driver: object = None  # of its chat; None while that is not open
+    place: Place = Place()  # in the hierarchy
 
 
 class MailBook(QObject):
@@ -40,6 +42,7 @@ class MailBook(QObject):
         self.store: Store | None = None
         self.project = ""
         self.members: dict[str, Member] = {}
+        self.tree = Tree({})
         self.mail: dict[int, Message] = {}
 
     def ask(self, work, *args) -> None:
@@ -123,6 +126,7 @@ class MailBook(QObject):
 
     def set_team(self, members: list[Member]) -> None:
         self.members = {m.name.casefold(): m for m in members}
+        self.tree = Tree({m.name: m.place for m in members})
         for message in self.open_mail():
             if message.state != "held" and not self.member(message.receiver):
                 self._gone(message)
@@ -150,7 +154,9 @@ class MailBook(QObject):
         self.project = str(project)
         self.mail = {m.id: m for m in self.store.messages(self.project)}
         for message in self.open_mail():
-            if message.state in MOVING:
+            if message.kind == "request":
+                self.change(message, "withdrawn")  # nobody waits for it now
+            elif message.state in MOVING:
                 # It may have arrived, so only the user can send it again.
                 self.change(message, "unknown")
             else:

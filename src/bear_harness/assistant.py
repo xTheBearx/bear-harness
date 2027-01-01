@@ -45,6 +45,7 @@ class AssistantPanel(PromptsMixin, QFrame):
     allow = Signal(object)
     always = Signal(object)
     decline = Signal(object, str)
+    take_over = Signal(int)  # the id of an Approval that a lead has
     use_copied = Signal()
     copy_again = Signal()
     switch = Signal(

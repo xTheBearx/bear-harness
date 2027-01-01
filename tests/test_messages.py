@@ -183,7 +183,7 @@ def test_sender_is_told_once_that_no_answer_came(post):
 def test_a_problem_is_told_and_can_be_mended(post):
     post.send("builder", "tester", "Test it")
     hand(post, "tester")
-    post.broke("tester", "The website asks for you", stopped=False)
+    post.broke("tester", "The website asks for you", stopped="")
     assert post.mail[1].state == "failed"
     assert "tester could not answer: The website" in post.mail[2].text
     post.finished("tester", "It works")  # the user read the reply again
@@ -195,7 +195,7 @@ def test_stop_holds_back_what_waits(post):
     post.send("builder", "tester", "One")
     hand(post, "tester")
     post.send("writer", "tester", "Two")
-    post.broke("tester", "", stopped=True)
+    post.broke("tester", "", stopped="You")
     assert "the user stopped tester" in post.send("builder", "tester", "3")
     assert [m.state for m in post.mail.values()] == ["failed", "held", "held"]
     assert post.mail[1].why == "You stopped it"

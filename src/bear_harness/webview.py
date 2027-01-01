@@ -91,8 +91,8 @@ class Page(QWebEnginePage):
     def javaScriptConsoleMessage(
         self, level, message: str, line: int, source: str
     ) -> None:
+        # Only to the debug log. Qt would print it in the terminal as well.
         log.website(f"{level.name.removesuffix('MessageLevel')}: {message}")
-        super().javaScriptConsoleMessage(level, message, line, source)
 
     def _loading(self, info) -> None:
         if info.status() != QWebEngineLoadingInfo.LoadStatus.LoadStartedStatus:
