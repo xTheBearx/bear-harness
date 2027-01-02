@@ -26,7 +26,14 @@ STATES = {
     "idle": ("✓", "pass", "Ready"),
     "off": ("·", "muted", "Not open"),
 }
-COLUMNS = {"Agent": 110, "Runs on": 100, "State": 190, "Send by": 90, "Task": 0}
+COLUMNS = {
+    "Agent": 100,
+    "Runs on": 105,
+    "State": 160,
+    "Send by": 88,
+    "Cost today": 90,
+    "Task": 0,
+}
 
 
 @dataclass(frozen=True)
@@ -39,11 +46,12 @@ class Row:
     site: str
     state: str
     send: str
+    cost: str
     task: str
 
     def cells(self) -> tuple[str, ...]:
         state = f"{STATES[self.kind][0]} {self.state}"
-        return self.name, self.site, state, self.send, self.task
+        return self.name, self.site, state, self.send, self.cost, self.task
 
 
 class Card(QPushButton):

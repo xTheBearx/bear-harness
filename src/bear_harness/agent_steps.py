@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .agent_about import TaskBox, wrapped
+from .agent_about import TaskBox
 from .browser_pane import LATER, STATES
 from .chat import LABELS
 from .send_switch import SendSwitch, send_note
 from .sites import Site, SiteError, load_site, site_names
 from .team import free_name
-from .theme import Combo, Dot, S, button, label, row
+from .theme import Combo, Dot, S, button, label, row, wrapped
 
 OTHER = "Another website…"
 

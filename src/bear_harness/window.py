@@ -26,8 +26,10 @@ from .tabs import Tabs
 from .theme import app_icon
 from .webview import WebTab
 from .window_agents import AgentsMixin
+from .window_api import ApiMixin
 from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
+from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
 from .window_sites import setup_problem as setup_problem
 from .window_tabs import WorkspaceMixin
@@ -39,6 +41,8 @@ class MainWindow(
     WorkspaceMixin,
     SiteTabsMixin,
     AgentsMixin,
+    ApiMixin,
+    SetupMixin,
     ChatsMixin,
     TurnMixin,
     QMainWindow,

@@ -1,0 +1,268 @@
+"""Set up an API agent: the provider, its key, a model and the limit."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QFormLayout, QFrame, QLineEdit, QVBoxLayout
+
+from .agent_about import TaskBox
+from .api_fields import KeyField, LimitField, ModelField
+from .api_jobs import Check
+from .api_prices import listed
+from .api_service import ADDRESSES, PROVIDERS, ApiSetup
+from .page_window import Framed
+from .sites import SiteError
+from .spending import set_limit, spending
+from .team import AgentProfile
+from .theme import Combo, S, button, label, refresh_state, row, wrapped
+
+
+class ApiWindow(Framed):
+    """One form. An agent can be added once its address has answered."""
+
+    def __init__(self, host, page=None) -> None:
+        self.page = page  # of an agent that is changed, not a new one
+        agent: AgentProfile | None = page.agent if page else None
+        title = f"Change {agent.name}" if agent else "New API agent"
+        super().__init__(host, title)
+        self.host = host
+        self.jobs = host.api_jobs
+        self.state = ""  # "check", "ok", "bad" or "keep"
+        self._fields()
+        self._lay_out()
+        self._buttons()
+        self.show_agent(agent)
+        self._connect()
+        self.jobs.look_for_store()
+        self.resize(S["page-fit"] * 3 // 4, self.sizeHint().height())
+        (self.key.secret if page else self.provider).setFocus()
+
+    # --- layout -------------------------------------------------------------
+
+    def _fields(self) -> None:
+        self.provider = Combo()
+        self.provider.setAccessibleName("Provider")
+        for name, title in PROVIDERS.items():
+            self.provider.addItem(title, name)
+        self.url = QLineEdit()
+        self.url.setAccessibleName("Address")
+        self.key = KeyField()
+        self.model = ModelField()
+        self.name = QLineEdit(placeholderText="writer")
+        self.task = TaskBox()
+        self.task.setPlaceholderText("Writes the documentation")
+        self.limit = LimitField(spending().limit)
+        self.reads = wrapped()
+        self.problem = wrapped(dim=False)
+        self.problem.setAccessibleName("Result of the check")
+
+    def _lay_out(self) -> None:
+        self.form = QFormLayout()
+        self.form.setSpacing(S["gap"])
+        per_day = row(self.limit, label("for all API agents", dim=True), None)
+        for title, field in (
+            ("Provider", self.provider),
+            ("Address", self.url),
+            ("Key", self.key),
+            ("Model", self.model),
+            ("Name", self.name),
+            ("Task", self.task),
+            ("At most a day", per_day),
+        ):
+            self.form.addRow(title, field)
+        self.per_day = per_day
+        holder = QFrame(objectName="centre")
+        column = QVBoxLayout(holder)
+        column.setContentsMargins(*([S["dialog-margin"]] * 4))
+        column.setSpacing(S["gap-group"])
+        column.addLayout(self.form)
+        column.addWidget(self.reads)
+        column.addWidget(self.problem)
+        column.addStretch(1)
+        self.body.addWidget(holder, 1)
+
+    def _buttons(self) -> None:
+        self.check = button("Check", self._check)
+        self.check.setToolTip("Ask for the list of models. It costs nothing")
+        self.add = button("", self._add, primary=True)
+        cancel = button("Cancel", self.reject)
+        self.add_buttons(None, self.check, self.add, cancel)
+
+    def _connect(self) -> None:
+        self.provider.currentIndexChanged.connect(self._provider_chosen)
+        self.url.textChanged.connect(self._edited)
+        self.key.edited.connect(self._edited)
+        self.model.chosen.connect(self._show_state)
+        self.jobs.store.connect(self.key.show_store)
+        self.jobs.checked.connect(self._checked)
+        self.jobs.kept.connect(self._kept)
+
+    # --- what is filled in --------------------------------------------------
+
+    def show_agent(self, agent: AgentProfile | None) -> None:
+        setup = agent.api if agent else None
+        name = setup.provider if setup else "anthropic"
+        self.provider.setCurrentIndex(self.provider.findData(name))
+        self._provider_chosen()
+        for field in (self.name, self.task):
+            self.form.setRowVisible(field, not agent)
+        if setup:
+            self.url.setText(setup.url)
+            self.key.show_variable(setup.variable)
+            self.model.show_setup(setup)
+        self._edited()
+
+    def _provider_chosen(self, _index: int = 0) -> None:
+        name = self.provider.currentData()
+        self.url.setText(ADDRESSES[name])
+        self.key.show_provider(name)
+        self.form.setRowVisible(self.url, name != "anthropic")
+        self.form.setRowVisible(self.key, name != "local")
+        self.form.setRowVisible(self.per_day, name != "local")
+        self.url.setToolTip(
+            "Ollama uses http://localhost:11434, and llama.cpp "
+            "http://localhost:8080"
+            if name == "local"
+            else "As the provider writes it, mostly ending in /v1"
+        )
+        self.model.clear()
+        self._edited()
+
+    def _edited(self, *_) -> None:
+        """What was checked no longer counts."""
+        if self.state != "keep":
+            self.state = ""
+        self.problem.setText("")
+        self._show_state()
+
+    def _setup(self) -> ApiSetup:
+        """Raises SiteError or ValueError if the fields cannot be used."""
+        return ApiSetup(
+            self.provider.currentData(),
+            self.url.text(),
+            variable=self.key.variable(),
+        )
+
+    def _show_state(self) -> None:
+        busy = self.state in ("check", "keep")
+        self.check.setText("◐ Checking…" if self.state == "check" else "Check")
+        refresh_state(self.check, "busy" if self.state == "check" else "")
+        self.add.setText("Save" if self.page else "Add agent")
+        ready = self.state == "ok" and bool(self.model.name())
+        self.add.setEnabled(ready)
+        self.add.setToolTip("" if ready else "Press Check first.")
+        self.add.setDefault(ready)
+        self.check.setDefault(not ready)
+        for part in (self.check, self.provider, self.url, self.key):
+            part.setEnabled(not busy)
+        self._show_model()
+
+    def _show_model(self) -> None:
+        setup = None
+        try:
+            setup = self.model.apply(self._setup())
+            place = f"goes to {setup.host}"
+            if setup.local:
+                place = "stays on this computer"
+            self.reads.setText(
+                f"What this agent reads in your project {place}. Its edits "
+                "and commands wait for your approval."
+            )
+        except (SiteError, ValueError):
+            self.reads.setText("")
+        known = not setup or not setup.model or listed(setup)
+        self.model.ask_price(self.state == "ok" and not known)
+        QTimer.singleShot(0, self, self._fit)
+
+    def _fit(self) -> None:
+        """Make room for what is shown now."""
+        self.layout().activate()
+        wanted = self.layout().totalHeightForWidth(self.width())
+        if wanted > self.height():
+            self.resize(self.width(), wanted)
+
+    # --- check and add ------------------------------------------------------
+
+    def say(self, text: str, ok: bool) -> None:
+        self.problem.setText(f"{'✓' if ok else '✕'} {text}")
+        refresh_state(self.problem, "pass" if ok else "fail")
+
+    def _check(self) -> None:
+        try:
+            setup = self._setup()
+        except (SiteError, ValueError) as e:
+            self.say(str(e), False)
+            return
+        self.state = "check"
+        self.problem.setText("")
+        self._show_state()
+        self.jobs.check(setup, self._typed(setup))
+
+    def _typed(self, setup: ApiSetup) -> str:
+        """A new key. One that is still in a hidden field does not count."""
+        return "" if setup.local or setup.variable else self.key.typed()
+
+    def _checked(self, result: Check) -> None:
+        if self.state != "check":
+            return  # something else was filled in meanwhile
+        self.state = "ok" if result.ok else "bad"
+        if result.ok:
+            self.model.show_models(result.models)
+        self.say(result.text, result.ok)
+        self._show_state()
+        if result.ok:
+            self.model.setFocus()
+
+    def _add(self) -> None:
+        name = self.name.text().strip()
+        problem = "" if self.page else self.host.agent_problem(name)
+        if problem:
+            self.say(problem, False)
+            self.name.setFocus()
+            return
+        setup = self._setup()
+        if typed := self._typed(setup):
+            self.state = "keep"
+            self._show_state()
+            self.jobs.keep(setup.host, typed)
+        else:
+            self._finish("")
+
+    def _kept(self, problem: str) -> None:
+        if self.state == "keep":
+            self._finish(problem)
+
+    def _finish(self, news: str) -> None:
+        setup = self.model.apply(self._setup())
+        name = self.name.text().strip()
+        task = self.task.toPlainText().strip()
+        try:
+            if not setup.local:
+                set_limit(self.limit.value())
+            if self.page:
+                self.host.change_api_agent(self.page, setup)
+            else:
+                self.host.add_api_agent(AgentProfile(name, "", task, api=setup))
+        except (OSError, ValueError) as e:
+            self.state = "ok"
+            self.say(f"Nothing was changed: {e}", False)
+            self._show_state()
+            return
+        self.accept()
+        if news:
+            self.host.assistant.add_problem(news, False)
+
+    def done(self, result: int) -> None:
+        for signal, slot in (
+            (self.jobs.store, self.key.show_store),
+            (self.jobs.checked, self._checked),
+            (self.jobs.kept, self._kept),
+        ):
+            signal.disconnect(slot)
+        self.host.api_setup = None
+        super().done(result)
+        self.deleteLater()
+
+    def closeEvent(self, event) -> None:
+        self.reject()
+        event.accept()

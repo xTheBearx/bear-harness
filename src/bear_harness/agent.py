@@ -86,7 +86,7 @@ class Agent(RequestBuilder, AgentTools):
             request, parts or [], limit - len(message) - 100
         ):
             message += f"\n\n{ATTACHED}\n\n{attached}"
-        await self.chat.send(message)
+        await self._hand_over(message)
         self.sent = self.chat.introduced = True
         self._told_role = self.role
         self.chat.shown |= self._showing
@@ -94,6 +94,13 @@ class Agent(RequestBuilder, AgentTools):
             change.told = change.undone
         self.chat.switched.clear()
         await self.resume()
+
+    async def _hand_over(self, message: str) -> None:
+        try:
+            await self.chat.send(message)
+        except BaseException:
+            self.chat.take_back()
+            raise
 
     async def resume(self, reply: Reply | None = None) -> None:
         """Process the given reply or wait for the one on the page."""

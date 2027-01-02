@@ -56,6 +56,7 @@ class BackendBridge(QObject):
         bool, object
     )  # the user must copy the reply, or no longer has to
     site_changed = Signal(object)  # a Site with newly found parts
+    spent = Signal()  # an API agent used up some money or tokens
     servers = Signal(str)
     listed = Signal(object)  # the project's files, for the @ suggestions
     changed = Signal(

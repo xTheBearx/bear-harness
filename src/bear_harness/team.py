@@ -8,8 +8,9 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .api_service import ApiSetup, api_site
 from .protocol import ROLE
-from .sites import home
+from .sites import Site, SiteError, home, load_site
 
 NAME_LENGTH = 24
 
@@ -23,6 +24,11 @@ class AgentProfile:
     site: str = ""
     task: str = ""
     kept: bool = False
+    api: ApiSetup | None = None  # for one that works without a website
+
+    def open_site(self) -> Site:
+        """Where it works. Raises SiteError."""
+        return api_site(self.api) if self.api else load_site(self.site)
 
     @property
     def role(self) -> str:
@@ -41,16 +47,10 @@ def load_team() -> tuple[list[AgentProfile], str]:
     path = team_file()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        team = [
-            AgentProfile(
-                str(one["name"]), str(one["site"]), str(one["task"]), True
-            )
-            for one in data["agents"]
-        ]
-        return team, ""
+        return [_read(one) for one in data["agents"]], ""
     except FileNotFoundError:
         return [], ""
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, KeyError, TypeError, SiteError) as e:
         aside = path.with_name("agents-unreadable.json")
         try:
             path.replace(aside)  # or the next save would write over it
@@ -59,12 +59,21 @@ def load_team() -> tuple[list[AgentProfile], str]:
         return [], f"Your saved agents could not be read from {aside}: {e}"
 
 
+def _read(one: dict) -> AgentProfile:
+    api = ApiSetup(**one["api"]) if one.get("api") else None
+    return AgentProfile(
+        str(one["name"]), str(one["site"]), str(one["task"]), True, api
+    )
+
+
 def save_team(team: list[AgentProfile]) -> None:
     path = team_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     agents = [asdict(one) for one in team]
     for one in agents:
         del one["kept"]
+        if not one["api"]:
+            del one["api"]
     draft = path.with_suffix(".new")
     draft.write_text(
         json.dumps({"agents": agents}, indent=2, ensure_ascii=False) + "\n",

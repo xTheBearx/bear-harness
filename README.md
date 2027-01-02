@@ -1,6 +1,6 @@
 # <img src="src/bear_harness/icons/bear-harness-64.png" alt="" width="44"> Bear Harness
 
-Bear Harness is an FPGA code editor that connects your project to an AI chat website.
+Bear Harness is an FPGA code editor that connects your project to AI chat websites and APIs.
 Ask questions about selected code, compare a proposed change with the original, and
 approve or decline it before it reaches your files. You can also let the assistant
 run commands, compile or simulate VHDL and Verilog, and use MCP servers.
@@ -21,7 +21,7 @@ run commands, compile or simulate VHDL and Verilog, and use MCP servers.
   access suspended. Duck.ai's terms (checked 25 December 2026) prohibit "automated querying",
   so there the harness fills in the message box and **you press Ask**. Whether that is enough to
   satisfy the terms is for you to judge. For a work site, check your employer's policy.
-- **What the AI reads goes to the website.** It can read the project folder without asking.
+- **What the AI reads goes to the website,** or to the provider of an API agent. It can read the project folder without asking.
   Files that often hold secrets (`.env`, keys, credentials) need your approval first.
 - Qwen's website terms (checked 25 December 2026) forbid "using bots to access the Service" and
   output by "automated or programmatic means". Its models can be run on your own computer instead,
@@ -190,6 +190,45 @@ shows them with the website and who presses send, and lets you change them. Agen
 in the list again the next time you start Bear Harness. Choosing one opens its page with a new chat.
 **Remove agent…** forgets its name and task.
 
+### Set up an API agent
+
+An API agent needs no website. It works with a key from a provider, or with a model on your own
+computer, and it can work beside website agents. Press **New API agent…** or Ctrl+Shift+A:
+
+1. **Provider:** Anthropic, any address that speaks the OpenAI format, or this computer, for
+   Ollama and llama.cpp.
+2. **Key:** paste one, or name an environment variable that holds it. A model on this computer
+   needs none.
+3. **Check** asks the provider for its models. That costs nothing and shows whether the key works.
+4. Choose the **model**, give the agent a name and a task, and press **Add agent**.
+
+It reads, edits and runs commands with the same tools and approvals as a website agent. The whole
+conversation goes to the provider with every request, so start a **New chat** for new work. If a
+request fails or you stop it, **Go on** asks again from where it was. **Change model or key…** on
+the About page starts the chat again with other settings.
+
+#### Where keys are kept
+
+A key you paste is saved in the key store of your system: Windows Credential Manager, the macOS
+Keychain, or Secret Service and KWallet on Linux. It is saved for one address and is sent nowhere
+else. Bear Harness never writes it to a file or to the debug log.
+
+If your computer has no such key store, the window says so. A key you paste is then forgotten when
+you close Bear Harness. To keep one, put it in an environment variable and choose **From a
+variable**. Key stores that only write a plain file are not used.
+
+#### What API agents cost
+
+Agents shows what each one spent today, and its About page shows the total. Prices for Anthropic's
+models come from its price list of December 2026. For other providers, enter the price that the
+window asks for. Without a price the cost reads "not measured". Models on this computer are free.
+
+There is no limit on what they spend until you set one. **At most a day**, on the About page of an
+API agent and in its setup window, counts for all API agents together, and 0 takes it away again.
+At the limit nothing more is sent until tomorrow. A request that is already on its way can go a
+little over it, and agents whose price is not known are not counted. The figures are an estimate,
+so the bill of the provider is what counts. Most providers let you set a limit there too.
+
 ### Who presses send
 
 At first **you** press send on every website. You can let Bear Harness do it, for each website by
@@ -298,7 +337,11 @@ llama-server -hf bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M -c 16384
 ```
 
 Then add `http://localhost:8080` as a website, and let Bear Harness press send there.
-This page was tested with Qwen2.5-Coder 1.5B and 3B. Models that small handle simple files but
+Or set up an [API agent](#set-up-an-api-agent) for **This computer** with the same address, which
+needs no page. For Ollama the address is `http://localhost:11434`. Give the model room for at
+least 16,000 tokens, as `-c 16384` does above, or it forgets its instructions.
+
+The chat page was tested with Qwen2.5-Coder 1.5B and 3B. Models that small handle simple files but
 sometimes get file names wrong, so use the largest one your computer runs well.
 
 ## Signing in

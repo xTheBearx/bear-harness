@@ -54,6 +54,7 @@ class AgentsPane(QWidget):
     """Figures, the first thing that waits, and the table."""
 
     created = Signal()
+    api_created = Signal()
     page_wanted = Signal()
 
     def __init__(self) -> None:
@@ -76,6 +77,11 @@ class AgentsPane(QWidget):
         new = button("New website agent…", self.created.emit, primary=True)
         new.setToolTip("Set up an agent that works through a chat website")
         self.new = new
+        self.new_api = button("New API agent…", self.api_created.emit)
+        self.new_api.setToolTip(
+            "Set up an agent that works with a key, or with a model on this "
+            "computer"
+        )
         self.page = button("Show page", self.page_wanted.emit)
         self.page.setToolTip("Show the page of the chosen agent in a window")
         self.filter = QLineEdit(placeholderText="Filter agents  (Ctrl+F)")
@@ -84,6 +90,7 @@ class AgentsPane(QWidget):
         self.filter.textChanged.connect(self._show)
         line = row(
             new,
+            self.new_api,
             self.page,
             None,
             self.filter,
