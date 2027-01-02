@@ -62,14 +62,25 @@ class AgentsMixin:
             if not any(a is one for one in here)
         ]
 
-    @staticmethod
-    def _away_row(a: AgentProfile, today: dict) -> Row:
-        state, cost = "Opens when you choose it", cost_today(a, today)
-        return Row(a, "off", a.name, a.site, state, "", cost, a.task)
+    def _away_row(self, a: AgentProfile, today: dict) -> Row:
+        kind, state = "off", "Opens when you choose it"
+        if count := len(self._waiting_for(a.name, "waits", "held", "unknown")):
+            kind, state = (
+                "waits",
+                (
+                    f"{count} messages wait. Open it"
+                    if count > 1
+                    else "1 message waits. Open it"
+                ),
+            )
+        cost = cost_today(a, today)
+        return Row(a, kind, a.name, a.site, state, "", cost, a.task)
 
     def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
         kind, state = page.conversation.state
+        if kind == "idle" and (name := self._awaited(agent.name)):
+            kind, state = "busy", f"Waits for {name}"
         if self.setup and self.setup.page is page:
             state = f"Being set up. {state}"
         send = WHO[site.submit] if site else ""
@@ -83,6 +94,7 @@ class AgentsMixin:
         """Bring the view, the About page and the page windows up to date."""
         if self._closing or not self._chat:
             return
+        self._tell_team()
         self.agents.show_rows(self._agent_rows(), self._chat)
         site = self.site
         self.agents.page.setEnabled(bool(site) and site.open_in != "api")
@@ -124,8 +136,11 @@ class AgentsMixin:
             return None
         return self._open(site, agent=agent)
 
-    def attend(self, page: Page) -> None:
+    def attend(self, page: Page | AgentProfile) -> None:
         """Go to an agent that waits, and to what it waits for."""
+        if isinstance(page, AgentProfile):
+            self.choose_agent(page)
+            return
         if page not in self.browser.pages():
             return
         cards = page.conversation.cards
@@ -160,6 +175,8 @@ class AgentsMixin:
             about.show_problem(problem)
             return
         self._rename_spender(page.agent.name, name)
+        post = self.backend.post
+        post.ask(post.rename, page.agent.name, name)
         page.agent.name, page.agent.task = name, task
         try:
             self.keep_agent(page)
@@ -186,9 +203,13 @@ class AgentsMixin:
         box.setWindowTitle("Remove agent")
         box.setText(f"Remove {agent.name}?")
         box.setInformativeText(
-            "Its name and task are lost. The website and its sign-in stay."
-            if not agent.api
-            else "Its name and task are lost. Its key stays in the key store."
+            "Its name, its task and what was saved of its conversations and "
+            "messages are lost. "
+            + (
+                "Its key stays in the key store."
+                if agent.api
+                else "The website and its sign-in stay."
+            )
         )
         remove = box.addButton("Remove", QMessageBox.ButtonRole.AcceptRole)
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
@@ -203,6 +224,7 @@ class AgentsMixin:
             save_team(self.team)
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
+        self.backend.post.ask(self.backend.post.forget, agent.name)
         agent.kept, agent.task = False, ""
         for page in self.browser.pages():
             if page.agent is agent:

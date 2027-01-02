@@ -21,8 +21,11 @@ run commands, compile or simulate VHDL and Verilog, and use MCP servers.
   access suspended. Duck.ai's terms (checked 25 December 2026) prohibit "automated querying",
   so there the harness fills in the message box and **you press Ask**. Whether that is enough to
   satisfy the terms is for you to judge. For a work site, check your employer's policy.
-- **What the AI reads goes to the website,** or to the provider of an API agent. It can read the project folder without asking.
-  Files that often hold secrets (`.env`, keys, credentials) need your approval first.
+- **What the AI reads goes to the website,** or to the provider of an API agent. It can read the
+  project folder without asking. Files that often hold secrets (`.env`, keys, credentials) need your
+  approval first.
+  An agent can tell another agent what it read, so that can reach the other one's website or
+  provider as well.
 - Qwen's website terms (checked 25 December 2026) forbid "using bots to access the Service" and
   output by "automated or programmatic means". Its models can be run on your own computer instead,
   as described below.
@@ -188,7 +191,8 @@ yourself and are in Agents, that window opens when a message is ready, and close
 The agent is told its name and task with your first request. **About**, in the Assistant panel,
 shows them with the website and who presses send, and lets you change them. Agents with a name are
 in the list again the next time you start Bear Harness. Choosing one opens its page with a new chat.
-**Remove agent…** forgets its name and task.
+**Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
+messages.
 
 ### Set up an API agent
 
@@ -237,6 +241,64 @@ the agent, **Settings**, and the setup window all show and change the same setti
 all chats with that website, from the next message.
 
 Some websites' terms restrict automated use. Check them before you switch this on.
+
+### Agents that write to each other
+
+Any agent can write to any other, whether it works on a website or through an API. Ask for it in
+your own words, such as "Let tester check this and fix what it finds". Each agent is told who else
+is there, with the task you gave them, so a good task helps the others to ask the right one.
+
+An agent that wrote a message does not wait for it. It ends its turn, and the answer starts its
+next one. An agent at work gets its messages when its turn is over, and one that is not open gets
+them once you open it. Where you press send yourself, you do so for these messages too.
+
+What another agent writes never counts as your word. It is marked with its sender, it cannot pass
+for a tool call, and every edit and command that follows from it still waits for your approval. If
+it names a file with @, that file is not sent along.
+
+**Messages**, at the top of Agents, lists them all with what became of each. Choose one to read all
+of it, to withdraw it while it waits, or to send it again if it failed.
+
+| Delivery | Meaning |
+| --- | --- |
+| Waiting | The other agent is at work or not open, or the sender wrote too much in a minute. |
+| On its way | It is being put on the page, or sent to the provider. |
+| On the page, not sent | You press send on this website. |
+| Sent, no answer yet | The other agent works on it. |
+| Answered or Read | It is done. |
+| Held back | It goes out when you say so. |
+| Failed | The reason is beside it. The sender is told, unless you stopped it. |
+| Not known if it arrived | Bear Harness was closed in the middle. It is never sent again by itself. |
+
+**Stop** ends the turn of the agent in front and holds back what waits for it, until you write to it
+or let the messages go. After a restart, all messages that waited are held back too.
+
+**Rules…**, also in the Agents menu, sets the limits for all agents. 0 switches one off.
+
+| Limit | At first | What happens |
+| --- | --- | --- |
+| Messages in a row between two agents without you | 12 | Both are paused, and you are asked. |
+| Messages from one agent in a minute | 6 | More than this wait in line. |
+| Minutes without an answer | 10 | The sender is told, and can ask another agent. |
+| Dollars a day for all API agents | none | See [what API agents cost](#what-api-agents-cost). |
+
+Writing to an agent, or letting its messages go on, starts its count in a row again. As there is no
+limit on money until you set one, the first limit is what stops two paid agents from answering each
+other for ever.
+
+### What is saved
+
+Conversations and messages are saved for 30 days in `messages.db`, in the `.bear-harness` folder of
+your home folder. On Linux and macOS, other users of the computer cannot open that file. It is not
+encrypted. It holds what you and the agents wrote and one line for each thing an agent did, but not
+the contents of files it read, and never the keys of API agents. A password you type into a chat is
+saved as you typed it.
+
+When an agent starts a new chat, **Show what was said earlier** brings back its last conversation
+in this project, for you to read. The agent itself does not know it any more.
+
+To save nothing, untick **Save conversations and messages for 30 days** under **Rules…**. That also
+deletes all that was saved so far. Messages that still wait are then lost when you close Bear Harness.
 
 ## Chats and tabs
 
@@ -513,7 +575,8 @@ also shows how the page is built around the message box and the reply.
 **Copy** takes it all, to paste into a bug report. Your messages, the replies, code and file names
 are left out unless you tick **Include messages, replies and code**. The names of your websites and
 MCP tools are in it, and a website can write anything in its console, so look it through first.
-The log is kept in memory only, and is gone when you close the program.
+The log is kept in memory only, and is gone when you close the program. Messages between agents
+are in it with their number and state, without their text.
 
 ## Limits
 

@@ -24,6 +24,7 @@ from .driver import (
 from .hdl import HdlSettings, has_server, program_version
 from .mcp_client import McpTools
 from .paste import PasteChat, PasteDriver
+from .post import Post
 from .record import note
 from .runner import Approval as Approval
 from .runner import Runner, Workspace
@@ -54,10 +55,16 @@ class Backend(BackendBridge):
         ] = {}  # task -> already closing a driver
         self.changing = asyncio.Lock()  # of tab, site or project
         self.loop = asyncio.new_event_loop()
+        self.post = Post(self)
+        self.loop.call_soon(self._start_post)
         self._thread = threading.Thread(
             target=self._run, name="harness", daemon=True
         )
         self._thread.start()
+
+    def _start_post(self) -> None:
+        self.post.start()
+        self._carrying = self.loop.create_task(self.post.run())
 
     @property
     def chat(self) -> Chat | None:
@@ -290,6 +297,7 @@ class Backend(BackendBridge):
             if not cleanup:
                 task.cancel()
         await self._cancel(self._watch)
+        await self._cancel(self._carrying)
         await asyncio.gather(*self._requests, return_exceptions=True)
         self.current = None
         if self._mcp_task and self.mcp is None:
@@ -299,6 +307,7 @@ class Backend(BackendBridge):
         # others.
         drivers = [r.driver for r in self._runners.values() if r.chat]
         self._runners.clear()
+        self.post.stop()
         results = await asyncio.gather(
             *(driver.close() for driver in drivers),
             self._stop_servers(),

@@ -23,6 +23,13 @@ class AgentCommands:
         )
         self.add("agent-page", "Show page", "", lambda: window.show_page())
         self.add("agent-api", "Change model or key…", "", window.change_api)
+        self.add(
+            "agent-messages",
+            "Messages between agents",
+            "",
+            window.show_messages,
+        )
+        self.add("agent-rules", "Rules for all agents…", "", window.show_rules)
         self.add("agent-close", "Close chat", "", self._close_chat)
         self.add("agent-remove", "Remove agent…", "", window.remove_agent)
 

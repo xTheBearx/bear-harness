@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .attach import Part, mentioned
 from .protocol import ROLE_OVER
-from .tools import ToolError, is_secret, numbered
+from .tools import Tool, ToolError, is_secret, numbered
 
 
 def shares(sizes: list[int], room: int) -> list[int]:
@@ -78,18 +78,7 @@ class RequestBuilder:
         return "\n".join(self._mcp_lines())
 
     def _tool_list(self, limit: int) -> str:
-        lines = []
-        for t in self.tools.values():
-            if not t.listed:
-                continue
-            params = "; ".join(
-                f"{p.rstrip('?')} "
-                f"({'optional, ' if p.endswith('?') else ''}{d})"
-                for p, d in t.params.items()
-            )
-            lines.append(
-                f"- {t.name}: {t.description} Arguments: {params or 'none'}"
-            )
+        lines = [self._tool_line(t) for t in self.tools.values() if t.listed]
         used, hidden = sum(map(len, lines)), 0
         for line in self._mcp_lines():
             used += len(line) + 1
@@ -102,6 +91,14 @@ class RequestBuilder:
                 f"- {hidden} more MCP tools; call list_mcp_tools to see them."
             )
         return "\n".join(lines)
+
+    @staticmethod
+    def _tool_line(t: Tool) -> str:
+        params = "; ".join(
+            f"{p.rstrip('?')} ({'optional, ' if p.endswith('?') else ''}{d})"
+            for p, d in t.params.items()
+        )
+        return f"- {t.name}: {t.description} Arguments: {params or 'none'}"
 
     async def _attachments(
         self, request: str, parts: list[Part]
@@ -197,7 +194,7 @@ class RequestBuilder:
         news = [c for c in self.chat.switched if c.undone != c.told]
         undone = ", ".join(c.name for c in news if c.undone)
         back = ", ".join(c.name for c in news if not c.undone)
-        out = self._role_note()
+        out = self._role_note() + self._team_note()
         if undone:
             out.append(
                 f"Note: I undid your changes to {undone}, so they are as "

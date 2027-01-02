@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .agent import Agent
+from .agent_mail import Mailbox
 from .chat import Chat
 from .driver import BrowserError, Driver, PageBusy
 from .hdl import HdlSettings
@@ -65,6 +66,7 @@ class Runner:
         """Forget what belongs to an earlier project or conversation."""
         self.agent = None
         self._always.clear()
+        self.backend.post.leave(self.driver)
 
     async def run(
         self, work: Callable[[], Awaitable[None]], needs_project: bool = True
@@ -77,7 +79,7 @@ class Runner:
         problem = ""
         try:
             await self._prepare(needs_project)
-            await work()
+            await (self._answering(work) if needs_project else work())
         except asyncio.CancelledError:
             problem = "after Stop"
             self._fail("Stopped.")
@@ -90,6 +92,19 @@ class Runner:
         finally:
             self._finish(problem)
 
+    async def _answering(self, work: Callable[[], Awaitable[None]]) -> None:
+        """Do a turn, and let agents who asked for it know how it ended."""
+        post, me = self.backend.post, self.driver
+        try:
+            await work()
+        except asyncio.CancelledError:
+            post.broke(me, "", stopped=True)
+            raise
+        except Exception as e:
+            post.broke(me, str(e) or type(e).__name__, stopped=False)
+            raise
+        post.finished(me, self.agent.last if self.agent else "")
+
     async def _prepare(self, needs_project: bool) -> None:
         # Finish any change of tab, site or project before the turn starts.
         async with self.backend.changing:
@@ -99,6 +114,7 @@ class Runner:
             raise BrowserError("The website is not ready yet.")
         if workspace and not self.agent:
             self.agent = workspace.agent(self.chat, self)
+            self.agent.join(Mailbox(self.backend.post, self.driver))
         if self.agent:
             self.agent.role = self.role
 
@@ -145,15 +161,18 @@ class Runner:
     # What the chat and the tools say
 
     def _fail(self, text: str) -> None:
+        self.backend.post.keep(self.driver, "problem", text)
         self.backend.fail(text, True, self.driver)
 
     def error(self, text: str) -> None:
         self.backend.fail(text, False, self.driver)
 
     def say(self, text: str) -> None:
+        self.backend.post.keep(self.driver, "said", text)
         self.backend.said.emit(text, self.driver)
 
     def activity(self, text: str, result: str, ok: bool = True) -> None:
+        self.backend.post.keep(self.driver, "did" if ok else "failed", text)
         self.backend.did.emit(text, result, ok, self.driver)
 
     def hint(self, text: str) -> None:
@@ -161,6 +180,7 @@ class Runner:
         self.backend.hinted.emit(text, self.driver)
 
     def press_send(self, wanted: bool, name: str = "") -> None:
+        self.backend.post.moved(self.driver, "page" if wanted else "sent")
         self.backend.send_wanted.emit(wanted, name, self.driver)
 
     def copy(self, text: str) -> None:

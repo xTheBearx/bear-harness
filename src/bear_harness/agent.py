@@ -8,6 +8,7 @@ from dataclasses import InitVar, dataclass
 from pathlib import Path
 from typing import Any
 
+from .agent_mail import AgentMail
 from .agent_request import RequestBuilder
 from .agent_request import shares as shares
 from .agent_request import shorten as shorten
@@ -18,6 +19,8 @@ from .chat import Reply
 from .hdl import Hdl, HdlSettings
 from .mcp_client import McpTools
 from .protocol import (
+    ASKED,
+    ASKED_BY_AGENT,
     ATTACHED,
     GO_ON,
     IN_PANEL,
@@ -37,7 +40,7 @@ MAX_STEPS = 25
 
 
 @dataclass(eq=False, repr=False)
-class Agent(RequestBuilder, AgentTools):
+class Agent(RequestBuilder, AgentTools, AgentMail):
     """Coordinate a chat, its project tools and optional HDL checks."""
 
     chat: Any
@@ -67,7 +70,34 @@ class Agent(RequestBuilder, AgentTools):
 
     async def turn(self, request: str, parts: list[Part] | None = None) -> None:
         """Send the request with any attachments, then process the replies."""
-        self.sent = False
+        await self._turn(request, parts or [])
+
+    async def _turn(self, request: str, parts: list[Part] | None) -> None:
+        """Without a list of parts, no file that is named goes along."""
+        self.sent, self.wrote, self.last = False, False, ""
+        message = self._message(request)
+        if parts is None:
+            message = message.replace(ASKED, ASKED_BY_AGENT, 1)
+        room = self.chat.site.max_chars - len(message) - 100
+        self._showing = {}
+        if parts is not None and (
+            attached := await self._attached(request, parts, room)
+        ):
+            message += f"\n\n{ATTACHED}\n\n{attached}"
+        await self._hand_over(message)
+        if self.mailbox:
+            self.mailbox.sent(self.chat.site)
+        self.sent = self.chat.introduced = True
+        self._told_role = self.role
+        self._knows_team |= bool(self._team_note())
+        self.chat.shown |= self._showing
+        for change in self.chat.switched:
+            change.told = change.undone
+        self.chat.switched.clear()
+        await self.resume()
+
+    def _message(self, request: str) -> str:
+        """The request with what the AI has to know first."""
         limit = self.chat.site.max_chars
         message = "\n\n".join([*self._notes(), request])
         if not self.chat.introduced:
@@ -82,18 +112,7 @@ class Agent(RequestBuilder, AgentTools):
                 f"of {limit} characters). "
                 "Put the text in a file and ask the AI to read it."
             )
-        if attached := await self._attached(
-            request, parts or [], limit - len(message) - 100
-        ):
-            message += f"\n\n{ATTACHED}\n\n{attached}"
-        await self._hand_over(message)
-        self.sent = self.chat.introduced = True
-        self._told_role = self.role
-        self.chat.shown |= self._showing
-        for change in self.chat.switched:
-            change.told = change.undone
-        self.chat.switched.clear()
-        await self.resume()
+        return message
 
     async def _hand_over(self, message: str) -> None:
         try:
@@ -162,10 +181,10 @@ class Agent(RequestBuilder, AgentTools):
             self.ui.activity(found, reply.text)
         if shown := prose(reply.text):
             self.ui.say(shown)
+            self.last = shown
         return shown
 
-    @staticmethod
-    def _stuck(reply: Reply, shown: str) -> tuple[str, str]:
+    def _stuck(self, reply: Reply, shown: str) -> tuple[str, str]:
         """What is wrong with a reply without a tool call that seems to need
         one, and what to
         tell the AI. Both are empty if nothing is."""
@@ -176,6 +195,8 @@ class Agent(RequestBuilder, AgentTools):
                 "wrote text that the website does not show in full",
                 NOT_SHOWN,
             )
+        if self.wrote:
+            return "", ""  # it may wait for the answer of another agent
         if not shown:
             return "gave an empty answer", GO_ON
         if promises(shown):

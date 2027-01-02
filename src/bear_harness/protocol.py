@@ -262,6 +262,8 @@ Tools:
 
 The user's request:
 {request}"""
+ASKED = "The user's request:"
+ASKED_BY_AGENT = "What to work on:"
 
 CLOSING = (
     "If the request is now done, say so in a sentence without a tool call. "

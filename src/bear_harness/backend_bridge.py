@@ -143,6 +143,7 @@ class BackendBridge(QObject):
     # Window requests
 
     def set_project(self, project: Path) -> None:
+        self.post.ask(self.post.set_project, project)
         self.submit(self._set_project(project))
 
     def reload_servers(self) -> None:
@@ -188,6 +189,7 @@ class BackendBridge(QObject):
             runner = self.runner(driver)
 
             async def work() -> None:
+                self.post.user_wrote(driver, text)
                 try:
                     await runner.agent.turn(text, parts)
                 finally:

@@ -89,6 +89,7 @@ class SiteTabsMixin:
         if page.agent.api:
             page.driver.owner = page.agent
             page.conversation.again = "Go on"
+        self._look_back(page)
         self.browser.name_tab(page)
         if page.agent.role:
             self.backend.set_role(page.driver, page.agent.role)
@@ -207,6 +208,7 @@ class SiteTabsMixin:
                 self.assistant.open_conversation(),
             )
             away.conversation.again = old.again
+            self._look_back(away)
             self.assistant.close_conversation(old)
             self._working(True, away.driver)
             self.backend.new_window_tab(away.driver)

@@ -43,7 +43,9 @@ def _return_to_first_chat(w, server, first, second):
     until(lambda: w.report.get("input") == "found")
     w.send("third")
     until(lambda: "Answer three." in log_text(w) and not w._busy)
-    assert server.received[2] == "third"
+    # By now there is another agent, which this one is told about once.
+    note, _, request = server.received[2].rpartition("\n\n")
+    assert note.startswith("You are fake, and") and request == "third"
 
     w.tabs.closer(first).click()
     assert (

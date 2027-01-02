@@ -51,8 +51,9 @@ decision or operation with its own tests. Keep the public entry points stable.
 
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
   Its `window_layout`, `window_tabs`, `window_sites`, `window_agents`,
-  `window_chats` and `window_turn` modules handle signal wiring, navigation,
-  chat selection, agents, the state of every chat and in-flight requests.
+  `window_chats`, `window_mail` and `window_turn` modules handle signal
+  wiring, navigation, chat selection, agents, the state of every chat,
+  messages between agents and in-flight requests.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - Every browser tab has an [agent](src/bear_harness/team.py), and those with a
@@ -73,6 +74,16 @@ decision or operation with its own tests. Keep the public entry points stable.
   never put one in a note, a file or an error. Update
   [the prices](src/bear_harness/api_prices.py) from the provider's list and
   change the date in the README with them.
+- Messages between agents belong to the background thread.
+  [The book](src/bear_harness/mail_book.py) knows who is there and saves every
+  change in [the store](src/bear_harness/mail_store.py) before anything else
+  happens. [The post](src/bear_harness/post.py) decides what is due, hands it
+  over as a turn and ends it. The window only starts that turn, in
+  `window_mail.py`, when the user does not need the files. What agents read of
+  each other goes through `quote` in
+  [agent_mail](src/bear_harness/agent_mail.py), which marks every line, and it
+  must never attach a file or count as an approval. A message that may have
+  arrived is never sent again without the user.
 - Tests use [a stand-in](tests/fake_api.py) for all providers and a key store
   in memory. No test may ask a real provider or touch real keys.
 - [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,

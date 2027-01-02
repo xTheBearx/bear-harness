@@ -29,6 +29,7 @@ from .window_agents import AgentsMixin
 from .window_api import ApiMixin
 from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
+from .window_mail import MailMixin
 from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
 from .window_sites import setup_problem as setup_problem
@@ -42,6 +43,7 @@ class MainWindow(
     SiteTabsMixin,
     AgentsMixin,
     ApiMixin,
+    MailMixin,
     SetupMixin,
     ChatsMixin,
     TurnMixin,
@@ -71,6 +73,7 @@ class MainWindow(
         self.git = GitPane(self)
         self.agents = AgentsPane()
         self._load_team()
+        self._start_mail()
         self._normal_assistant = True
         self._build()
         self._connect()
