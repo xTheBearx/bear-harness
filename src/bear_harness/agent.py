@@ -14,6 +14,7 @@ from .agent_request import shares as shares
 from .agent_request import shorten as shorten
 from .agent_tools import AgentTools
 from .agent_tools import describe as describe
+from .approvals import Ask
 from .attach import Part
 from .chat import Reply
 from .hdl import Hdl, HdlSettings
@@ -89,7 +90,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
             self.mailbox.sent(self.chat.site)
         self.sent = self.chat.introduced = True
         self._told_role = self.role
-        self._knows_team |= bool(self._team_note())
+        self._knows()
         self.chat.shown |= self._showing
         for change in self.chat.switched:
             change.told = change.undone
@@ -158,8 +159,9 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
         if step % MAX_STEPS:
             return False
         return bool(
+            # Only the user can let an agent go on for long, not its lead.
             await self.ui.approve(
-                f"The AI has used tools {step} times in a row. Keep going?"
+                Ask(f"The AI has used tools {step} times in a row. Keep going?")
             )
         )
 

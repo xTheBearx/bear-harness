@@ -90,6 +90,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         self.server.asked.append(body)
         reply = self.server.replies.pop(0)
+        if callable(reply):
+            reply = reply(body["messages"][-1]["content"])
         if isinstance(reply, str):
             old = self.path.endswith("/messages")
             reply = (anthropic_events if old else openai_events)(reply)

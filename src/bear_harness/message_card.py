@@ -28,6 +28,8 @@ SIGNS = {
 
 
 def receipt(message: Message) -> str:
+    if message.kind == "request" and message.state == "answered":
+        return "✓ Decided"
     return f"{SIGNS[message.state][0]} {STATES[message.state]}"
 
 

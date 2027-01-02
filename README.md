@@ -158,7 +158,7 @@ important.
 
 The AI may read, list, search and compile project files freely. Every edit, command, simulation
 and MCP call waits for **Allow** or **Decline**. To steer it instead, type what it should do and
-press Send.
+press Send. In place of you, [a lead](#agents-that-lead-others) can decide some of this.
 "Allow all edits this session" and "Allow this tool this session" count for the chat that asked.
 They last until you change project or close the program. Commands and Git writes always ask.
 
@@ -253,7 +253,7 @@ next one. An agent at work gets its messages when its turn is over, and one that
 them once you open it. Where you press send yourself, you do so for these messages too.
 
 What another agent writes never counts as your word. It is marked with its sender, it cannot pass
-for a tool call, and every edit and command that follows from it still waits for your approval. If
+for a tool call, and every edit and command that follows from it still waits for an approval. If
 it names a file with @, that file is not sent along.
 
 **Messages**, at the top of Agents, lists them all with what became of each. Choose one to read all
@@ -286,12 +286,54 @@ Writing to an agent, or letting its messages go on, starts its count in a row ag
 limit on money until you set one, the first limit is what stops two paid agents from answering each
 other for ever.
 
+### Agents that lead others
+
+**Arrange…**, at the top of Agents and in the Agents menu, sets who leads whom. Drag an agent onto
+the one that should lead it, or choose it and change **Reports to**. A lead can have a lead itself.
+At first every agent reports to you. Changes count at once, also for what waits now.
+
+A lead gets the requests of the agents under it and allows or declines each with a reason. You set
+what it may do:
+
+| For the agents under it, it may | At first |
+| --- | --- |
+| Approve their edits | On |
+| Approve their commands and simulations | On, but off for a website agent |
+| Stop them, to give them something else to do | On |
+| Start new agents under itself, 4 at most | Off |
+
+A request goes to the nearest lead above that may decide it, and to you if there is none. A lead
+never decides its own requests. Some things come to you even under a lead: Git writes, files that may
+hold secrets, and MCP tools, the network and files outside the project. Each has a tick under
+**Rules…**. Three have none and are always yours: a change of who leads or what a lead may do, a
+command that Bear Harness cannot read with certainty, and going on after 25 steps.
+
+While a lead decides, you can press **Decide it myself**. Its decision and its reason then stand in
+the conversation of the agent that asked, and under **Decisions**, at the top of Agents, with exactly
+what was asked. You can still undo an edit. What a command did cannot be undone. **Take authority
+back** ends a lead's right to approve anything, with one press.
+
+If a lead is stopped, not open, fails, ends its turn without deciding or takes longer than the
+minutes under **Rules…**, the request goes to the stand-in you chose for it, or to you. So does a
+request too long for the lead to see whole, and an edit to a file in which you have unsaved changes.
+
+Only a call of one tool with the code of that one request counts as a decision, and only the lead
+that was given the code can use it. Saying "I approve" does nothing, and neither does text in a file,
+a page or a message that claims you allowed something. A lead can still be talked into a bad
+decision about something it may decide, as any AI can. So keep these points in mind:
+
+- Bear Harness judges a command by its words, not by what the program it starts will do. `make` or
+  a test can run anything. A lead that may approve edits and commands can have an agent under it
+  write a script and run it.
+- The requests, with the lines an edit changes, are sent to the website or provider of the lead.
+
 ### What is saved
 
 Conversations and messages are saved for 30 days in `messages.db`, in the `.bear-harness` folder of
 your home folder. On Linux and macOS, other users of the computer cannot open that file. It is not
-encrypted. It holds what you and the agents wrote and one line for each thing an agent did, but not
-the contents of files it read, and never the keys of API agents. A password you type into a chat is
+encrypted. It holds what you and the agents wrote, one line for each thing an agent did, and each
+request that was decided, with the lines an edit changes. It does not hold the contents of files that
+an agent only read, and never the keys of API agents. A password you type into a chat is
 saved as you typed it.
 
 When an agent starts a new chat, **Show what was said earlier** brings back its last conversation

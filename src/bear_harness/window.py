@@ -29,6 +29,7 @@ from .window_agents import AgentsMixin
 from .window_api import ApiMixin
 from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
+from .window_leads import LeadsMixin
 from .window_mail import MailMixin
 from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
@@ -44,6 +45,7 @@ class MainWindow(
     AgentsMixin,
     ApiMixin,
     MailMixin,
+    LeadsMixin,
     SetupMixin,
     ChatsMixin,
     TurnMixin,

@@ -67,6 +67,7 @@ def _sheet() -> str:
         **T,
         **_FONTS["weights"],
         "mono-family": _FONTS["mono"][0],
+        "ui-family": _FONTS["ui"][0],
         "bar-inner": S["bar-button"] - 2 * S["line"],
         "toggle-radius": S["bar-button"] // 2,
         "bar-focus-inner": S["bar-button"] - 2 * S["focus-line"],

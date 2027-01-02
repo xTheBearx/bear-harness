@@ -1,0 +1,74 @@
+"""What the end of a turn means for the messages that it was about."""
+
+from __future__ import annotations
+
+import time
+
+from .agent_request import shorten
+from .mail_store import Message
+
+LONGEST = 8000  # characters of one message
+USER = "You"  # who stopped an agent, if it was no other agent
+
+
+class TurnEnds:
+    """Part of the post: answers, failures and silence."""
+
+    def finished(self, driver, text: str) -> None:
+        """A turn ended well. What the AI said last is its answer."""
+        name = self.name_of(driver)
+        self._resume(name)
+        for message in map(self.mail.get, self._handed.pop(name, [])):
+            if not message or message.state in ("answered", "withdrawn"):
+                continue
+            if message.kind == "request":
+                self.change(message, "read")
+                self.desk.undecided(message.id, "it ended its turn")
+            elif message.kind == "question":
+                answer = shorten(text, LONGEST) if text else "(no answer)"
+                self._answer(message, answer)
+            else:
+                self.change(message, "read")
+        self.backend.loop.call_soon(self._safely, self.beat)
+
+    def broke(self, driver, why: str, stopped: str = "") -> None:
+        """A turn ended with a problem. The user may still go on with it.
+        ``stopped`` says who stopped it, if anyone did."""
+        name = self.name_of(driver)
+        if self.backend._closing or not name:
+            return
+        why = f"{stopped} stopped it" if stopped else why
+        handed = filter(None, map(self.mail.get, self._handed.get(name, [])))
+        for message in [m for m in handed if m.open]:
+            self.change(message, "failed", why)
+            self.desk.undecided(message.id, why)
+            if message.kind == "question" and not stopped:
+                self._tell(message, f"{name} could not answer: {why}")
+        if stopped == USER:
+            self._stopped.add(name)
+            self._hold(name)
+
+    def _hold(self, name: str) -> None:
+        for message in self.open_mail():
+            if message.receiver == name and message.state == "waits":
+                self.change(message, "held", "stopped")
+
+    def leave(self, driver) -> None:
+        """A chat starts again, so nothing of it can be answered any more."""
+        self._handed.pop(self.name_of(driver), None)
+
+    def _tell_of_silence(self) -> None:
+        """Tell senders that no answer came for a while, once each."""
+        if not (minutes := self.rules.patience):
+            return
+        late = time.monotonic() - 60 * minutes
+        for m in self.open_mail():
+            if m.state != "held" and self._asked.get(m.id, late) < late:
+                self._tell(m, f"No answer from {m.receiver} for {minutes} min.")
+
+    def _tell(self, about: Message, text: str) -> None:
+        self._asked.pop(about.id, None)
+        text += (
+            " An answer can still come. Go on without it or ask another agent."
+        )
+        self._put(Message("", about.sender, text, "notice", about.id))

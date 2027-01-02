@@ -51,9 +51,9 @@ decision or operation with its own tests. Keep the public entry points stable.
 
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
   Its `window_layout`, `window_tabs`, `window_sites`, `window_agents`,
-  `window_chats`, `window_mail` and `window_turn` modules handle signal
-  wiring, navigation, chat selection, agents, the state of every chat,
-  messages between agents and in-flight requests.
+  `window_chats`, `window_mail`, `window_leads` and `window_turn` modules
+  handle signal wiring, navigation, chat selection, agents, the state of every
+  chat, messages between agents, leads and in-flight requests.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - Every browser tab has an [agent](src/bear_harness/team.py), and those with a
@@ -84,6 +84,15 @@ decision or operation with its own tests. Keep the public entry points stable.
   [agent_mail](src/bear_harness/agent_mail.py), which marks every line, and it
   must never attach a file or count as an approval. A message that may have
   arrived is never sent again without the user.
+- Who decides a request is worked out in
+  [hierarchy](src/bear_harness/hierarchy.py), which knows nothing of windows
+  or chats, from the kind that [approvals](src/bear_harness/approvals.py) gives
+  it. Anything that is not clearly one of the other kinds is `user`, which no
+  lead can get. Keep it that way when you add a tool: give its `Ask` a kind
+  only if a lead may decide it. [The desk](src/bear_harness/lead_desk.py) takes
+  each request to its lead with a new code, and looks up the rights again when
+  the decision comes. Only the user changes rights, in `window_leads.py`, and
+  no tool may. `tests/test_leads.py` has what must never work.
 - Tests use [a stand-in](tests/fake_api.py) for all providers and a key store
   in memory. No test may ask a real provider or touch real keys.
 - [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,

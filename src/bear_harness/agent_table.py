@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor
@@ -40,10 +40,13 @@ class Row:
     send: str
     cost: str
     task: str
+    depth: int = 0  # how many leads are above it
 
     def cells(self) -> tuple[str, ...]:
         state = f"{STATES[self.kind][0]} {self.state}"
-        return self.name, self.site, state, self.send, self.cost, self.task
+        name = f"{'    ' * (self.depth - 1)}└ {self.name}"
+        name = name if self.depth else self.name
+        return name, self.site, state, self.send, self.cost, self.task
 
 
 class Card(QPushButton):
@@ -105,6 +108,8 @@ class AgentTable(PlainTable):
         column = header.sortIndicatorSection()
         if not 0 <= column < len(COLUMNS):
             return list(rows)
+        # In another order, an agent does not stand under its lead.
+        rows = [replace(r, depth=0) for r in rows]
         down = header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
         return sorted(
             rows, key=lambda r: r.cells()[column].casefold(), reverse=down

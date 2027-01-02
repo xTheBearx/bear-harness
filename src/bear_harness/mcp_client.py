@@ -14,6 +14,7 @@ import httpx2
 from mcp import Client, StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from .approvals import Ask
 from .sites import home
 from .tools import ToolError
 
@@ -185,8 +186,9 @@ class McpTools:
         git_write = tool.name.startswith("git_") and not (
             tool.annotations and tool.annotations.read_only_hint
         )
+        kind = "git" if git_write else "outside"
         refusal = await (ui or self.ui).approve(
-            f"Call {name}?", detail, "" if git_write else name
+            Ask(f"Call {name}?", detail, "" if git_write else name, kind=kind)
         )
         if refusal:
             raise ToolError(refusal)

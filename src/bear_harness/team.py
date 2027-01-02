@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .api_service import ApiSetup, api_site
-from .protocol import ROLE
+from .hierarchy import Place, Rights, Tree
+from .protocol import ROLE, ROLE_BY_LEAD
 from .sites import Site, SiteError, home, load_site
 
 NAME_LENGTH = 24
@@ -25,6 +26,10 @@ class AgentProfile:
     task: str = ""
     kept: bool = False
     api: ApiSetup | None = None  # for one that works without a website
+    lead: str = ""  # the agent it reports to; empty for the user
+    standin: str = ""  # decides for the agents under it when it cannot
+    rights: Rights = field(default_factory=Rights)  # over those agents
+    started: bool = False  # by its lead, not by the user
 
     def open_site(self) -> Site:
         """Where it works. Raises SiteError."""
@@ -35,7 +40,12 @@ class AgentProfile:
         """What the AI is told of itself."""
         if not (self.kept and self.task):
             return ""
-        return ROLE.format(name=self.name, task=self.task)
+        text = ROLE_BY_LEAD if self.started else ROLE
+        return text.format(name=self.name, task=self.task)
+
+    @property
+    def place(self) -> Place:
+        return Place(self.lead, self.standin, self.rights, not self.api)
 
 
 def team_file() -> Path:
@@ -47,7 +57,7 @@ def load_team() -> tuple[list[AgentProfile], str]:
     path = team_file()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return [_read(one) for one in data["agents"]], ""
+        return _sound([_read(one) for one in data["agents"]]), ""
     except FileNotFoundError:
         return [], ""
     except (OSError, ValueError, KeyError, TypeError, SiteError) as e:
@@ -62,8 +72,33 @@ def load_team() -> tuple[list[AgentProfile], str]:
 def _read(one: dict) -> AgentProfile:
     api = ApiSetup(**one["api"]) if one.get("api") else None
     return AgentProfile(
-        str(one["name"]), str(one["site"]), str(one["task"]), True, api
+        str(one["name"]),
+        str(one["site"]),
+        str(one["task"]),
+        True,
+        api,
+        str(one.get("lead", "")),
+        str(one.get("standin", "")),
+        Rights(**one.get("rights", {})),
+        one.get("started") is True,
     )
+
+
+def _sound(team: list[AgentProfile]) -> list[AgentProfile]:
+    """Agents whose lead is gone, or that lead themselves in a circle, report
+    to the user."""
+    tree = Tree({a.name: a.place for a in team})
+    for agent in team:
+        if not tree.above(agent.name):
+            agent.lead = ""
+    return team
+
+
+def forget_name(team: list[AgentProfile], old: str, new: str = "") -> None:
+    """A lead or a stand-in has another name, or is gone."""
+    for agent in team:
+        agent.lead = new if agent.lead == old else agent.lead
+        agent.standin = new if agent.standin == old else agent.standin
 
 
 def save_team(team: list[AgentProfile]) -> None:
@@ -72,8 +107,9 @@ def save_team(team: list[AgentProfile]) -> None:
     agents = [asdict(one) for one in team]
     for one in agents:
         del one["kept"]
-        if not one["api"]:
-            del one["api"]
+        for name in ("api", "lead", "standin", "started"):
+            if not one[name]:
+                del one[name]
     draft = path.with_suffix(".new")
     draft.write_text(
         json.dumps({"agents": agents}, indent=2, ensure_ascii=False) + "\n",

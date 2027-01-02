@@ -41,10 +41,11 @@ class FakeUI:
         self.log = []
         self.always = set()
 
-    async def approve(self, title, detail="", always_key="", change=None):
+    async def approve(self, ask):
+        always_key = ask.always_key
         if always_key in self.always:
             return None
-        self.log += [title, detail, *(str(c) for c in change or ())]
+        self.log += [ask.title, ask.detail, *(str(c) for c in ask.change or ())]
         answer = self.answers.pop(0)
         if answer == "always":
             assert always_key
@@ -144,7 +145,9 @@ class ChatHandler(BaseHTTPRequestHandler):
         text = self.rfile.read(int(self.headers["Content-Length"])).decode()
         self.server.received.append(text)
         time.sleep(self.server.delay)
-        self._send(self.server.replies.pop(0).encode(), "text/plain")
+        reply = self.server.replies.pop(0)
+        reply = reply(text) if callable(reply) else reply
+        self._send(reply.encode(), "text/plain")
 
     def log_message(self, *args):
         pass

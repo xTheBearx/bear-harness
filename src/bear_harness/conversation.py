@@ -30,6 +30,7 @@ ASKS = {
     "held": "Messages held back",
     "unknown": "Not known if a message arrived",
 }
+LEAD = "lead"  # the card of a request that a lead decides
 
 
 class TextBlock(QTextEdit):
@@ -266,6 +267,8 @@ class Conversation(QScrollArea):
             return "waits", self.asks
         if self.news == "✕":
             return "waits", "Ended with a problem"
+        if card := self.cards.get(LEAD):
+            return "busy", f"{card.decider} decides"
         if self.busy:
             return "busy", "At work"
         return "idle", "Done" if self.news else "Ready"
@@ -273,12 +276,12 @@ class Conversation(QScrollArea):
     @property
     def waits(self) -> bool:
         """Whether nothing more happens without the user."""
-        return bool(self.cards or self.hint or self.news == "✕")
+        return bool(self.asks or self.news == "✕")
 
     @property
     def sign(self) -> str:
         """The state for the tab. Nothing stands for an idle chat."""
-        if self.cards or self.hint:
+        if self.asks:
             return "⚠"
         return "◐" if self.busy else self.news
 

@@ -109,8 +109,9 @@ class _Approvals:
     def __init__(self):
         self.approvals = []
 
-    async def approve(self, title, detail, key):
-        self.approvals.append(key)
+    async def approve(self, ask):
+        assert ask.kind == "outside"  # so that no lead decides it
+        self.approvals.append(ask.always_key)
         return None if len(self.approvals) == 1 else "Declined"
 
     def error(self, text):
@@ -146,8 +147,9 @@ async def test_harness_git_writes_require_individual_approval(repo, tmp_path):
     class UI:
         approvals = []
 
-        async def approve(self, title, detail, key):
-            self.approvals.append((key, json.loads(detail)))
+        async def approve(self, ask):
+            assert ask.kind == "git"
+            self.approvals.append((ask.always_key, json.loads(ask.detail)))
             return "Declined" if len(self.approvals) > 1 else None
 
         def error(self, text):

@@ -31,6 +31,7 @@ class MailMixin:
         view.withdrawn.connect(self.withdraw)
         view.show_saving(self.rules.save)
         self.agents.rules.clicked.connect(self.show_rules)
+        self._start_leads()
 
     def show_messages(self) -> None:
         self.show_agents()
@@ -42,13 +43,19 @@ class MailMixin:
         """Let the agents know each other. One being set up comes later."""
         unready = self.setup.page if self.setup else None
         members = [
-            Member(p.agent.name, p.agent.task, p.site_name, p.driver)
+            Member(
+                p.agent.name,
+                p.agent.task,
+                p.site_name,
+                p.driver,
+                p.agent.place,
+            )
             for p in self.browser.pages()
             if p.site_name and p is not unready
         ]
         open_ones = {m.name for m in members}
         members += [
-            Member(a.name, a.task, a.site)
+            Member(a.name, a.task, a.site, None, a.place)
             for a in self.team
             if a.name not in open_ones
         ]
@@ -76,11 +83,13 @@ class MailMixin:
         if self._closing:
             return
         self.mail[message.id] = message
+        asks = message.kind == "request"
         for page in self.browser.pages():
             name, talk = page.agent.name, page.conversation
             # The receiver sees it once it gets there.
             came = message.state not in ("waits", "held", "withdrawn")
             sent = name == message.sender and message.id not in talk.answers
+            sent = sent and not asks  # a card of its own shows that
             if sent or (name == message.receiver and came):
                 self._show_card(talk, message)
         self._show_mail()

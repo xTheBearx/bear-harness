@@ -8,6 +8,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from bear_harness.record import log
 from bear_harness.sites import Site, load_site
 from bear_harness.window import MainWindow
 
@@ -115,6 +116,13 @@ def _click_element(w, selector):
     QTest.mouseClick(
         target, Qt.MouseButton.LeftButton, pos=QPoint(int(x), int(y))
     )
+
+
+def test_website_lines_stay_out_of_the_terminal(make, server, capfd):
+    w = make()
+    js(w, "console.warn('a wide event was sent')")
+    until(lambda: "a wide event was sent" in log.text())
+    assert "wide event" not in "".join(capfd.readouterr())
 
 
 def test_rich_text_box_and_iframe(make, server):

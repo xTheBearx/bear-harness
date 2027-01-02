@@ -11,6 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from .approvals import Ask
 from .hdl_checks import Check, checks_in, named_in_check, signals_of, unfinished
 from .hdl_compiler import (
     CHECK_TIME,
@@ -244,8 +245,10 @@ class Hdl(Compiler):
                 "\n\nIt opens files itself and can write them:\n"
                 + "\n".join(opens)
             )
+        key = "" if opens else "run_test"
+        kind = "outside" if opens else "command"
         refusal = await self.ui.approve(
-            f"Simulate {top}?", detail, "" if opens else "run_test"
+            Ask(f"Simulate {top}?", detail, key, kind=kind)
         )
         if refusal:
             raise ToolError(refusal)

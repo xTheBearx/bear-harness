@@ -15,6 +15,12 @@ from .page_window import Framed
 from .rules import KEPT_DAYS, Rules
 from .theme import S, button, label, refresh_state, wrapped
 
+ALWAYS = {
+    "ask_git": "Git push and other Git writes",
+    "ask_secret": "Files that may hold secrets",
+    "ask_outside": "MCP tools, the network and files outside the project",
+}
+
 
 class Count(QSpinBox):
     """A whole number, where 0 switches a limit off."""
@@ -50,6 +56,7 @@ class RulesWindow(Framed):
         )
         self.save.setChecked(rules.save)
         self.save.toggled.connect(self._show_saving)
+        self.always = self._always(rules)
         self.about = wrapped()
         self.problem = wrapped(dim=False)
         refresh_state(self.problem, "fail")
@@ -58,6 +65,17 @@ class RulesWindow(Framed):
         self._show_saving()
         self.row.setFocus()
         self.setMinimumWidth(S["side-panel"] + S["card-min"])
+
+    @staticmethod
+    def _always(rules: Rules) -> dict[str, QCheckBox]:
+        checks = {name: QCheckBox(text) for name, text in ALWAYS.items()}
+        for name, check in checks.items():
+            check.setChecked(getattr(rules, name))
+            check.setToolTip(
+                "Without the tick, a lead that may approve commands decides "
+                "this too"
+            )
+        return checks
 
     def _lay_out(self) -> None:
         column = QVBoxLayout()
@@ -71,6 +89,8 @@ class RulesWindow(Framed):
             label("Messages", strong=True),
             talk,
             self._limits(),
+            label("Always comes to you, even under a lead", strong=True),
+            *self.always.values(),
             label("What is saved", strong=True),
             self.save,
             self.about,
@@ -135,6 +155,7 @@ class RulesWindow(Framed):
             self.minute.value(),
             self.patience.value(),
             self.save.isChecked(),
+            *(check.isChecked() for check in self.always.values()),
         )
 
     def _accept(self) -> None:

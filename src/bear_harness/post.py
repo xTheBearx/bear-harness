@@ -14,27 +14,26 @@ from dataclasses import replace
 
 from PySide6.QtCore import Signal
 
-from .agent_request import shorten
 from .driver import PageBusy
-from .mail_book import MailBook, Member
+from .lead_post import LeadPost
+from .mail_book import Member
 from .mail_store import MOVING, Message
 from .rules import Rules
 from .tools import ToolError
+from .turn_ends import TurnEnds
 
 LONGEST = 8000  # characters of one message
 BEAT = 1  # seconds between looks at what has become due
 HOUR = 3600
 
 
-class Post(MailBook):
+class Post(TurnEnds, LeadPost):
     due = Signal(object)  # the driver of an agent that has messages to get
 
     def __init__(self, backend) -> None:
         super().__init__(backend)
         self._in_a_row: dict[frozenset, int] = {}
         self._sent: dict[str, deque[float]] = {}  # when an agent's went out
-        self._handed: dict[str, list[int]] = {}  # receiver -> not ended yet
-        self._stopped: set[str] = set()  # agents that the user stopped
         self._asked: dict[int, float] = {}  # question -> when it was let out
         self._cleaned = time.monotonic()
 
@@ -127,6 +126,8 @@ class Post(MailBook):
         for message in filter(None, map(self.mail.get, numbers)):
             if message.state not in ("held", "failed", "unknown", "withdrawn"):
                 continue
+            if message.kind == "request":
+                continue  # only the one who asks can ask again
             self._in_a_row.pop(self._pair(message), None)
             self._stopped.discard(message.receiver)
             if self.member(message.receiver):
@@ -140,6 +141,7 @@ class Post(MailBook):
         for message in filter(None, map(self.mail.get, numbers)):
             if message.state in ("waits", "held", "failed", "unknown"):
                 self.change(message, "withdrawn")
+                self.desk.undecided(message.id, "you took it back")
 
     def set_rules(self, rules: Rules) -> None:
         super().set_rules(rules)
@@ -195,30 +197,39 @@ class Post(MailBook):
             self._cleaned = time.monotonic()
             self.store.forget_old()
         self._tell_of_silence()
+        self.desk.check()
         for member in list(self.members.values()):
             if self._is_free(member) and self._due(member.name):
                 self.due.emit(member.driver)
 
     def _is_free(self, member: Member) -> bool:
-        runner = self.backend._runners.get(member.driver)
-        return bool(runner and runner.chat and not runner.turn)
+        runner = self.runner_of(member)
+        return bool(runner and not runner.turn)
 
     def _due(self, name: str, room: int = 0) -> list[Message]:
         """What an agent gets now: no more than fits in one request, and not
         too much from one sender within a minute."""
+        mine = self._waiting_for(name)
+        if requests := [m for m in mine if m.kind == "request"]:
+            return requests[:1]  # somebody waits for it, and it comes alone
         found, sent = [], {}
-        for m in self.mail.values():
-            if m.state != "waits" or m.receiver != name:
-                continue
+        for m in mine:
             sent[m.sender] = sent.get(m.sender, self._just_sent(m.sender)) + 1
-            most = self.rules.a_minute
-            if most and m.sender and sent[m.sender] > most:
+            if self._too_fast(m, sent[m.sender]):
                 continue
             room -= len(m.text)
             if found and room < 0:
                 break
             found.append(m)
         return found
+
+    def _waiting_for(self, name: str) -> list[Message]:
+        waiting = [m for m in self.mail.values() if m.state == "waits"]
+        return [m for m in waiting if m.receiver == name]
+
+    def _too_fast(self, message: Message, count: int) -> bool:
+        most = self.rules.a_minute
+        return bool(most and message.sender and count > most)
 
     def _just_sent(self, sender: str) -> int:
         now = time.monotonic()
@@ -242,7 +253,12 @@ class Post(MailBook):
                 times.append(time.monotonic())
                 self.change(m, "going")
             await self._look_at(runner)
-            await runner.agent.receive(messages)
+            if messages[0].kind == "request":
+                # It may be settled by now.
+                if brief := self.desk.brief(messages[0]):
+                    await runner.agent.consider(brief)
+            else:
+                await runner.agent.receive(messages)
 
         await runner.run(work)
 
@@ -269,58 +285,3 @@ class Post(MailBook):
             # Later parts of the same turn never take it back to the page.
             if MOVING.index(state) > MOVING.index(message.state):
                 self.change(message, state)
-
-    # --- how a turn ends -----------------------------------------------------
-
-    def finished(self, driver, text: str) -> None:
-        """A turn ended well. What the AI said last is its answer."""
-        name = self.name_of(driver)
-        self._resume(name)
-        for message in map(self.mail.get, self._handed.pop(name, [])):
-            if not message or message.state in ("answered", "withdrawn"):
-                continue
-            if message.kind == "question":
-                answer = shorten(text, LONGEST) if text else "(no answer)"
-                self._answer(message, answer)
-            else:
-                self.change(message, "read")
-        self.backend.loop.call_soon(self._safely, self.beat)
-
-    def broke(self, driver, why: str, stopped: bool) -> None:
-        """A turn ended with a problem. The user may still go on with it."""
-        name = self.name_of(driver)
-        if self.backend._closing or not name:
-            return
-        handed = filter(None, map(self.mail.get, self._handed.get(name, [])))
-        for message in [m for m in handed if m.open]:
-            self.change(message, "failed", "You stopped it" if stopped else why)
-            if message.kind == "question" and not stopped:
-                self._tell(message, f"{name} could not answer: {why}")
-        if stopped:
-            self._stopped.add(name)
-            self._hold(name)
-
-    def _hold(self, name: str) -> None:
-        for message in self.open_mail():
-            if message.receiver == name and message.state == "waits":
-                self.change(message, "held", "stopped")
-
-    def leave(self, driver) -> None:
-        """A chat starts again, so nothing of it can be answered any more."""
-        self._handed.pop(self.name_of(driver), None)
-
-    def _tell_of_silence(self) -> None:
-        """Tell senders that no answer came for a while, once each."""
-        if not (minutes := self.rules.patience):
-            return
-        late = time.monotonic() - 60 * minutes
-        for m in self.open_mail():
-            if m.state != "held" and self._asked.get(m.id, late) < late:
-                self._tell(m, f"No answer from {m.receiver} for {minutes} min.")
-
-    def _tell(self, about: Message, text: str) -> None:
-        self._asked.pop(about.id, None)
-        text += (
-            " An answer can still come. Go on without it or ask another agent."
-        )
-        self._put(Message("", about.sender, text, "notice", about.id))

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from .agent_table import STATES, AgentTable, Card, Row
 from .browser_pane import PageBar
+from .decision_card import DecisionsPane
 from .messages_view import MessagesPane
 from .theme import Options, S, button, elided, label, row
 
@@ -69,6 +70,7 @@ class AgentsPane(QWidget):
         for card in self.cards.values():
             card.clicked.connect(lambda _=False, c=card: self._only(c))
         self.messages = MessagesPane()
+        self.decisions = DecisionsPane()
         self.none = label("", dim=True)
         self.none.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lay_out(self._toolbar())
@@ -87,12 +89,7 @@ class AgentsPane(QWidget):
         )
         self.page = button("Show page", self.page_wanted.emit)
         self.page.setToolTip("Show the page of the chosen agent in a window")
-        self.rules = button("Rules…")
-        self.rules.setToolTip(
-            "Limits for messages and money, and what is saved"
-        )
-        self.sections = Options(["Agents", "Messages"], name="Show")
-        self.sections.currentIndexChanged.connect(self._section)
+        self._more_controls()
         self.filter = QLineEdit(placeholderText="Filter  (Ctrl+F)")
         self.filter.setAccessibleName("Filter agents or messages")
         self.filter.setFixedWidth(S["card-min"] + S["rail"])
@@ -100,11 +97,23 @@ class AgentsPane(QWidget):
         return PageBar(
             [
                 row(self.sections, None),
-                row(new, self.new_api, self.page, self.rules, None),
-                row(None, self.filter),
+                row(new, self.new_api, self.page, None),
+                row(self.arrange, self.rules, None, self.filter),
             ],
             1,
         )
+
+    def _more_controls(self) -> None:
+        self.rules = button("Rules…")
+        self.rules.setToolTip(
+            "Limits for messages and money, and what is saved"
+        )
+        self.arrange = button("Arrange…")
+        self.arrange.setToolTip("Choose who leads whom, and what leads may do")
+        self.sections = Options(
+            ["Agents", "Messages", "Decisions"], name="Show"
+        )
+        self.sections.currentIndexChanged.connect(self._section)
 
     def _lay_out(self, bar: QFrame) -> None:
         inner = QVBoxLayout()
@@ -123,6 +132,7 @@ class AgentsPane(QWidget):
         self.lists = QStackedWidget()
         self.lists.addWidget(agents)
         self.lists.addWidget(self.messages)
+        self.lists.addWidget(self.decisions)
         inner.addWidget(self.lists, 1)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -152,6 +162,7 @@ class AgentsPane(QWidget):
         kinds = [k for k, card in self.cards.items() if card.isChecked()]
         words = self.filter.text().casefold().split()
         self.messages.filter(self.filter.text())
+        self.decisions.filter(self.filter.text())
         shown = [
             r
             for r in self.rows

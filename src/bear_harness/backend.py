@@ -180,6 +180,13 @@ class Backend(BackendBridge):
             runner.chat.note(f"now in use, open in {site.open_in}")
             await self._watch_chat()
 
+    async def _open_behind(self, site: Site, driver: Driver) -> None:
+        """Open a chat that is not in front, for an agent that a lead wants."""
+        async with self.changing:
+            runner = self.runner(driver)
+            if not runner.chat:
+                await self._open_chat(runner, site)
+
     async def _open_chat(self, runner: Runner, site: Site) -> None:
         driver = runner.driver
         if site.open_in == "extension":

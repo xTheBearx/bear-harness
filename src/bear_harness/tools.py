@@ -12,6 +12,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .approvals import Ask, kind_of_command, kind_of_edit
 from .edits import closest as closest
 from .edits import fit as fit
 from .file_io import write_bytes
@@ -165,7 +166,11 @@ class ProjectTools:
         full, rel = self._resolve(path)
         if is_secret(rel):
             refusal = await self.ui.approve(
-                f"Send {rel.as_posix()} to the website? It may hold secrets."
+                Ask(
+                    f"Send {rel.as_posix()} to the website? It may hold "
+                    "secrets.",
+                    kind="secret",
+                )
             )
             if refusal:
                 raise ToolError(refusal)
@@ -257,10 +262,10 @@ class ProjectTools:
             return f"{name} already has that content."
         data = self._encode(full, name, before, after)
         verb = "Create" if before is None else "Change"
+        change = (full, before or "", after)
+        kind = kind_of_edit(full, rel, after)
         refusal = await self.ui.approve(
-            f"{verb} {name}?",
-            always_key="edit",
-            change=(full, before or "", after),
+            Ask(f"{verb} {name}?", always_key="edit", change=change, kind=kind)
         )
         if refusal:
             raise ToolError(refusal)
@@ -329,7 +334,10 @@ class ProjectTools:
         return await self._save(full, rel, before, after)
 
     async def run_command(self, command: str, timeout: int = 120) -> str:
-        refusal = await self.ui.approve("Run this command?", command)
+        kind = kind_of_command(command, self.root)
+        refusal = await self.ui.approve(
+            Ask("Run this command?", command, kind=kind)
+        )
         if refusal:
             raise ToolError(refusal)
         return await run_shell(command, self.root, min(max(timeout, 1), 1800))

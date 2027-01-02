@@ -110,13 +110,28 @@ class TurnMixin:
         self.editor.refresh_files_async()
 
     def _asked(self, approval: Approval, driver: Driver | None = None) -> None:
-        if self._in_front(driver):
+        if approval.decider:
+            self._lead_asked(approval, driver)
+        elif self._in_front(driver):
             self.assistant.show()
             self._present(approval)
             self._say_turn()
         elif talk := self._talk(driver):
             self.assistant.show_approval(approval, "", talk)
         self._show_work()
+
+    def _lead_asked(self, approval: Approval, driver: Driver | None) -> None:
+        """A lead decides this, so the user is not asked."""
+        path = approval.change[0] if approval.change else None
+        editor = self.editor.editor_for(path) if path else None
+        if editor and editor.dirty:  # only the user can give that up
+            desk = self.backend.post.desk
+            why = "You have unsaved changes in this file"
+            self.backend.post.ask(desk.take_over, approval.id, why)
+        if self._in_front(driver):
+            self.editor.close_diff()
+        if talk := self._talk(driver):
+            self.assistant.show_approval(approval, "", talk)
 
     def _present(self, approval: Approval, front: bool = True) -> None:
         """Ask in the chat in front, beside the proposed text."""
