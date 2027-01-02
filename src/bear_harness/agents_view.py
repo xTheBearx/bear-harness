@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .agent_drag import DropOut
 from .agent_table import STATES, AgentTable, Card, Row
 from .browser_pane import PageBar
 from .decision_card import DecisionsPane
@@ -128,6 +129,7 @@ class AgentsPane(QWidget):
         listed.setContentsMargins(0, 0, 0, 0)
         listed.setSpacing(S["gap-group"])
         listed.addWidget(self.table, 1)
+        listed.addWidget(DropOut(self.table))
         listed.addWidget(self.none)
         self.lists = QStackedWidget()
         self.lists.addWidget(agents)

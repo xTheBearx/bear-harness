@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from PySide6.QtWidgets import QMenu
+
 from .agent_table import Row
 from .arrange_window import ArrangeWindow
 from .decision_card import DecisionCard
@@ -12,6 +14,16 @@ from .hierarchy import STARTED, Tree
 from .mail_store import Decision
 from .sites import SiteError
 from .team import AgentProfile, name_problem, save_team
+
+
+def allowed(lead: str, tree: Tree) -> str:
+    """What a lead decides for an agent that is put under it."""
+    place = tree.places[lead]
+    rights = [what for what in ("edits", "commands") if place.may(what)]
+    if not rights:
+        return "You still decide its requests."
+    rest = "" if len(rights) == 2 else " The rest comes to you."
+    return f"{lead} may approve its {' and '.join(rights)}.{rest}"
 
 
 class LeadsMixin:
@@ -29,6 +41,9 @@ class LeadsMixin:
         self.assistant.take_over.connect(
             lambda number: post.ask(post.desk.take_over, number)
         )
+        view.table.verdict = self.can_lead
+        view.table.hinted.connect(self._hint_drop)
+        view.table.moved.connect(self.put_under)
         place = self.assistant.about.stands
         place.arranged.connect(self.arrange_agents)
         place.taken_back.connect(lambda: self.take_back(self._chat.agent.name))
@@ -80,6 +95,54 @@ class LeadsMixin:
             )
         agents[name].lead = lead
         self._keep_agents(agents[name], agents.get(lead))
+
+    def can_lead(self, name: str, lead: str) -> tuple[bool, str]:
+        """Whether an agent can report to another, or to the user without
+        one, and what that means in words."""
+        agents, tree = self._known_agents(), self.agent_tree()
+        if name not in agents or (lead and lead not in agents):
+            return False, "An agent needs a website before it has a place."
+        if name == lead:
+            return False, ""
+        if next(iter(tree.above(name)), "") == lead:
+            return False, f"{name} reports to {lead or 'you'} already."
+        if lead and tree.circle(name, lead):
+            return False, f"{lead} is under {name}, so it cannot lead {name}."
+        if not lead:
+            return True, f"{name} reports to you. You decide its requests."
+        return True, f"{name} reports to {lead}. {allowed(lead, tree)}"
+
+    def _hint_drop(self, words: str, can: bool) -> None:
+        if words:
+            self._say(words, "accent" if can else "warn")
+        else:
+            self._check()
+
+    def put_under(self, name: str, lead: str) -> None:
+        """Change who leads an agent, from the list, and say what it means."""
+        can, words = self.can_lead(name, lead)
+        try:
+            if can:
+                self.set_lead(name, lead)
+        except (ValueError, OSError) as e:
+            can, words = False, str(e)
+        self._say(words, "ok" if can else "warn")
+
+    def add_leads(self, menu: QMenu, name: str) -> None:
+        """Who this agent reports to, in its menu, for work without a mouse."""
+        if name not in self._known_agents():
+            return
+        leads = menu.addMenu("Reports to")
+        now = next(iter(self.agent_tree().above(name)), "")
+        for lead in ("", *self._known_agents()):
+            if lead != now and not self.can_lead(name, lead)[0]:
+                continue
+            action = leads.addAction(
+                lead or "You", lambda lead=lead: self.put_under(name, lead)
+            )
+            action.setCheckable(True)
+            action.setChecked(lead == now)
+        menu.addAction("Arrange…", lambda: self.arrange_agents(name))
 
     def change_lead(self, name: str, values: dict) -> None:
         """Change the rights or the stand-in of an agent. Raises OSError."""
