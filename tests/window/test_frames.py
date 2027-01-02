@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
 import bear_harness
 from bear_harness.frames import FileList, Notice, Prompt, TitleBar
 from bear_harness.theme import C, S
+from bear_harness.update_window import UpdateWindow
+from bear_harness.updates import Update
 
 from .support import js, spin, until
 
@@ -74,6 +76,25 @@ def test_windows_of_the_program(make):
     assert isinstance(until(front), FileList)
     front().findChild(TitleBar).close_.click()
     until(lambda: front() is None)
+
+
+def test_words_that_come_later_ask_for_one_right_size(make, sizes):
+    """The size that Windows corrected from 470x147 to 470x162."""
+    w = make()
+    text = "No release has been published yet. This copy comes from Git. " * 3
+    window = UpdateWindow(w, lambda: Update(text, command="git pull"))
+    window.show()
+    low = window.height()
+    until(lambda: window.command.isVisible())
+    spin(0.1)
+    assert window.height() > low
+    assert window.words.height() >= window.words.heightForWidth(
+        window.words.width()
+    )
+    window.resize(window.width(), low)  # that this is noticed at all
+    assert sizes.pop().startswith("Check for updates")
+    window.reject()
+    window.deleteLater()
 
 
 def test_a_question_deletes_nothing_by_enter(make):

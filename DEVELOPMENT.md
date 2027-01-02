@@ -137,7 +137,9 @@ decision or operation with its own tests. Keep the public entry points stable.
   [the one frame](src/bear_harness/frames.py) of Bear Design: `Framed` for a
   window of your own, `Notice` for a question, `Prompt` to ask for one thing
   and `FileList` for files. Do not use Qt's own dialogs elsewhere; a test
-  looks for that. Grey a control with `allow`, or a menu command with `can` in
+  looks for that. A window asks for its size once, and never for less than its
+  words need: Windows corrects that and complains in the console. Every window
+  test checks it. Grey a control with `allow`, or a menu command with `can` in
   [the command state](src/bear_harness/command_state.py), and say why.
 - [The help tab](src/bear_harness/help_view.py) shows `docs/HELP.md`, which is
   built into the wheel. Each `##` is a topic. Change *All keys* there with any
