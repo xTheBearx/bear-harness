@@ -89,13 +89,14 @@ class AgentCopy(CopyLook):
 
     # --- what it is told ------------------------------------------------------
 
-    def _copy_note(self) -> list[str]:
+    def _copy_note(self, again: bool) -> list[str]:
         """Where it works and who works elsewhere, told again when that
         changes, and what became of its copy."""
         text = "\n\n".join(filter(None, (self._own_note(), self._seen_note())))
         news = self.copy.news if self.copy else []
         self._telling_copy = (text, len(news))
-        out = [text] if text and text != self._told_copy else []
+        new = again or text != self._told_copy
+        out = [text] if text and new else []
         if OWN in self._told_copy and not self.copy:
             out.insert(0, SHARED)
         return out + [f"Note: {one}" for one in news]

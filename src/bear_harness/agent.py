@@ -8,6 +8,7 @@ from dataclasses import InitVar, dataclass
 from pathlib import Path
 from typing import Any
 
+from .agent_brief import AgentBrief
 from .agent_copy import AgentCopy
 from .agent_mail import AgentMail
 from .agent_request import RequestBuilder
@@ -29,6 +30,7 @@ from .protocol import (
     GO_ON,
     IN_PANEL,
     INSTRUCTIONS,
+    KNOW_FIRST,
     NOT_SHOWN,
     WITH_OWN_TOOLS,
     Call,
@@ -45,7 +47,7 @@ MAX_STEPS = 25
 
 
 @dataclass(eq=False, repr=False)
-class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
+class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy, AgentBrief):
     """Coordinate a chat, its project tools and optional HDL checks."""
 
     chat: Any
@@ -101,6 +103,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
         known, self.sent = self.chat.introduced, True
         self.chat.introduced = True
         self._told_role = self.role
+        self._briefed()
         self._knows()
         if self.mailbox and not known:
             self.mailbox.met()
@@ -116,9 +119,8 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
 
     async def _deliver(self, request: str, parts: list[Part] | None) -> None:
         """Put the request together and hand it over."""
-        message = self._message(request)
-        if parts is None:
-            message = message.replace(ASKED, ASKED_BY_AGENT, 1)
+        heading = ASKED_BY_AGENT if parts is None else ASKED
+        message = self._message(request, heading)
         room = self.chat.site.max_chars - len(message) - 100
         self._showing = {}
         if parts is not None and (
@@ -127,10 +129,14 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
             message += f"\n\n{ATTACHED}\n\n{attached}"
         await self._hand_over(message)
 
-    def _message(self, request: str) -> str:
+    def _message(self, request: str, heading: str = ASKED) -> str:
         """The request with what the AI has to know first."""
         limit = self.chat.site.max_chars
-        message = "\n\n".join([*self._notes(), request])
+        again = self._brief_again()
+        message = self._with_notes(request, heading, again)
+        if again and self.chat.introduced and len(message) > limit:
+            self._brief_later()
+            message = self._with_notes(request, heading, False)
         if not self.chat.introduced:
             own = self.chat.own_tools
             message = (WITH_OWN_TOOLS if own else INSTRUCTIONS).format(
@@ -145,6 +151,15 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
                 "Put the text in a file and ask the AI to read it."
             )
         return message
+
+    def _with_notes(self, request: str, heading: str, again: bool) -> str:
+        """What Bear Harness says and the request, each under a heading."""
+        notes = self._notes(again)
+        if notes:
+            notes[0] = f"{KNOW_FIRST}\n{notes[0]}"
+        elif self.chat.introduced:
+            return request
+        return "\n\n".join([*notes, f"{heading}\n{request}"])
 
     async def _hand_over(self, message: str) -> None:
         try:

@@ -106,12 +106,20 @@ decision or operation with its own tests. Keep the public entry points stable.
   never count as the user being there. All times are in
   [one module](src/bear_harness/schedule_times.py) that takes the moment as an
   argument, so tests need no waiting.
-- Rooms have no record of their own. A room is a lead with the agents under
+- Who is in a room is not saved. A room is a lead with the agents under
   it, worked out from the hierarchy, and
   [the view](src/bear_harness/rooms_view.py) picks the messages between them.
-  Their tasks are in [the task desk](src/bear_harness/task_desk.py). Whatever
+  What the user set for it is in [the room desk](src/bear_harness/room_desk.py),
+  which also tells a lead of an agent without work. Agents read the pinned
+  note as the user's own words, so no tool may change it.
+  Their tasks are in [the task desk](src/bear_harness/task_desk.py), and
+  [the files they claim](src/bear_harness/task_files.py) only ever warn. Whatever
   ends the work of an agent has to call its `let_go`, or a task stays taken
   for ever. The window side of all this is in `window_team.py`.
+- What an agent is told of itself and the others goes out once, when it
+  changes, and again when [the brief](src/bear_harness/agent_brief.py) says so.
+  Pass its `again` on to each note that still counts. An outside program that
+  reports a summary of its conversation calls `summarized` of its chat.
 - An agent with a copy has other
   [project tools](src/bear_harness/agent_copy.py), with the copy as their
   root, and nothing else in the agent knows of it.

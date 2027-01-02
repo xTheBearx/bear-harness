@@ -354,7 +354,13 @@ Some websites' terms restrict automated use. Check them before you switch this o
 
 Any agent can write to any other, whether it works on a website or through an API. Ask for it in
 your own words, such as "Let tester check this and fix what it finds". Each agent is told who else
-is there, with the task you gave them, so a good task helps the others to ask the right one.
+is there, with the task you gave them, so a good task helps the others to ask the right one. It is also
+told to write only to ask, to hand work over, or to say that it is blocked or finished.
+
+A long conversation loses its beginning: some websites leave it out, and programs such as Claude Code go
+on with a summary. So after every ten requests the next one tells the agent again who it is, its lead,
+what it may decide, the others and the note of its room. The request after a summary does too, if the
+program tells of it, as Claude Code does.
 
 A message goes out when the turn of the agent that wrote it is over. So if an agent creates a file
 and asks another one to review it, the file is saved by then, whatever it did first. If an edit is
@@ -479,6 +485,20 @@ agents as there are free tasks to take one and to go on until none is free. Addi
 nobody. When a task is done, the list shows what came of it, and the lead reads it with its next
 message.
 
+If no task is free when an agent ends the turn in which it finished one, its lead is told at once, so
+it can plan more. That starts a turn of the lead, which can cost money. It is not told while the agent
+still has a message to work on or waits for an answer.
+
+The lead can name the files and folders that a task is about, and so can the agent that takes it. If
+another agent is at work on a task with the same files, in any room, the agent that takes it is warned
+and its lead gets a note. Both tasks show ⚠ in the list. It is a warning only and locks no file.
+
+**Room settings…** has two things for the room you look at:
+
+- **Pinned note** holds up to 1000 characters for everyone in the room, such as how to name a branch.
+  The agents are told it with their next request, one that joins later too. Only you can change it.
+- **Tell the lead when an agent is free and no task is left** is on at first.
+
 A task is free again when its agent is stopped, fails, is closed, gets another lead or ends its turn
 without finishing it, unless it waits for an answer. It is also free after a restart. If the agent
 hands its work over, the task goes along. You can set a task free, mark it as done or remove it.
@@ -573,13 +593,13 @@ decision about something it may decide, as any AI can. So keep these points in m
 
 ### What is saved
 
-Conversations and messages are saved for 30 days in `messages.db`, in the `.bear-harness` folder of
-your home folder. On Linux and macOS, other users of the computer cannot open that file. It is not
-encrypted. It holds what you and the agents wrote, the tasks of each room, one line for each thing an agent did, and each
-request that was decided, with the lines an edit changes. It does not hold the contents of files that
-an agent only read, and never the keys of API agents or the sign-in of outside agents. What an
-outside agent saves itself is up to its program. A password you type into a chat is
-saved as you typed it.
+Conversations and messages are saved for 30 days in `messages.db`, in the `.bear-harness` folder of your
+home folder. On Linux and macOS, other users of the computer cannot open that file. It is not encrypted.
+It holds what you and the agents wrote, the tasks of each room, one line for each thing an agent did, and
+each request that was decided, with the lines an edit changes. The note and the settings of a room are in
+it too, and stay until you change them or remove its lead. It does not hold the contents of files that an
+agent only read, and never the keys of API agents or the sign-in of outside agents. What an outside agent
+saves itself is up to its program. A password you type into a chat is saved as you typed it.
 
 When an agent starts a new chat, **Show what was said earlier** brings back its last conversation
 in this project, for you to read. The agent itself does not know it any more.

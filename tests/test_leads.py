@@ -340,6 +340,7 @@ class Lead:
 
     introduced, switched, shown = True, (), {}
     own_tools = only_answer = False
+    summaries = 0
 
     def __init__(self, *replies):
         self.replies, self.sent = list(replies), []

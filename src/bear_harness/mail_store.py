@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .room_store import RoomStore
 from .rules import KEPT_DAYS
 from .sites import home
 from .task_store import TaskStore
@@ -145,6 +146,7 @@ class Store:
         self._data.executescript(_TABLES)
         self.forget_old()
         self.tasks = TaskStore(self._data)
+        self.rooms = RoomStore(self._data)
 
     @staticmethod
     def _open() -> sqlite3.Connection:

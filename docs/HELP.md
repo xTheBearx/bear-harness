@@ -47,7 +47,8 @@ Drag an agent onto another to put it under that one, or choose **Reports to** in
 
 - **Arrange…** shows who leads whom, and sets what each lead may decide.
 - **Take authority back** ends its right to decide, with one press.
-- **Rooms** shows the tasks and messages of a lead and its agents.
+- **Rooms** shows the tasks and messages of a lead and its agents. ⚠ marks tasks at work on the same files.
+- **Room settings…** pins a note for everyone in a room, and sets whether the lead is told when an agent is free and no task is left.
 - **Decisions** lists what was decided, by whom and why.
 
 Changes of who leads, and of what a lead may do, always come to you. So do Git writes, files with secrets, and what reaches outside the project, unless you untick them under **Rules…**.

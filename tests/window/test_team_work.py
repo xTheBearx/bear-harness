@@ -6,11 +6,13 @@ from PySide6.QtWidgets import QMenu
 
 from bear_harness.ask_window import NEW
 from bear_harness.mail_store import ASK, FROM_USER, HANDED
+from bear_harness.room_window import RoomWindow
 from bear_harness.rooms_view import ALL
 
 from .support import EDIT, asked_of, call, until
 from .test_agent_mail import mail, press, start
 from .test_api_agents import add
+from .test_frames import check
 from .test_side_by_side import words
 
 
@@ -303,3 +305,59 @@ def test_task_is_free_again_after_stop(three, server, api):
     w.stop_agent("one")
     until(lambda: w.agents.rooms.tasks[0].state == "free")
     until(lambda: not w.agents_busy)
+
+
+def test_settings_of_a_room(three, api):
+    w, _site, one, _two = three
+    w.set_lead("one", "two")
+    w.show_rooms()
+    rooms = w.agents.rooms
+    assert not rooms.pinned.isVisible()
+    rooms.set.click()
+    window = until(lambda: w.findChild(RoomWindow))
+    check(window)
+    assert window.note.hasFocus() and window.tells.isChecked()
+    window.note.setPlainText("x" * 1001)
+    assert not window.ok.isEnabled() and "at most" in window.problem.text()
+    window.note.setPlainText("Link the issue\nin each commit")
+    window.tells.setChecked(False)
+    window.ok.click()
+    until(lambda: rooms.pinned.isVisible())
+    assert rooms.pinned.text() == "Pinned: Link the issue in each commit"
+    assert not rooms.rooms["two"].tells
+    api.replies.append("Fine.")
+    w.use_page(one)
+    start(w, "Hello")
+    until(lambda: "Fine." in words(one))
+    assert "Link the issue\nin each commit" in asked_of(api)
+
+
+def test_same_files_show_in_the_room(three, server, api):
+    w, _site, _one, _two = three
+    w.set_lead("fake", "two")
+    w.set_lead("one", "two")
+    w.show_rooms()
+    tasks = w.agents.rooms.list
+    for text in ("Write it", "Test it"):
+        w.add_task("two", text)
+    until(lambda: tasks.table.rowCount() == 2)
+    first, second = (line.key for line in tasks.table.rows)
+    server.replies += [
+        call("set_task", id=first, state="take", files="src"),
+        ["wait"],
+    ]
+    api.replies += [
+        call("set_task", id=second, state="take", files="src/a.vhd"),
+        ["wait"],
+    ]
+    w.start_on_tasks("two")
+    until(lambda: all(line.clashes for line in tasks.table.rows))
+    cells = [tasks.table.item(0, n).text() for n in (1, 2)]
+    assert cells == [
+        f"Write it  ·  src  ⚠ Same files as task {second}",
+        "⚠ At work",
+    ]
+    for name in ("fake", "one"):
+        w.stop_agent(name)
+    until(lambda: not w.agents_busy)
+    until(lambda: not any(line.clashes for line in tasks.table.rows))

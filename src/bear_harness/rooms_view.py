@@ -13,7 +13,9 @@ from PySide6.QtWidgets import (
 from .conversation import AskBox, Conversation
 from .mail_store import BY_USER, TIMED, Message
 from .message_card import MessageCard
+from .room_store import Room
 from .room_tasks import TasksPane
+from .task_files import all_clashes
 from .task_store import Task
 from .theme import Combo, S, button, elided, label, row
 
@@ -46,6 +48,7 @@ class RoomsPane(QWidget):
     written = Signal(object, str)  # names, and a text of the user
     added = Signal(str, str)  # a lead, and a task for its list
     started = Signal(str)  # a lead
+    opened = Signal(str)  # a lead, to set what counts for its room
 
     def __init__(self) -> None:
         super().__init__()
@@ -53,11 +56,12 @@ class RoomsPane(QWidget):
         self.mail: dict[int, Message] = {}
         self.tasks: list[Task] = []
         self.talks: dict[str, Conversation] = {}
+        self.rooms: dict[str, Room] = {}  # what the user set for them
         self.which, self.to = Combo(), Combo()
         self.which.setAccessibleName("Room")
         self.which.currentIndexChanged.connect(self._show)
         self.to.setAccessibleName("Write to")
-        self.who = elided(dim=True)
+        self._make_head()
         self.list = TasksPane()
         self.list.added.connect(lambda text: self.added.emit(self.lead, text))
         self.list.started.connect(lambda: self.started.emit(self.lead))
@@ -75,6 +79,14 @@ class RoomsPane(QWidget):
         self._lay_out()
         self.show_people({})
 
+    def _make_head(self) -> None:
+        self.who, self.pinned = elided(dim=True), elided()
+        self.pinned.hide()
+        self.set = button("Room settings…", self._open_room)
+        self.set.setToolTip(
+            "Pin a note for all in this room, and choose what its lead is told"
+        )
+
     @property
     def lead(self) -> str:
         return self.which.currentData() or ""
@@ -84,9 +96,10 @@ class RoomsPane(QWidget):
         lines = QVBoxLayout(self.room)
         lines.setContentsMargins(0, 0, 0, 0)
         lines.setSpacing(S["gap"])
-        top = row(label("Room"), self.which, self.who)
+        top = row(label("Room"), self.which, self.who, self.set)
         top.setStretch(2, 1)
         lines.addLayout(top)
+        lines.addWidget(self.pinned)
         said = QWidget()
         below = QVBoxLayout(said)
         below.setContentsMargins(0, S["gap"], 0, 0)
@@ -139,7 +152,21 @@ class RoomsPane(QWidget):
 
     def show_tasks(self, tasks: list[Task]) -> None:
         self.tasks = tasks
-        self.list.show_tasks([t for t in tasks if t.lead == self.lead])
+        mine = [t for t in tasks if t.lead == self.lead]
+        self.list.show_tasks(mine, all_clashes(tasks))
+
+    def show_rooms(self, rooms: dict[str, Room]) -> None:
+        self.rooms = rooms
+        self._show_pinned()
+
+    def _show_pinned(self) -> None:
+        room = self.rooms.get(self.lead)
+        note = " ".join(room.note.split()) if room else ""
+        self.pinned.setText(f"Pinned: {note}")
+        self.pinned.setVisible(bool(note))
+
+    def _open_room(self) -> None:
+        self.opened.emit(self.lead)
 
     def _drop(self, lead: str) -> None:
         talk = self.talks.pop(lead)
@@ -155,6 +182,7 @@ class RoomsPane(QWidget):
         self.to.addItems(names)
         self.to.setCurrentText(now if now in names else self.lead)
         self.show_tasks(self.tasks)
+        self._show_pinned()
         self._show_mail()
 
     def _show_mail(self) -> None:

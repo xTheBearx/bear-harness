@@ -10,7 +10,7 @@ from bear_harness.chat import LABELS
 from bear_harness.dialogs import AddSite, Settings
 from bear_harness.editor import FileEditor
 from bear_harness.hdl import HdlSettings
-from bear_harness.protocol import ATTACHED
+from bear_harness.protocol import ASKED, ATTACHED, KNOW_FIRST
 from bear_harness.sites import load_site
 
 from .support import EDIT, log_text, teach, until
@@ -153,7 +153,7 @@ def _report_undo(w, server):
         "Note: I undid your changes to a.vhd, tb/a_tb.vhd, so they are as "
         "they were before."
     )
-    assert server.received == [f"{note}\n\nTry again"]
+    assert server.received == [f"{KNOW_FIRST}\n{note}\n\n{ASKED}\nTry again"]
 
 
 def _check_newer_edits(w, card, snapshots, monkeypatch):

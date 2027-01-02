@@ -6,11 +6,15 @@ the agents it leads, so the tools need no name of a room.
 
 from __future__ import annotations
 
+from .task_files import claim
 from .tool_catalog import Tool
 
 ROOM = """\
 {lists} Use these tools for that:
 {tools}"""
+PINNED = """\
+What I pinned for the room of {lead}. It counts for all work there:
+{note}"""
 
 
 class AgentRoom:
@@ -21,7 +25,11 @@ class AgentRoom:
         self._list_tool = Tool(
             "add_task",
             "Put a task on your own list, for the agents under you.",
-            {"text": "raw, what to do, in a few sentences"},
+            {
+                "text": "raw, what to do, in a few sentences",
+                "files?": "the files and folders it is about, with commas "
+                "between them",
+            },
             self._add_task,
         )
         for tool in (*self._room_tools, self._list_tool):
@@ -38,6 +46,9 @@ class AgentRoom:
                     "id": "its number",
                     "state": "take, done or free",
                     "result?": "raw, what came of it, if it is done",
+                    "files?": "if you take it: all files and folders you will "
+                    "change, with commas between them. Take it again if that "
+                    "changes",
                 },
                 self._set_task,
             ),
@@ -59,20 +70,26 @@ class AgentRoom:
         whose = [f"{lead} keeps a task list for you"] if lead else []
         whose += ["You keep a task list for the agents under you"] * leads
         tools = [*([self._list_tool] if leads else []), *self._room_tools]
-        return ROOM.format(
+        note = ROOM.format(
             lists=". ".join(whose) + ".",
             tools="\n".join(map(self._tool_line, tools)),
         )
+        pinned = [PINNED.format(**one) for one in self.mailbox.pinned()]
+        return "\n".join([note, *pinned])
 
     async def _tasks(self) -> str:
         return self.mailbox.tasks.read(self.mailbox.name)
 
-    async def _add_task(self, text: str) -> str:
-        return self.mailbox.tasks.add_own(self.mailbox.name, text)
+    async def _add_task(self, text: str, files: str = "") -> str:
+        files = claim(files, self.files._resolve)
+        return self.mailbox.tasks.add_own(self.mailbox.name, text, files)
 
-    async def _set_task(self, id: int, state: str, result: str = "") -> str:
-        name = self.mailbox.name
-        return self.mailbox.tasks.set_state(name, id, state, result)
+    async def _set_task(
+        self, id: int, state: str, result: str = "", files: str = ""
+    ) -> str:
+        taken = state == "take"
+        text = claim(files, self.files._resolve) if taken else result
+        return self.mailbox.tasks.set_state(self.mailbox.name, id, state, text)
 
     async def _tell_room(self, text: str) -> str:
         return self.mailbox.tell_room(text)

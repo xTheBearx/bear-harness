@@ -13,12 +13,19 @@ from dataclasses import replace
 
 from PySide6.QtCore import QObject, Signal
 
+from .task_files import clashes
 from .task_store import Task, TaskStore
 from .tools import ToolError
 
 MOST = 50  # tasks on one list that are not done
 LONGEST_TASK = 500  # characters
 LISTED = 20  # tasks that an agent is shown
+SAME_FILES = """\
+{who} task {id}, which names the same files: {files}. Look at what is in them \
+now before you change them, and settle with {agent} who does what."""
+TOLD_LEAD = """\
+{name} took task {id}, and {who} task {other}. Both name these files: {files}. \
+See to it that they do not do the same work or undo each other's."""
 
 
 class TaskDesk(QObject):
@@ -85,11 +92,12 @@ class TaskDesk(QObject):
     def _line(task: Task, name: str) -> str:
         who = "you have it" if task.agent == name else f"{task.agent} has it"
         state = "free" if task.state == "free" else who
-        return f"- {task.id}: {task.text} ({state})"
+        files = f" [files: {task.files}]" if task.files else ""
+        return f"- {task.id}: {task.text}{files} ({state})"
 
     # --- what agents do ------------------------------------------------------
 
-    def add(self, lead: str, text: str) -> Task:
+    def add(self, lead: str, text: str, files: str = "") -> Task:
         """Raises ToolError."""
         text = " ".join(text.split())
         if not text or len(text) > LONGEST_TASK:
@@ -98,19 +106,20 @@ class TaskDesk(QObject):
             )
         if len(self.of(lead, "free", "taken")) >= MOST:
             raise ToolError(f"The list has {MOST} open tasks. Finish some.")
+        new = Task(lead, text, files=files)
         try:
-            task = self._store.add(self.post.project, Task(lead, text))
+            task = self._store.add(self.post.project, new)
         except (sqlite3.Error, OSError) as e:
             raise ToolError(f"The task could not be saved: {e}") from e
         self.tasks[task.id] = task
         self._tell()
         return task
 
-    def add_own(self, name: str, text: str) -> str:
+    def add_own(self, name: str, text: str, files: str = "") -> str:
         """A lead puts a task on its list."""
         if not self.post.tree.led_by(name):
             raise ToolError("Only a lead has a list of its own.")
-        task = self.add(name, text)
+        task = self.add(name, text, files)
         return (
             f"Task {task.id} is on your list. Nobody is told by that. Once "
             "the list is ready, write to your agents that they take tasks "
@@ -118,7 +127,9 @@ class TaskDesk(QObject):
         )
 
     def set_state(self, name: str, number: int, state: str, text: str) -> str:
-        """An agent takes, finishes or gives back a task. Raises ToolError."""
+        """An agent takes, finishes or gives back a task. ``text`` is what
+        came of it, or the files that it claims by taking it. Raises
+        ToolError."""
         task = self.tasks.get(number)
         if not task or task.lead not in self.lists_of(name):
             raise ToolError(f"There is no task {number} on your lists.")
@@ -127,25 +138,42 @@ class TaskDesk(QObject):
             raise ToolError("The state must be take, done or free.")
         return work[state](task, name, " ".join(text.split()))
 
-    def _take(self, task: Task, name: str, _text: str) -> str:
+    def _take(self, task: Task, name: str, files: str) -> str:
         if task.state == "done":
             raise ToolError(f"Task {task.id} is done already.")
         if task.agent not in ("", name):
             raise ToolError(f"{task.agent} has task {task.id}.")
         if busy := self._held_by(name, task):
             raise ToolError(f"Finish task {busy.id} first, or set it free.")
-        self._set(task, agent=name, state="taken")
-        return (
+        files = files or task.files
+        known = task.state == "taken" and files == task.files
+        self._set(task, agent=name, state="taken", files=files)
+        self.post.rooms.at_work(name)
+        told = (
             f"You have task {task.id}: {task.text}\nDo it in this turn. If "
             "you stop before it is done, it is free again."
         )
+        warning = "" if known else self._warn(self.tasks[task.id])
+        return f"{told}\n{warning}" if warning else told
+
+    def _warn(self, task: Task) -> str:
+        """Tell an agent and its lead of others at work on the same files."""
+        lines = []
+        for number, same in clashes(task, list(self.tasks.values())).items():
+            agent, files = self.tasks[number].agent, ", ".join(same)
+            about = {"who": f"{agent} has", "files": files}
+            lines.append(SAME_FILES.format(id=number, agent=agent, **about))
+            if task.lead != task.agent:
+                about |= {"name": task.agent, "id": task.id, "other": number}
+                self.post.note_to(task.lead, TOLD_LEAD.format(**about))
+        return "\n".join(lines)
 
     def _held_by(self, name: str, besides: Task) -> Task | None:
         return next(
             (
                 t
                 for t in self.tasks.values()
-                if t.agent == name and t.state == "taken" and t != besides
+                if t.agent == name and t.state == "taken" and t.id != besides.id
             ),
             None,
         )
@@ -162,6 +190,7 @@ class TaskDesk(QObject):
             said = f"Task {task.id} is done: {task.text}"
             said += f"\nWhat came of it: {result}" if result else ""
             self.post.send_note(name, [task.lead], said)
+            self.post.rooms.task_done(name, self.tasks[task.id])
         left = self.of(task.lead, "free")
         if not left:
             return f"Task {task.id} is done. No other task is free."
@@ -226,10 +255,7 @@ class TaskDesk(QObject):
     def turn_over(self, name: str) -> None:
         """A turn ended well. Unless the agent waits for an answer, it does
         nothing more by itself, so what it did not finish is free again."""
-        if not any(
-            m.sender == name and m.kind == "question" and m.open
-            for m in self.post.mail.values()
-        ):
+        if not self.post.waits_for_answer(name):
             self.let_go(name)
 
     def move(self, old: str, new: str) -> None:

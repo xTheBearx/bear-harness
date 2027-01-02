@@ -9,10 +9,12 @@ from bear_harness.agent import Agent, shares, shorten
 from bear_harness.attach import Part, matches, mentioned
 from bear_harness.chat import same_answer
 from bear_harness.protocol import (
+    ASKED,
     ATTACHED,
     GO_ON,
     IN_PANEL,
     INSTRUCTIONS,
+    KNOW_FIRST,
     NOT_SHOWN,
     incomplete,
     is_sample,
@@ -175,6 +177,7 @@ def test_chosen_lines_are_found_after_an_edit():
 
 class FakeChat:
     own_tools = only_answer = False
+    summaries = 0
 
     def __init__(self, replies, **settings):
         self.site = Site(name="x", url="https://x.example", **settings)
@@ -241,8 +244,10 @@ async def test_files_go_along_with_a_request(project):
     (project / "a.vhd").write_text("changed\n")
     chat.switched.append(Change(project / "b", "b", None, b"", [], undone=True))
     await agent.turn("And a.vhd", [Part(project / "a.vhd", 1, ["changed"])])
-    assert chat.sent[2].startswith("Note: I undid your changes to b, so")
-    assert "before.\n\nAnd a.vhd\n\n" in chat.sent[2] and not chat.switched
+    first, asked = chat.sent[2].split("\n\n")[:2]
+    assert first.startswith(f"{KNOW_FIRST}\nNote: I undid your changes to b")
+    assert asked == f"{ASKED}\nAnd a.vhd"
+    assert first.endswith("before.") and not chat.switched
     await agent.turn("See @big.vhd")
     assert (
         "The rest of big.vhd did not fit" in chat.sent[3]
