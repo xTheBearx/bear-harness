@@ -40,7 +40,9 @@ def edit(path, old, new):
 
 
 def run(command):
-    done = subprocess.run(command, shell=True, capture_output=True, text=True)
+    done = subprocess.run(  # bear: allow unsafe_call - fake Bash tool
+        command, shell=True, capture_output=True, text=True
+    )
     return done.returncode == 0, done.stdout + done.stderr
 
 
