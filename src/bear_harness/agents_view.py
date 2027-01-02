@@ -17,6 +17,7 @@ from .agent_table import STATES, AgentTable, Card, Row
 from .browser_pane import PageBar
 from .decision_card import DecisionsPane
 from .messages_view import MessagesPane
+from .rooms_view import RoomsPane
 from .theme import Options, S, button, elided, label, row
 
 
@@ -72,6 +73,7 @@ class AgentsPane(QWidget):
             card.clicked.connect(lambda _=False, c=card: self._only(c))
         self.messages = MessagesPane()
         self.decisions = DecisionsPane()
+        self.rooms = RoomsPane()
         self.none = label("", dim=True)
         self.none.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lay_out(self._toolbar())
@@ -99,7 +101,7 @@ class AgentsPane(QWidget):
             [
                 row(self.sections, None),
                 row(new, self.new_api, self.page, None),
-                row(self.arrange, self.rules, None, self.filter),
+                row(self.several, self.arrange, self.rules, None, self.filter),
             ],
             1,
         )
@@ -109,10 +111,14 @@ class AgentsPane(QWidget):
         self.rules.setToolTip(
             "Limits for messages and money, and what is saved"
         )
+        self.several = button("Ask several…")
+        self.several.setToolTip(
+            "Ask several agents the same and go on with the best answer"
+        )
         self.arrange = button("Arrange…")
         self.arrange.setToolTip("Choose who leads whom, and what leads may do")
         self.sections = Options(
-            ["Agents", "Messages", "Decisions"], name="Show"
+            ["Agents", "Messages", "Decisions", "Rooms"], name="Show"
         )
         self.sections.currentIndexChanged.connect(self._section)
 
@@ -135,6 +141,7 @@ class AgentsPane(QWidget):
         self.lists.addWidget(agents)
         self.lists.addWidget(self.messages)
         self.lists.addWidget(self.decisions)
+        self.lists.addWidget(self.rooms)
         inner.addWidget(self.lists, 1)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -146,6 +153,7 @@ class AgentsPane(QWidget):
         """Show the agents or the messages between them."""
         self.lists.setCurrentIndex(index)
         self.figures.setVisible(index == 0)
+        self.filter.setEnabled(self.lists.currentWidget() is not self.rooms)
 
     def show_rows(self, rows: list[Row], current: object) -> None:
         self.rows, self.table.current = rows, current

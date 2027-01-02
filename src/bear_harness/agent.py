@@ -60,6 +60,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
         self.sent = (
             False  # whether the request being worked on has reached the website
         )
+        self.only_answer = False  # whether this turn may change nothing
         self.role = self._told_role = ""  # what this AI is told of itself
         self.reminder = ""  # instead of that, if an earlier chat is gone
         self._outputs: dict[int, str] = {}
@@ -72,6 +73,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
 
     async def turn(self, request: str, parts: list[Part] | None = None) -> None:
         """Send the request with any attachments, then process the replies."""
+        self.only_answer = False
         await self._turn(request, parts or [])
 
     async def _turn(self, request: str, parts: list[Part] | None) -> None:

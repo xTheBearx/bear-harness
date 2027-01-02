@@ -68,7 +68,8 @@ class AgentLead:
         parts = [LED.format(lead=place.lead)] if box.lead() else []
         if led or place.may("start"):
             parts.append(self._lead_note(place, led))
-        return "\n".join(parts)
+        parts.append(self._room_note(box.lead(), bool(led)))
+        return "\n".join(filter(None, parts))
 
     def _lead_note(self, place, led: list[str]) -> str:
         may = "; ".join(

@@ -245,6 +245,10 @@ class AgentsMixin:
         menu.addSeparator()
         menu.addAction("Settings…", lambda: self.show_settings(agent))
         self.add_leads(menu, agent.name)
+        if agent.site or agent.api:
+            menu.addAction(
+                "Hand over its work…", lambda: self.hand_over(agent.name)
+            )
         if agent.kept:
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))
         menu.popup(place)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .mail_store import Message
+from .mail_store import HANDED, Message
 
 # Why a message is where it is.
 TURN = "turn"  # it waits for the end of the turn that it was written in
@@ -28,7 +28,7 @@ class AfterTurn:
 
     def timed(self, message: Message) -> Message:
         """A message on its way out, which waits for its sender's turn."""
-        asks = message.kind in ("question", "answer")
+        asks = message.kind in ("question", "answer", HANDED)
         why = TURN if asks and self.at_work(message.sender) else ""
         return replace(message, state="waits", why=why)
 
@@ -67,7 +67,8 @@ class AfterTurn:
         for message in early:
             self.change(message, "withdrawn", EARLY)
             about = self.mail.get(message.about)
-            if message.kind == "answer" and about:  # it is open again
+            # What it was about is open again.
+            if message.kind in ("answer", HANDED) and about:
                 self.change(about, "sent")
                 self._handed.setdefault(name, []).append(about.id)
         return [f"{m.name} to {m.receiver}" for m in early]

@@ -335,6 +335,49 @@ Writing to an agent, or letting its messages go on, starts its count in a row ag
 limit on money until you set one, the first limit is what stops two paid agents from answering each
 other for ever.
 
+### Hand work over
+
+Right-click an agent and choose **Hand over its work…**, or use the Agents menu. The window shows
+what the next agent gets: what the work is for, the last 12 messages and the files that were changed.
+Change the text as you like, choose who goes on, and press **Hand it over**. While the agent is at
+work, wait or press **Stop it** first.
+
+An agent can hand its work over too, such as when another one suits it better. The next one gets the
+same, and its answer goes to whoever asked in the first place. It gets no rights with that: what was
+said before is marked as quoted and approves nothing.
+
+### Ask several agents the same
+
+Press **Ask several…**, at the top of Agents. Tick who to ask and write your question. They all get
+the same words and only answer: in that turn Bear Harness refuses their edits and commands. An MCP
+tool still asks you first. The answers come in side by side. **Go on with this answer** tells that
+agent to carry it out, and lets the others know without starting them. You can close the window in
+between. Earlier questions are in the list at its top.
+
+An agent can write to several others at once as well. It gets their answers together, once all are
+there. One that is late, or whose message is held back, is not waited for.
+
+An agent that is not open is opened when you ask it, hand work to it or write to it in a room.
+
+### Rooms and tasks
+
+Every lead has a room with the agents under it, under **Rooms** at the top of Agents. It opens by
+itself when you give an agent a lead, and goes when the lead has none left. It shows what they write
+to each other. Below, write to one of them or to all.
+
+At the top of a room is its task list. You and the lead add tasks, and the agents take them. A task
+belongs to one agent at a time, and each agent has one task at a time. **Start work** asks as many
+agents as there are free tasks to take one and to go on until none is free. Adding a task alone tells
+nobody. When a task is done, the list shows what came of it, and the lead reads it with its next
+message.
+
+A task is free again when its agent is stopped, fails, is closed, gets another lead or ends its turn
+without finishing it, unless it waits for an answer. It is also free after a restart. If the agent
+hands its work over, the task goes along. You can set a task free, mark it as done or remove it.
+
+An agent can also tell its room something, such as the name of a port. The others read that with
+their next message. It starts no work and needs no answer.
+
 ### Agents that lead others
 
 In the list of agents, drag an agent onto the one that should lead it. To take it out again, drop it
@@ -401,7 +444,7 @@ decision about something it may decide, as any AI can. So keep these points in m
 
 Conversations and messages are saved for 30 days in `messages.db`, in the `.bear-harness` folder of
 your home folder. On Linux and macOS, other users of the computer cannot open that file. It is not
-encrypted. It holds what you and the agents wrote, one line for each thing an agent did, and each
+encrypted. It holds what you and the agents wrote, the tasks of each room, one line for each thing an agent did, and each
 request that was decided, with the lines an edit changes. It does not hold the contents of files that
 an agent only read, and never the keys of API agents. A password you type into a chat is
 saved as you typed it.

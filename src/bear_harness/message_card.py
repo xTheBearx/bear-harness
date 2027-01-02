@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
 from .after_turn import BROKE, CUT, TURN
 from .conversation import TextBlock
+from .letters import CHOSEN
 from .mail_store import KINDS_OF_LINE, NOTE, STATES, Line, Message
 from .theme import S, button, elided, label, refresh_state, row, wrapped
 
@@ -26,6 +27,12 @@ SIGNS = {
     "unknown": ("⚠", "warn"),
     "withdrawn": ("·", "busy"),
 }
+
+# The same, from what the user should see first to what is settled.
+PRESSING = (
+    *("held", "failed", "unknown", "page", "waits", "going", "sent"),
+    *("withdrawn", "answered", "read"),
+)
 
 
 def receipt(message: Message) -> str:
@@ -45,6 +52,8 @@ def reason(message: Message) -> str:
         return f"It goes out once {message.sender} has done its work."
     if message.state == "waits" and message.kind == NOTE:
         return f"It goes along with what {message.receiver} gets next."
+    if message.why == CHOSEN:
+        return "You went on with this answer."
     if message.state != "held":
         return message.why
     early = f"{message.sender} stopped before its work was done."
@@ -69,8 +78,7 @@ class MessageCard(QFrame):
 
     def __init__(self, message: Message) -> None:
         super().__init__(objectName="message")
-        who = message.sender or "Bear Harness"
-        head = elided(f"{who} to {message.receiver}")
+        self.head = head = elided(f"{message.sent_by} to {message.sent_to}")
         head.setProperty("strong", True)
         self.receipt = label("")
         self.why = wrapped()
@@ -93,6 +101,18 @@ class MessageCard(QFrame):
     def _show_all(self, text: str) -> None:
         self.text.setPlainText(text)
         self.whole.hide()
+
+    def show_group(self, messages: list[Message]) -> None:
+        """One text that went to several. What needs the user comes first."""
+        order = list(PRESSING)
+        most = min(messages, key=lambda m: order.index(m.state))
+        self.show_state(most)
+        names = ", ".join(m.sent_to for m in messages)
+        self.head.setText(f"{most.sent_by} to {names}")
+        alike = sum(m.state == most.state for m in messages)
+        if alike < len(messages):
+            count = f"{receipt(most)}, {alike} of {len(messages)}"
+            self.receipt.setText(count)
 
     def show_state(self, message: Message) -> None:
         self.receipt.setText(receipt(message))

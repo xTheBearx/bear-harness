@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, Signal
 from .approvals import Verdict
 from .hierarchy import right_for
 from .mail_store import Decision, Message
+from .quoted import marked
 from .record import note
 from .tools import ToolError
 
@@ -65,10 +66,6 @@ def details(approval) -> str:
 def described(approval) -> str:
     """All that the request would do, in words for an agent."""
     return f"{approval.title}\n{details(approval)}".strip()
-
-
-def marked(text: str) -> str:
-    return "\n".join(f"> {line}" for line in text.splitlines())
 
 
 class LeadDesk(QObject):

@@ -13,7 +13,15 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 
 from .hierarchy import Place, Tree
-from .mail_store import MOVING, NOTE, Line, Message, Store, delete_saved
+from .mail_store import (
+    BY_USER,
+    MOVING,
+    NOTE,
+    Line,
+    Message,
+    Store,
+    delete_saved,
+)
 from .record import note
 from .rules import Rules, load_rules
 from .tools import ToolError
@@ -93,15 +101,22 @@ class MailBook(QObject):
 
     def look_back(self, driver, name: str, before: float) -> None:
         """Find what was said with an agent before its chat started."""
+        if lines := self.lines_of(name, before):
+            self.earlier.emit(driver, lines)
+
+    def lines_of(self, name: str, before: float, *besides) -> list[Line]:
+        """What was said and done with an agent, the oldest first, without
+        these kinds of messages."""
         lines = self.store.lines(self.project, name, before)
         lines += [
-            Line("message", f"{m.sender} to {m.receiver}: {m.text}", m.at)
+            Line("message", f"{m.sent_by} to {m.sent_to}: {m.text}", m.at)
             for m in self.mail.values()
-            if m.at < before and m.sender and name in (m.sender, m.receiver)
+            if m.at < before
+            and (m.sender or m.kind in BY_USER)
+            and m.kind not in besides
+            and name in (m.sender, m.receiver)
         ]
-        if lines:
-            lines.sort(key=lambda line: line.at)
-            self.earlier.emit(driver, lines)
+        return sorted(lines, key=lambda line: line.at)
 
     def forget(self, name: str) -> None:
         """An agent was removed, and what was said with it goes too."""

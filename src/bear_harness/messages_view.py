@@ -32,8 +32,7 @@ class Line:
     def cells(self) -> tuple[str, ...]:
         m = self.message
         text = " ".join(m.text.split())[:300]
-        who = m.sender or "Bear Harness"
-        return clock(m.at), who, m.receiver, text, receipt(m)
+        return clock(m.at), m.sent_by, m.sent_to, text, receipt(m)
 
 
 class MessageTable(PlainTable):
@@ -151,8 +150,7 @@ class MessagesPane(QWidget):
         about = {"answer": "answers", "notice": "is about"}.get(message.kind)
         about = about if message.about else ""
         self.head.setText(
-            f"{message.name}: {message.sender or 'Bear Harness'} to "
-            f"{message.receiver}"
+            f"{message.name}: {message.sent_by} to {message.sent_to}"
             + (f", {about} m{message.about}" if about else "")
             + (", asks for approval" if message.kind == "request" else "")
         )

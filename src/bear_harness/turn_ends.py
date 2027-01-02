@@ -25,12 +25,13 @@ class TurnEnds(AfterTurn):
             if message.kind == "request":
                 self.change(message, "read")
                 self.desk.undecided(message.id, "it ended its turn")
-            elif message.kind == "question":
+            elif self.source(message):
                 answer = shorten(text, LONGEST) if text else "(no answer)"
-                self._answer(message, answer)
+                self._answer(name, message, answer)
             else:
                 self.change(message, "read")
         self.let_out(name)
+        self.tasks.turn_over(name)
         self.backend.loop.call_soon(self._safely, self.beat)
 
     def broke(self, driver, why: str, stopped: str = "") -> None:
@@ -42,6 +43,7 @@ class TurnEnds(AfterTurn):
         why = f"{stopped} stopped it" if stopped else why
         self._fail_handed(name, why, stopped)
         self.keep_back(name, CUT if stopped else BROKE)
+        self.tasks.let_go(name)
         if stopped == USER:
             self._stopped.add(name)
             self._hold(name)
@@ -51,8 +53,10 @@ class TurnEnds(AfterTurn):
         for message in [m for m in handed if m.open]:
             self.change(message, "failed", why)
             self.desk.undecided(message.id, why)
-            if message.kind == "question" and not stopped:
-                self._tell(message, f"{name} could not answer: {why}")
+            self.settle_source(message, "failed", why)
+            if self.asker(message) and not stopped:
+                about = self.source(message)
+                self._tell(about, f"{name} could not answer: {why}")
 
     def _hold(self, name: str) -> None:
         for message in self.open_mail():
