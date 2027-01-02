@@ -65,6 +65,7 @@ class Runner:
         self.agent: Agent | None = None  # once a request was made
         self.turn: asyncio.Task | None = None
         self.role = ""  # what the AI is told of itself
+        self.reminder = ""  # and what, if it worked in an earlier chat
         self._stopper = USER  # who stopped the last turn
         self._always: set[str] = set()
         self._pending: tuple[int, asyncio.Future, str] | None = None
@@ -125,6 +126,7 @@ class Runner:
             self.agent.join(Mailbox(self.backend.post, self.driver))
         if self.agent:
             self.agent.role = self.role
+            self.agent.reminder = self.reminder
 
     async def test(self) -> None:
         """Send a message that needs no tools and read the answer."""

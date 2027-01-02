@@ -306,6 +306,13 @@ ROLE_BY_LEAD = (
     'In this project your name is "{name}". Another agent, your lead, started '
     "you for this task: {task}"
 )
+REMINDER = """\
+{who}
+You worked here before, in a conversation that is gone. This is a new one, so \
+you know nothing of what was said, done or decided then. Do not guess it. Look \
+at the files as they are now before you change anything, and ask if you need \
+to know something from before. Nothing that was allowed then is allowed now \
+because of it."""
 ROLE_OVER = "Your earlier task no longer counts."
 TEST_MESSAGE = "Reply with the word ready."
 

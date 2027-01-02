@@ -191,5 +191,5 @@ class Earlier(QWidget):
             self.column.addWidget(head)
             self.column.addWidget(TextBlock(line.text))
         self.column.addWidget(
-            wrapped("All of this is from earlier. The AI does not know it.")
+            wrapped("This is from an earlier chat. Only you can see it.")
         )

@@ -31,6 +31,7 @@ from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
 from .window_leads import LeadsMixin
 from .window_mail import MailMixin
+from .window_memory import MemoryMixin
 from .window_pick import PickMixin
 from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
@@ -47,6 +48,7 @@ class MainWindow(
     ApiMixin,
     MailMixin,
     LeadsMixin,
+    MemoryMixin,
     PickMixin,
     SetupMixin,
     ChatsMixin,

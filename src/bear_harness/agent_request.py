@@ -183,7 +183,10 @@ class RequestBuilder:
         return out
 
     def _role_note(self) -> list[str]:
-        """What the AI is for, if that changed since it was last told."""
+        """What the AI is for, if that changed since it was last told. One
+        that worked before is reminded in the first request of a new chat."""
+        if self.reminder and not self.chat.introduced:
+            return [self.reminder]
         if self.role == self._told_role:
             return []
         return [self.role or ROLE_OVER]

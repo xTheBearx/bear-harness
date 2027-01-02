@@ -61,6 +61,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
             False  # whether the request being worked on has reached the website
         )
         self.role = self._told_role = ""  # what this AI is told of itself
+        self.reminder = ""  # instead of that, if an earlier chat is gone
         self._outputs: dict[int, str] = {}
         self._numbers = itertools.count(1)
         self._showing: dict[str, str] = {}
@@ -88,9 +89,12 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
         await self._hand_over(message)
         if self.mailbox:
             self.mailbox.sent(self.chat.site)
-        self.sent = self.chat.introduced = True
+        known, self.sent = self.chat.introduced, True
+        self.chat.introduced = True
         self._told_role = self.role
         self._knows()
+        if self.mailbox and not known:
+            self.mailbox.met()
         self.chat.shown |= self._showing
         for change in self.chat.switched:
             change.told = change.undone

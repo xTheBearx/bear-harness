@@ -48,6 +48,10 @@ class Mailbox:
         ):
             self.post.moved(self.driver, "sent")
 
+    def met(self) -> None:
+        """The first request of a chat went out, with all it has to know."""
+        self.post.met.emit(self.driver)
+
     @property
     def place(self):
         return self.post.place_of(self.name)

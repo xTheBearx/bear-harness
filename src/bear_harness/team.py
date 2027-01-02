@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .api_service import ApiSetup, api_site
 from .hierarchy import Place, Rights, Tree
-from .protocol import ROLE, ROLE_BY_LEAD
+from .protocol import REMINDER, ROLE, ROLE_BY_LEAD
 from .sites import Site, SiteError, home, load_site
 
 NAME_LENGTH = 24
@@ -30,6 +30,10 @@ class AgentProfile:
     standin: str = ""  # decides for the agents under it when it cannot
     rights: Rights = field(default_factory=Rights)  # over those agents
     started: bool = False  # by its lead, not by the user
+    used: bool = False  # it has had a request, now or before
+    # Its chat is new, so the AI knows nothing of what was said before. Never
+    # saved, as no chat outlives the program.
+    forgot: bool = field(default=False, compare=False)
 
     def open_site(self) -> Site:
         """Where it works. Raises SiteError."""
@@ -42,6 +46,19 @@ class AgentProfile:
             return ""
         text = ROLE_BY_LEAD if self.started else ROLE
         return text.format(name=self.name, task=self.task)
+
+    @property
+    def reminder(self) -> str:
+        """What the AI is told first in a new chat, if it worked before. It
+        says who it is and gives no right."""
+        if not (self.kept and self.forgot):
+            return ""
+        who = self.role or f'In this project your name is "{self.name}".'
+        return REMINDER.format(who=who)
+
+    def begin_again(self) -> None:
+        """It gets a new chat."""
+        self.forgot = self.kept and self.used
 
     @property
     def place(self) -> Place:
@@ -81,6 +98,7 @@ def _read(one: dict) -> AgentProfile:
         str(one.get("standin", "")),
         Rights(**one.get("rights", {})),
         one.get("started") is True,
+        one.get("used") is not False,  # older files do not say
     )
 
 
@@ -106,7 +124,7 @@ def save_team(team: list[AgentProfile]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     agents = [asdict(one) for one in team]
     for one in agents:
-        del one["kept"]
+        del one["kept"], one["forgot"]
         for name in ("api", "lead", "standin", "started"):
             if not one[name]:
                 del one[name]

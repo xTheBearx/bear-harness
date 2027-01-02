@@ -26,6 +26,7 @@ class MailMixin:
         post.posted.connect(self._posted)
         post.loaded.connect(self._mail_loaded)
         post.due.connect(self._deliver)
+        post.met.connect(self._met)
         post.earlier.connect(self._show_earlier)
         view.let_go.connect(self.let_go)
         view.withdrawn.connect(self.withdraw)

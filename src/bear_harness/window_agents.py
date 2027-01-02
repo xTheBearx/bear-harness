@@ -81,8 +81,10 @@ class AgentsMixin:
                     else "1 message waits. Open it"
                 ),
             )
-        cost = cost_today(a, today)
-        return Row(a, kind, a.name, a.site, state, "", cost, a.task)
+        cost, gone = cost_today(a, today), self.forgotten(a)
+        return Row(
+            a, kind, a.name, a.site, state, "", cost, a.task, forgot=gone
+        )
 
     def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
@@ -97,7 +99,11 @@ class AgentsMixin:
             send = "You, by hand"
         where = page.site_name or "No website"
         cost = cost_today(agent, today)
-        return Row(page, kind, agent.name, where, state, send, cost, agent.task)
+        gone, task = self.forgotten(agent), agent.task
+        return Row(
+            *(page, kind, agent.name, where, state, send, cost, task),
+            forgot=gone,
+        )
 
     def _show_agents_state(self) -> None:
         """Bring the view, the About page and the page windows up to date."""
@@ -204,7 +210,7 @@ class AgentsMixin:
         if not any(one is agent for one in self.team):
             self.team.append(agent)
         self.browser.name_tab(page)
-        self.backend.set_role(page.driver, agent.role)
+        self.tell_role(page)
         self._show_agents_state()
         save_team(self.team)
 
@@ -241,7 +247,7 @@ class AgentsMixin:
         agent.lead = agent.standin = ""
         for page in self.browser.pages():
             if page.agent is agent:
-                self.backend.set_role(page.driver, "")
+                self.tell_role(page)
                 self.browser.name_tab(page)
                 self.close_chat(page)
         self._show_agents_state()

@@ -33,6 +33,7 @@ class Member:
 class MailBook(QObject):
     posted = Signal(object)  # a Message that is new or has changed
     loaded = Signal(object)  # all messages of the project
+    met = Signal(object)  # the driver of a chat that got its first request
     earlier = Signal(object, object)  # a driver, and the Lines from before
 
     def __init__(self, backend) -> None:
