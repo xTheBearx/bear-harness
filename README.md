@@ -53,6 +53,8 @@ add its folder path after `bear-harness`.
 2. Switch to **Browser**, choose a website and sign in if needed.
 3. Press **Ctrl+Shift+L** to write a request. **Enter** sends it and **Shift+Enter** starts a new line.
 
+Press **Ctrl+K** to find any command of the menus by its name and run it.
+
 In **Settings → Appearance**, choose **System**, **Light** or **Dark**. Changes take effect
 when you press **Apply** or **OK**. Use the search box to find website and tool settings.
 

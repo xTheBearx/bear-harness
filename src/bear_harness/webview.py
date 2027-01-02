@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 
-from PySide6.QtCore import QDateTime, QObject, Qt, QUrl, Signal
+from PySide6.QtCore import QDateTime, QEvent, QObject, Qt, QUrl, Signal
 from PySide6.QtWebEngineCore import (
     QWebEngineLoadingInfo,
     QWebEnginePage,
@@ -231,6 +231,9 @@ class Popup(QDialog):
         self.setWindowTitle(clean(words))
 
 
+SEARCH = Qt.KeyboardModifier.ControlModifier | Qt.Key.Key_K
+
+
 class WebTab(QWebEngineView):
     """One tab of the built-in browser, holding one chat."""
 
@@ -245,6 +248,17 @@ class WebTab(QWebEngineView):
         self.site_page: Page | None = None
         self.driver = EmbeddedDriver(self)
         self.open(profile, url)
+
+    def childEvent(self, event) -> None:
+        super().childEvent(event)
+        if event.type() == QEvent.Type.ChildPolished:
+            event.child().installEventFilter(self)  # it gets the keys
+
+    def eventFilter(self, _part, event) -> bool:
+        """On Linux, a text box of a page would take Ctrl+K for itself."""
+        if event.type() == QEvent.Type.ShortcutOverride:
+            return event.keyCombination() == SEARCH
+        return False
 
     def open(self, profile: QWebEngineProfile, url: str) -> None:
         self.site_page = Page(profile, self)

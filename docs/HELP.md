@@ -12,6 +12,7 @@ What people do most:
 | Ask about some code | Select it in Code and press **Ctrl+L** |
 | Change views | **Ctrl+1** to **Ctrl+5**: Agents, Code, Browser, Debug log and Git |
 | Find in a file or a list | **Ctrl+F** |
+| Find a command by its name | **Ctrl+K** |
 | Go one step back | **Esc** |
 | Open this help | **F1** |
 
@@ -111,6 +112,7 @@ In a conflict, choose a side for each place or edit the result, press **Stage re
 ## When something goes wrong
 
 - **A greyed button or command** says why when you point at it.
+- **Ctrl+K** finds any command of the menus by its name, and says why one cannot be used now.
 - **Help → Open diagnostics folder** shows a short log of what kind of thing the program did and what kind of problem it had. It holds no file names, addresses, contents or passwords. It stays on your computer, in at most two files of 256 KB.
 - **Help → Check for updates…** looks for a newer release. Nothing looks by itself.
 - Report a problem at [github.com/xTheBearx/bear-harness](https://github.com/xTheBearx/bear-harness/issues).
@@ -126,6 +128,7 @@ In a conflict, choose a side for each place or edit the result, press **Stage re
 | New website agent, new API agent | Ctrl+Shift+N, Ctrl+Shift+A |
 | Write a request | Ctrl+Shift+L |
 | Show or hide project files, the assistant | Ctrl+B, Ctrl+Shift+B |
+| Search commands | Ctrl+K |
 | Settings | Ctrl+, |
 | Help | F1 |
 | One step back | Esc |

@@ -92,6 +92,7 @@ class CommandState:
         w, actions = self.host, self.commands
         for action in self.editing:
             action.setEnabled(code)
+            action.setToolTip("" if code else "Open Code first.")
         for name, page in (
             ("agents", w.agents),
             ("code", w.editor),

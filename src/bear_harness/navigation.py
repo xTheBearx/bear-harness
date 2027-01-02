@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from .agent_commands import AgentCommands
+from .command_search import CommandSearch, commands_of
 from .command_state import CommandState
 from .menus import icon
 from .preferences import MODES, set_theme_mode
@@ -88,6 +89,8 @@ class Commands(AgentCommands, CommandState, QMenuBar):
         window = self.host
         editor = window.editor
         self.current = self.addMenu("&View")
+        self.add("search", "Search commands…", "Ctrl+K", self._search)
+        self.current.addSeparator()
         self.add(
             "back", "Back", "Alt+Left", lambda: window.tabs.navigate(False)
         )
@@ -229,6 +232,16 @@ class Commands(AgentCommands, CommandState, QMenuBar):
         self.host._list_kinds()
         self.new_windows.clear()
         self.new_windows.addActions(self.host.kinds.actions())
+
+    def _search(self):
+        commands = [
+            one
+            for one in commands_of(self)
+            if one.key is not self.commands["search"]
+        ]
+        window = CommandSearch(self.host, commands)
+        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        window.open()
 
     def _address(self):
         self.host.show_chat()
