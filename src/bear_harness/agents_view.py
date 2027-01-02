@@ -18,6 +18,7 @@ from .browser_pane import PageBar
 from .decision_card import DecisionsPane
 from .messages_view import MessagesPane
 from .rooms_view import RoomsPane
+from .sites import Site
 from .theme import Options, S, button, elided, label, row
 
 
@@ -98,7 +99,6 @@ class AgentsPane(QWidget):
             "Set up Claude Code, Codex or another agent on this computer"
         )
         self.page = button("Show page", self.page_wanted.emit)
-        self.page.setToolTip("Show the page of the chosen agent in a window")
         self._more_controls()
         self.filter = QLineEdit(placeholderText="Filter  (Ctrl+F)")
         self.filter.setAccessibleName("Filter agents or messages")
@@ -112,6 +112,14 @@ class AgentsPane(QWidget):
             ],
             1,
         )
+
+    def show_page_button(self, site: Site | None) -> None:
+        """Only an agent on a website has a page to show."""
+        has = bool(site) and not site.pageless
+        self.page.setEnabled(has)
+        why = "This agent has no page" if site else "Choose an agent first"
+        tip = "Show the page of the chosen agent in a window"
+        self.page.setToolTip(tip if has else why)
 
     def _more_controls(self) -> None:
         self.rules = button("Rules…")

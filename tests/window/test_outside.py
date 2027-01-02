@@ -301,7 +301,7 @@ def test_cost_counts_only_where_it_is_a_bill(make, stage, monkeypatch):
     stage.plays([["say", "Hi."]])
     ask(w)
     idle(w)
-    assert rows(w)["silent"].cost == "not told"
+    assert rows(w)["silent"].cost == "not measured"
     monkeypatch.setenv("FAKE_PAYS", "none")
     add(w, "plan")
     stage.plays([["cost", 9.0]])

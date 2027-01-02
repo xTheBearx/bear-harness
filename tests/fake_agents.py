@@ -222,6 +222,7 @@ class Acp:
 
     def initialize(self, params):
         if (HOME / "silent").exists():
+            (HOME / "began").write_text(str(os.getpid()))
             time.sleep(60)
         version = 9 if (HOME / "other-version").exists() else 1
         can = {} if (HOME / "forgetful").exists() else {"resume": {}}

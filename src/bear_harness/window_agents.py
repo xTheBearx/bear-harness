@@ -128,7 +128,7 @@ class AgentsMixin:
         self._tell_team()
         self.agents.show_rows(self._agent_rows(), self._chat)
         site = self.site
-        self.agents.page.setEnabled(bool(site) and not site.pageless)
+        self.agents.show_page_button(site)
         self.browser.sender.show_site(site)
         agent, where = self._chat.agent, self._chat.site_name
         self._show_leads()

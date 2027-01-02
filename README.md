@@ -292,9 +292,9 @@ An outside agent is another AI program on your computer that works along with yo
 Code, Codex, or any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com)
 (ACP). Press **New outside agent…** in Agents:
 
-1. **Program:** Claude Code, Codex or another agent, for which you enter the command that starts it,
-   like `opencode acp`.
-2. **Check** looks whether it is installed and signed in. Nothing is sent for that. If something is
+1. **Program:** Claude Code, Codex or another agent, for which you enter the command that starts it in
+   this mode. Its own guide names that command.
+2. **Check**, beside the command, looks whether it is installed and signed in. Nothing is sent for that. If something is
    missing, the window shows the command to run in a terminal.
 3. Give the agent a name, a role and a task, choose who it reports to, and press **Add agent**.
 
@@ -336,7 +336,7 @@ nothing of it keeps running.
   ChatGPT plan or an API key, as you signed in. OpenAI recommends an API key for automated work.
 - **Cost** shows only if the program tells it. Claude Code tells an estimate for API keys, which
   counts for the [limit a day](#what-api-agents-cost). With a plan, Agents shows "on its plan". Codex
-  does not tell a cost, so Agents shows "not told" and no limit here can count it.
+  does not tell a cost, so Agents shows "not measured" and no limit here can count it.
 
 ### Who presses send
 

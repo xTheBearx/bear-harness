@@ -218,6 +218,15 @@ def label(
     return out
 
 
+def group_heading(text: str) -> QLabel:
+    """Names a group in a dialog. Only the names of panels are in capitals."""
+    out = label(text, heading=True)
+    font = out.font()
+    font.setCapitalization(QFont.Capitalization.MixedCase)
+    out.setFont(font)
+    return out
+
+
 def wrapped(text: str = "", *, dim: bool = True) -> QLabel:
     """Words that may take several lines."""
     out = label(text, dim=dim)
@@ -250,6 +259,12 @@ class Elided(QLabel):
             self.setFont(code_font())
             self.setProperty("filename", True)
         self.setText(text)
+
+    def show_code(self) -> None:
+        """It holds a command, whose end matters as much as its start."""
+        self._mode = Qt.TextElideMode.ElideMiddle
+        self.setFont(code_font())
+        self._fit()
 
     def setText(self, text: str) -> None:
         self._full = text

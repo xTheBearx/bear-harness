@@ -196,7 +196,7 @@ def test_roles_leads_and_settings(make, stage, api):
     idle(w)
     heard = stage.heard[0]["text"]
     assert "chief" in heard and "eview" in heard
-    assert rows(w)["checker"].cost == "not told"
+    assert rows(w)["checker"].cost == "not measured"
 
 
 def test_its_program_and_model_can_change(make, stage):

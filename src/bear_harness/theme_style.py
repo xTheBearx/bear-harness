@@ -74,6 +74,16 @@ def row(*items, margins=(0, 0, 0, 0), spacing=S["gap"]) -> QHBoxLayout:
     return out
 
 
+def calm() -> bool:
+    """Whether the system asks for less motion."""
+    hints = QApplication.styleHints()
+    accessibility = getattr(hints, "accessibility", lambda: None)()
+    return (
+        hasattr(accessibility, "motionPreference")
+        and accessibility.motionPreference().name == "ReducedMotion"
+    )
+
+
 class Options(QFrame):
     """A single keyboard stop with real radio buttons and a moving highlight."""
 
@@ -127,15 +137,9 @@ class Options(QFrame):
         item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setFocusProxy(item)
         self._animation.stop()
-        hints = QApplication.styleHints()
-        accessibility = getattr(hints, "accessibility", lambda: None)()
-        if hasattr(accessibility, "motionPreference"):
-            animate = (
-                animate
-                and accessibility.motionPreference().name != "ReducedMotion"
-            )
         if (
             animate
+            and not calm()
             and self.isVisible()
             and QApplication.isEffectEnabled(Qt.UIEffect.UI_General)
         ):

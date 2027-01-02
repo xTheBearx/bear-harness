@@ -133,6 +133,10 @@ decision or operation with its own tests. Keep the public entry points stable.
   [The judge](src/bear_harness/outside_judge.py) turns what they ask for into
   the same kinds of `Ask`, with `user` for all that it cannot read. Never read
   or ask for their sign-in, and say in `CONTROL` what cannot be stopped.
+- Show work in the button that started it with
+  [a work button](src/bear_harness/work_button.py). It turns ◐, says how the
+  work ended for two seconds and keeps its width. Name groups in a dialog with
+  `group_heading`, and use `fit_words` for the height of a window.
 - Who decides a request is worked out in
   [hierarchy](src/bear_harness/hierarchy.py), which knows nothing of windows
   or chats, from the kind that [approvals](src/bear_harness/approvals.py) gives

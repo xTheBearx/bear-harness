@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
+    QLabel,
     QSizeGrip,
     QVBoxLayout,
 )
@@ -74,6 +75,22 @@ class Framed(QDialog):
         )
         if wanted > self.height():
             self.resize(self.width(), wanted)
+
+    def fit_words(self) -> None:
+        """Just enough room for all its words, without space left over. It
+        never takes away what the user gave it."""
+        whole = self.layout()
+        whole.activate()
+        wanted = whole.totalHeightForWidth(self.width())
+        self.resize(self.width(), max(wanted, self.height()))
+        whole.activate()
+        # A row of a form can still be lower than the words in it need.
+        short = sum(
+            max(words.heightForWidth(words.width()) - words.height(), 0)
+            for words in self.findChildren(QLabel)
+            if words.wordWrap() and words.isVisible()
+        )
+        self.resize(self.width(), self.height() + short)
 
     def add_buttons(self, *items) -> None:
         """The row at the bottom, with a corner to drag the size by."""

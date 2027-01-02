@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Signal
 
-from .sites import Site
+from .sites import PROGRAM, Site
 from .theme_style import Options
 
 WHO = {"manual": "You", "auto": "Bear Harness"}
@@ -13,6 +13,8 @@ WHO = {"manual": "You", "auto": "Bear Harness"}
 def send_note(site: Site | None, submit: str = "") -> str:
     """What to know about sending on a website, for the line near the
     switch."""
+    if site and site.open_in == PROGRAM:
+        return "This program takes each message at once, so nobody sends it."
     if site and site.pageless:
         return "An API takes each message at once, so there is no send button."
     if site and site.name == "duck":

@@ -9,7 +9,7 @@ from .outside_service import CONTROL
 from .theme import S, button, elided, row, wrapped
 
 PLAN = "on its plan"
-SILENT = "not told"  # most programs do not say what they cost
+SILENT = "not measured"  # most programs do not say what they cost
 COSTS = {
     PLAN: "Claude Code uses the limits of your Claude plan, so there is no "
     "bill for it here.",
@@ -28,11 +28,9 @@ class OutsideFacts(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.program, self.command = elided(), elided()
+        self.command.show_code()
         self.model, self.talk, self.cost = elided(), elided(), elided()
         self.change = button("Change program…", self.changed.emit)
-        self.change.setToolTip(
-            "Another kind of program starts a new conversation"
-        )
         self.control, self.note = wrapped(), wrapped()
         self.form = QFormLayout()
         self.form.setSpacing(S["gap"])
@@ -51,6 +49,14 @@ class OutsideFacts(QWidget):
         whole.addLayout(self.form)
         whole.addWidget(self.note)
         whole.addWidget(self.control)
+
+    def show_busy(self, busy: bool) -> None:
+        self.change.setEnabled(not busy)
+        self.change.setToolTip(
+            "It is at work. Press Stop first."
+            if busy
+            else "Another kind of program starts a new conversation"
+        )
 
     def show_agent(self, agent, cost: str) -> None:
         """``agent`` is an AgentProfile."""

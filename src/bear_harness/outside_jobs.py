@@ -71,8 +71,10 @@ async def _output(command: list[str]) -> str:
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), 30)
     except TimeoutError:
-        proc.kill()
         raise OutsideError("It started, but does not answer.") from None
+    finally:
+        if proc.returncode is None:
+            proc.kill()
     return out.decode("utf-8", "replace").strip()
 
 
@@ -120,16 +122,30 @@ async def look(setup: OutsideSetup) -> Found:
 
 
 class OutsideJobs(QObject):
-    """Answers come back as a signal."""
+    """Answers come back as a signal. One is looked at at a time."""
 
-    checked = Signal(object)  # a Found
+    checked = Signal(object, object)  # the OutsideSetup and a Found
 
     def __init__(self, backend) -> None:
         super().__init__()
         self.backend = backend
+        self._work: asyncio.Task | None = None  # only for the backend thread
 
     def check(self, setup: OutsideSetup) -> None:
-        async def work() -> None:
-            self.checked.emit(await look(setup))
+        self.backend.submit(self._look(setup))
 
-        self.backend.submit(work())
+    def stop(self) -> None:
+        """Nobody waits for the answer any more."""
+        self.backend.submit(self._cancel())
+
+    async def _look(self, setup: OutsideSetup) -> None:
+        await self._cancel()
+        self._work = asyncio.create_task(look(setup))
+        await asyncio.wait({self._work})
+        if not self._work.cancelled():
+            self.checked.emit(setup, self._work.result())
+
+    async def _cancel(self) -> None:
+        if self._work:
+            self._work.cancel()
+            await asyncio.wait({self._work})

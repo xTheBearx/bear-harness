@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
-    QFrame,
     QLineEdit,
     QVBoxLayout,
     QWidget,
@@ -22,7 +21,16 @@ from .page_window import Framed
 from .roles import role_problem
 from .sites import SiteError
 from .team import AgentProfile
-from .theme import Combo, S, button, label, refresh_state, row, wrapped
+from .theme import (
+    S,
+    button,
+    code_font,
+    group_heading,
+    refresh_state,
+    wrapped,
+)
+from .theme_style import Options
+from .work_button import WorkButton
 
 ASK = (
     "Press Check. Bear Harness looks whether the program is there and signed "
@@ -36,19 +44,20 @@ class CommandLine(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.text = QLineEdit(readOnly=True)
+        self.text.setFont(code_font())
         self.text.setAccessibleName("Command for a terminal")
-        self.copy = button("Copy", self._copy)
-        self.setLayout(row(self.text, self.copy))
+        self.copy = WorkButton("Copy", self._copy)
+        self.setLayout(self.copy.beside(self.text))
         self.hide()
 
     def show_command(self, command: str) -> None:
         self.text.setText(command)
-        self.copy.setText("Copy")
+        self.copy.rest()
         self.setVisible(bool(command))
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self.text.text())
-        self.copy.setText("✓ Copied")
+        self.copy.end(True, "✓ Copied")
 
 
 class OutsideWindow(Framed):
@@ -60,27 +69,29 @@ class OutsideWindow(Framed):
         super().__init__(host, title)
         self.host = host
         self.state = ""  # "check", "ok" or "bad"
+        self._asked: OutsideSetup | None = None  # what is being checked
         self._fields()
         self._lay_out()
         self._buttons()
         self._show_agent()
         self._connect()
-        self.resize(S["page-fit"] * 3 // 4, self.sizeHint().height())
+        self.resize(S["page-fit"] * 3 // 4, self.minimumSizeHint().height())
         self.kind.setFocus()
 
     # --- layout ---------------------------------------------------------------
 
     def _fields(self) -> None:
-        self.kind = Combo()
-        self.kind.setAccessibleName("Program")
-        for name, known in KINDS.items():
-            self.kind.addItem(known.title, name)
+        self.kind = Options([k.title for k in KINDS.values()], "Program")
         self.command = QLineEdit()
+        self.command.setFont(code_font())
         self.command.setAccessibleName("Command")
         self.command.setToolTip(
             "As you would type it in a terminal. Use the whole path if it is "
             "not found"
         )
+        self.checking = WorkButton("Check", self._check, "Checking…")
+        self.check = self.checking.press
+        self.check.setToolTip("Look whether it is there and signed in")
         self.model = QLineEdit(placeholderText="As set in Claude Code")
         self.model.setAccessibleName("Model")
         self.name = QLineEdit(placeholderText="builder")
@@ -94,6 +105,10 @@ class OutsideWindow(Framed):
         self.control, self.terms = wrapped(dim=False), wrapped()
         self.problem = wrapped(dim=False)
         self.problem.setAccessibleName("Result of the check")
+        self.problem.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
         self.fix = CommandLine()
 
     def _lay_out(self) -> None:
@@ -101,7 +116,7 @@ class OutsideWindow(Framed):
         self.form.setSpacing(S["gap"])
         for title, field in (
             ("Program", self.kind),
-            ("Command", self.command),
+            ("Command", self.checking.beside(self.command)),
             ("Model", self.model),
             ("Name", self.name),
             ("Role", self.duty),
@@ -110,30 +125,27 @@ class OutsideWindow(Framed):
             ("", self.copy),
         ):
             self.form.addRow(title, field)
-        holder = QFrame(objectName="centre")
-        column = QVBoxLayout(holder)
+        column = QVBoxLayout()
         column.setContentsMargins(*([S["dialog-margin"]] * 4))
         column.setSpacing(S["gap-group"])
         column.addLayout(self.form)
-        column.addWidget(label("What you can stop", strong=True))
+        column.addWidget(group_heading("What you can stop"))
         for part in (self.control, self.terms, self.problem, self.fix):
             column.addWidget(part)
         column.addStretch(1)
-        self.body.addWidget(holder, 1)
+        self.body.addLayout(column, 1)
 
     def _buttons(self) -> None:
-        self.check = button("Check", self._check)
-        self.check.setToolTip("Look whether it is there and signed in")
         self.add = button("", self._add, primary=True)
         cancel = button("Cancel", self.reject)
-        self.add_buttons(None, self.check, self.add, cancel)
+        self.add_buttons(None, self.add, cancel)
 
     def _connect(self) -> None:
         self.kind.currentIndexChanged.connect(self._kind_chosen)
         self.command.textChanged.connect(self._edited)
         for changed in (self.duty.edited, self.lead.list.currentIndexChanged):
             changed.connect(
-                lambda *_: QTimer.singleShot(0, self, self.fit_height)
+                lambda *_: QTimer.singleShot(0, self, self.fit_words)
             )
         self.host.outside_jobs.checked.connect(self._checked)
 
@@ -142,7 +154,7 @@ class OutsideWindow(Framed):
     def _show_agent(self) -> None:
         setup = self.agent.outside if self.agent else None
         if setup:
-            self.kind.setCurrentIndex(self.kind.findData(setup.kind))
+            self.kind.setCurrentIndex(list(KINDS).index(setup.kind))
         self._kind_chosen()
         mine = (self.name, self.duty, self.task, self.lead, self.copy)
         for field in mine:
@@ -151,8 +163,11 @@ class OutsideWindow(Framed):
             self.command.setText(setup.command)
             self.model.setText(setup.model)
 
+    def _kind(self) -> str:
+        return list(KINDS)[self.kind.currentIndex()]
+
     def _kind_chosen(self, _index: int = 0) -> None:
-        kind = self.kind.currentData()
+        kind = self._kind()
         known = KINDS[kind]
         self.command.setText(known.program)
         self.command.setPlaceholderText("" if known.program else "opencode acp")
@@ -163,7 +178,10 @@ class OutsideWindow(Framed):
 
     def _edited(self, *_) -> None:
         """What was checked no longer counts."""
-        self.state = ""
+        if self.state == "check":
+            self.host.outside_jobs.stop()
+        self.state, self._asked = "", None
+        self.checking.rest()
         refresh_state(self.problem, "")
         self.problem.setText(ASK)
         self.fix.show_command("")
@@ -171,22 +189,18 @@ class OutsideWindow(Framed):
 
     def _setup(self) -> OutsideSetup:
         """Raises SiteError if there is no command."""
-        kind = self.kind.currentData()
+        kind = self._kind()
         model = self.model.text().strip() if kind == "claude" else ""
         return OutsideSetup(kind, self.command.text(), model)
 
     def _show_state(self) -> None:
-        busy, ready = self.state == "check", self.state == "ok"
-        self.check.setText("◐ Checking…" if busy else "Check")
-        refresh_state(self.check, "busy" if busy else "")
+        ready = self.state == "ok"
         self.add.setText("Save" if self.agent else "Add agent")
         self.add.setEnabled(ready)
         self.add.setToolTip("" if ready else "Press Check first.")
         self.add.setDefault(ready)
         self.check.setDefault(not ready)
-        for part in (self.check, self.kind, self.command):
-            part.setEnabled(not busy)
-        QTimer.singleShot(0, self, self.fit_height)
+        QTimer.singleShot(0, self, self.fit_words)
 
     # --- check and add --------------------------------------------------------
 
@@ -201,19 +215,22 @@ class OutsideWindow(Framed):
             self.say(str(e), False)
             return
         self._edited()
-        self.state = "check"
+        self.state, self._asked = "check", setup
+        self.checking.start()
+        self.problem.setText("This can take a minute. Cancel stops it.")
         self._show_state()
         self.host.outside_jobs.check(setup)
 
-    def _checked(self, found: Found) -> None:
-        if self.state != "check":
+    def _checked(self, setup: OutsideSetup, found: Found) -> None:
+        if setup is not self._asked:
             return  # something else was filled in meanwhile
         self.state = "ok" if found.ok else "bad"
+        self.checking.end(found.ok)
         self.say(found.text, found.ok)
         self.fix.show_command(found.do)
         self._show_state()
-        if found.ok and not self.agent:
-            self.name.setFocus()
+        next_ = self.name if found.ok and not self.agent else self.check
+        next_.setFocus()
 
     def _add(self) -> None:
         name, duty = self.name.text().strip(), self.duty.role()
@@ -238,6 +255,7 @@ class OutsideWindow(Framed):
         self.accept()
 
     def done(self, result: int) -> None:
+        self._edited()
         self.host.outside_jobs.checked.disconnect(self._checked)
         self.host.outside_form = None
         super().done(result)

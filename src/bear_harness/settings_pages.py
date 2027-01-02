@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from .hdl import STANDARDS
 from .send_switch import SendSwitch, send_note
-from .sites import Site
+from .sites import PROGRAM, Site
 from .theme import Options, S, button, code_font, label, refresh_state, row
 
 MCP_EXAMPLE = """{
@@ -79,6 +79,18 @@ def _layout(layout):
     return layout
 
 
+def _no_website(site: Site) -> str:
+    """What to say of an agent that has no website."""
+    works, has = "works through an API", "model, key"
+    if site.open_in == PROGRAM:
+        works, has = "is a program on this computer", "command, model"
+    return (
+        f"The agent in front {works}. Its {has} and cost are on the About "
+        "page of the Assistant panel. Choose a website agent to see its "
+        "website here."
+    )
+
+
 class SettingsPagesMixin:
     """Create the individual pages in the Settings dialog."""
 
@@ -97,11 +109,7 @@ class SettingsPagesMixin:
 
     def _website(self, site: Site) -> QWidget:
         if site.pageless:
-            return _wrapped(
-                "The agent in front works through an API. Its model, key and "
-                "cost are on the About page of the Assistant panel. Choose a "
-                "website agent to see its website here."
-            )
+            return _wrapped(_no_website(site))
         page = QWidget()
         form = _layout(QFormLayout(page))
         form.addRow("Website", label(site.name))
