@@ -55,7 +55,9 @@ decision or operation with its own tests. Keep the public entry points stable.
   `window_team`, `window_memory`, `window_help` and `window_turn` modules handle signal wiring, navigation,
   chat selection, agents, the state of every chat, messages between agents,
   leads, the settings of an agent, work of several agents, agents that forgot their chat and in-flight
-  requests, and the Help menu.
+  requests, and the Help menu. [Command search](src/bear_harness/command_search.py)
+  reads the menus each time it opens, so a new command needs no more than its
+  menu and a reason for when it is grey.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - Every browser tab has an [agent](src/bear_harness/team.py), and those with a
