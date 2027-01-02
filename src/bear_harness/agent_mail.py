@@ -237,6 +237,7 @@ class AgentMail(AgentLead, AgentRoom):
             others, self._told_place, notes = self._telling
             self._knows_team |= others
             self.mailbox.read(notes)
+        self._knows_copy()
 
     async def consider(self, brief: str) -> None:
         """Decide a request of an agent under this one."""

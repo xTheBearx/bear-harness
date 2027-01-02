@@ -108,9 +108,9 @@ class RequestBuilder:
             request, await asyncio.to_thread(self.files.names)
         )
         chosen = [(p, True) for p in parts] + [
-            (Part(self.project / n), True) for n in asked
+            (Part(self.files.root / n), True) for n in asked
         ]
-        chosen += [(Part(self.project / n), False) for n in named]
+        chosen += [(Part(self.files.root / n), False) for n in named]
         items, whole = [], set()
         for part, wanted in chosen:
             item = await self._selection(part, wanted, whole)
@@ -119,7 +119,7 @@ class RequestBuilder:
         return items
 
     async def _selection(self, part: Part, wanted: bool, whole: set):
-        path = part.path.resolve()
+        path = self._here(part.path.resolve())
         if path in whole:
             return None
         inside = path.is_relative_to(self.files.root)
@@ -197,7 +197,7 @@ class RequestBuilder:
         news = [c for c in self.chat.switched if c.undone != c.told]
         undone = ", ".join(c.name for c in news if c.undone)
         back = ", ".join(c.name for c in news if not c.undone)
-        out = self._role_note() + self._team_note()
+        out = self._role_note() + self._team_note() + self._copy_note()
         if undone:
             out.append(
                 f"Note: I undid your changes to {undone}, so they are as "

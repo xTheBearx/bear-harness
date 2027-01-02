@@ -177,10 +177,11 @@ class McpTools:
             f"{json.dumps(tool.input_schema)}"
         )
 
-    async def call(self, name: str, args: dict, ui=None) -> str:
-        """Run a tool once the user of the chat that wants it agrees."""
+    async def call(self, name: str, args: dict, ui=None, note="") -> str:
+        """Run a tool once the user of the chat that wants it agrees. The
+        ``note`` is for the user."""
         client, tool = self.tools[name]
-        detail = json.dumps(args, indent=2, ensure_ascii=False)
+        detail = note + json.dumps(args, indent=2, ensure_ascii=False)
         # Each Git write can affect a different branch or file. Ask for
         # approval with the actual arguments every time.
         git_write = tool.name.startswith("git_") and not (

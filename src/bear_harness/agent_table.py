@@ -47,12 +47,14 @@ class Row:
     task: str
     depth: int = 0  # how many leads are above it
     forgot: bool = False  # its AI has to be reminded first
+    news: str = ""  # of its copy of the project
 
     def cells(self) -> tuple[str, ...]:
         sign, state = STATES[self.kind][0], self.state
         if self.forgot and self.kind in ("idle", "off"):
             sign, state = "○", FORGOT
-        state = f"{sign} {state}"
+        news = f". {self.news}" * bool(self.news and self.kind != "busy")
+        state = f"{sign} {state}{news}"
         name = f"{'    ' * (self.depth - 1)}└ {self.name}"
         name = name if self.depth else self.name
         return name, self.site, state, self.send, self.cost, self.task

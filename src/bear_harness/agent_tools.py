@@ -40,6 +40,9 @@ def describe(call: Call) -> str:
         "add_task": f"Add a task: {a.get('text')}",
         "set_task": f"{_TASK.get(a.get('state'), 'Change')} {a.get('id')}",
         "answer_message": f"Answer message m{a.get('id')}",
+        "look_in_copy": f"Look at {a.get('path', 'the files')} in the copy of "
+        f"{a.get('agent')}",
+        "copy_changes": f"See what {a.get('agent')} changed in its copy",
     }.get(call.name, f"Use {call.name[:80]}")
 
 
@@ -246,7 +249,8 @@ class AgentTools:
             self._check_call(call)
             self._check_turn(call)
             if call.name in self.mcp.tools:
-                result = await self.mcp.call(call.name, call.args, self.ui)
+                args = (call.name, call.args, self.ui, self.outside_note)
+                result = await self.mcp.call(*args)
                 note("tool", f"MCP {call.name}: {len(result)} characters")
                 self.ui.activity(describe(call), result)
                 return result

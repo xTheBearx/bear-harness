@@ -22,6 +22,8 @@ from .runner import Approval, Verdict
 from .sites import Site
 from .tools import Change, ToolError
 
+LOADING = "The page is still loading. Try again in a moment."
+
 
 class BackendBridge(QObject):
     """Publish UI signals and submit work to the backend event loop."""
@@ -120,10 +122,7 @@ class BackendBridge(QObject):
         except (BrowserError, ToolError) as e:
             self.fail(str(e), driver=driver)
         except PageBusy:
-            self.fail(
-                "The page is still loading. Try again in a moment.",
-                driver=driver,
-            )
+            self.fail(LOADING, driver=driver)
         except (
             Exception
         ) as e:  # nothing may fail silently in a background thread
@@ -312,6 +311,7 @@ class BackendBridge(QObject):
             return
         self._closing = True
         self.blockSignals(True)
+        self.copies.close()
         self.loop.call_soon_threadsafe(self.loop.stop)
 
     def wait_closed(self, timeout: float = 25) -> bool:

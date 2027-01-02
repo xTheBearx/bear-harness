@@ -15,6 +15,8 @@ from .roles import told_role
 from .sites import Site, SiteError, home, load_site
 
 NAME_LENGTH = 24
+# Settings that are only saved if there is something in them.
+LEFT_OUT = ("api", "duty", "lead", "standin", "started", "own_copy", "copy_id")
 
 
 @dataclass
@@ -33,6 +35,8 @@ class AgentProfile:
     started: bool = False  # by its lead, not by the user
     duty: str = ""  # its role: one of ROLES, or words of the user
     used: bool = False  # it has had a request, now or before
+    own_copy: bool = False  # works in a copy of the project of its own
+    copy_id: str = ""  # the name of that copy, once it had one
     # Its chat is new, so the AI knows nothing of what was said before. Never
     # saved, as no chat outlives the program.
     forgot: bool = field(default=False, compare=False)
@@ -65,6 +69,11 @@ class AgentProfile:
     def begin_again(self) -> None:
         """It gets a new chat."""
         self.forgot = self.kept and self.used
+
+    @property
+    def seat(self) -> str:
+        """The copy that it works in. Empty for the project folder."""
+        return self.copy_id if self.own_copy else ""
 
     @property
     def place(self) -> Place:
@@ -106,6 +115,8 @@ def _read(one: dict) -> AgentProfile:
         one.get("started") is True,
         str(one.get("duty", "")),
         one.get("used") is not False,  # older files do not say
+        one.get("own_copy") is True,
+        str(one.get("copy_id", "")),
     )
 
 
@@ -132,7 +143,7 @@ def save_team(team: list[AgentProfile]) -> None:
     agents = [asdict(one) for one in team]
     for one in agents:
         del one["kept"], one["forgot"]
-        for name in ("api", "duty", "lead", "standin", "started"):
+        for name in LEFT_OUT:
             if not one[name]:
                 del one[name]
     draft = path.with_suffix(".new")

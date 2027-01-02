@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from .agent_place import PlaceFacts
 from .agent_roles import RoleField
 from .api_about import ApiFacts
+from .copy_facts import CopyFacts
 from .send_switch import SendSwitch, send_note
 from .sites import PLACES, Site, site_names
 from .team import AgentProfile
@@ -79,7 +80,7 @@ class AboutAgent(QScrollArea):
         self.sender = SendSwitch()
         self.note = wrapped()
         self.api = ApiFacts()
-        self.stands = PlaceFacts()
+        self.stands, self.copy = PlaceFacts(), CopyFacts()
         self.problem = wrapped(dim=False)
         refresh_state(self.problem, "fail")
         self.problem.hide()
@@ -117,8 +118,8 @@ class AboutAgent(QScrollArea):
         self.web += [self.note, self.page]
         for part in self.web[:-1]:
             column.addWidget(part)
-        column.addWidget(self.api)
-        column.addWidget(self.stands)
+        for part in (self.api, self.stands, self.copy):
+            column.addWidget(part)
         column.addLayout(row(self.page, self.remove, None))
         column.addStretch(1)
         self.setWidgetResizable(True)

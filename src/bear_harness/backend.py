@@ -14,6 +14,7 @@ from pathlib import Path
 from .api_chat import ApiChat, ApiDriver
 from .backend_bridge import BackendBridge
 from .chat import Chat
+from .copy_desk import CopyDesk
 from .driver import (
     BrowserError,
     Driver,
@@ -56,6 +57,7 @@ class Backend(BackendBridge):
         self.changing = asyncio.Lock()  # of tab, site or project
         self.loop = asyncio.new_event_loop()
         self.post = Post(self)
+        self.copies = CopyDesk(self)
         self.loop.call_soon(self._start_post)
         self._thread = threading.Thread(
             target=self._run, name="harness", daemon=True
@@ -87,6 +89,7 @@ class Backend(BackendBridge):
             for runner in self._runners.values():
                 runner.renew()
             await self._stop_servers()
+            await self.copies.open(project)
             hdl, version, server = await asyncio.to_thread(self._find_hcomp)
             await self._connect_servers(project, server)
             count = self.mcp.connected

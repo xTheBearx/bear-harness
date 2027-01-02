@@ -24,6 +24,11 @@ class ChatsMixin:
     def agents_busy(self) -> bool:
         return bool(self._busy_pages())
 
+    @property
+    def project_in_use(self) -> bool:
+        """Whether an agent at work may change the project folder itself."""
+        return any(not p.agent.seat for p in self._busy_pages())
+
     def _busy_pages(self) -> list:
         pages = self.browser.pages()
         return [p for p in pages if p.conversation and p.conversation.busy]

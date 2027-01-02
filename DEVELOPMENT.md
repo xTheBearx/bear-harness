@@ -104,6 +104,20 @@ decision or operation with its own tests. Keep the public entry points stable.
   Their tasks are in [the task desk](src/bear_harness/task_desk.py). Whatever
   ends the work of an agent has to call its `let_go`, or a task stays taken
   for ever. The window side of all this is in `window_team.py`.
+- An agent with a copy has other
+  [project tools](src/bear_harness/agent_copy.py), with the copy as their
+  root, and nothing else in the agent knows of it.
+  [The copy](src/bear_harness/project_copy.py) keeps
+  [snapshots](src/bear_harness/copy_snapshots.py) in a Git store of its own,
+  byte for byte, so nothing is ever written to the repository of the user. The
+  base is what copy and project had in common last. Both directions use
+  [the same merge](src/bear_harness/copy_merge.py), and move the base along.
+  Only `bring` writes to the project, only the window calls it, and it takes
+  the versions that were shown, or none. If a copy cannot be made, the request
+  fails: never let the agent fall back to the project. Copies are
+  [made](src/bear_harness/copy_making.py) and removed under another name, so
+  a crash leaves nothing that looks whole.
+  [The desk](src/bear_harness/copy_desk.py) is the way in from both threads.
 - Who decides a request is worked out in
   [hierarchy](src/bear_harness/hierarchy.py), which knows nothing of windows
   or chats, from the kind that [approvals](src/bear_harness/approvals.py) gives

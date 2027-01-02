@@ -28,6 +28,7 @@ from .webview import WebTab
 from .window_agents import AgentsMixin
 from .window_api import ApiMixin
 from .window_chats import ChatsMixin
+from .window_copies import CopiesMixin
 from .window_layout import WindowLayoutMixin
 from .window_leads import LeadsMixin
 from .window_mail import MailMixin
@@ -51,6 +52,7 @@ class MainWindow(
     MailMixin,
     LeadsMixin,
     TeamMixin,
+    CopiesMixin,
     MemoryMixin,
     PickMixin,
     SetupMixin,

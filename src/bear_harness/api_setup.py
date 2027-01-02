@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QFormLayout, QFrame, QLineEdit, QVBoxLayout
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFormLayout,
+    QFrame,
+    QLineEdit,
+    QVBoxLayout,
+)
 
 from .agent_about import TaskBox
 from .agent_roles import LeadField, RoleField
@@ -11,6 +17,7 @@ from .api_fields import KeyField, LimitField, ModelField
 from .api_jobs import Check
 from .api_prices import listed
 from .api_service import ADDRESSES, PROVIDERS, ApiSetup
+from .copy_facts import OWN, OWN_COPY
 from .page_window import Framed
 from .roles import role_problem
 from .sites import SiteError
@@ -52,6 +59,8 @@ class ApiWindow(Framed):
         self.name = QLineEdit(placeholderText="writer")
         self.duty, self.lead = RoleField(), LeadField()
         self.host.offer_leads(self.lead)
+        self.copy = QCheckBox(OWN_COPY)
+        self.copy.setToolTip(OWN)
         self.task = TaskBox()
         self.task.setPlaceholderText("Writes the documentation")
         self.limit = LimitField(spending().limit)
@@ -72,6 +81,7 @@ class ApiWindow(Framed):
             ("Role", self.duty),
             ("Task", self.task),
             ("Reports to", self.lead),
+            ("", self.copy),
             ("At most a day", per_day),
         ):
             self.form.addRow(title, field)
@@ -111,7 +121,8 @@ class ApiWindow(Framed):
         name = setup.provider if setup else "anthropic"
         self.provider.setCurrentIndex(self.provider.findData(name))
         self._provider_chosen()
-        for field in (self.name, self.duty, self.task, self.lead):
+        mine = (self.name, self.duty, self.task, self.lead, self.copy)
+        for field in mine:
             self.form.setRowVisible(field, not agent)
         if setup:
             self.url.setText(setup.url)
@@ -262,6 +273,7 @@ class ApiWindow(Framed):
                 agent.duty = self.duty.role()
                 self.host.add_api_agent(agent)
                 self.host.begin_under(name, self.lead.lead())
+                self.host.begin_copy(name, self.copy.isChecked())
         except (OSError, ValueError) as e:
             self.state = "ok"
             self.say(f"Nothing was changed: {e}", False)

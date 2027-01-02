@@ -101,7 +101,7 @@ class AgentsPane(QWidget):
             [
                 row(self.sections, None),
                 row(new, self.new_api, self.page, None),
-                row(self.several, self.arrange, self.rules, None, self.filter),
+                row(*self.all, None, self.filter),
             ],
             1,
         )
@@ -117,6 +117,11 @@ class AgentsPane(QWidget):
         )
         self.arrange = button("Arrange…")
         self.arrange.setToolTip("Choose who leads whom, and what leads may do")
+        self.copies = button("Copies…")
+        self.all = (self.several, self.arrange, self.copies, self.rules)
+        self.copies.setToolTip(
+            "See what agents changed in their own copies, and bring it in"
+        )
         self.sections = Options(
             ["Agents", "Messages", "Decisions", "Rooms"], name="Show"
         )

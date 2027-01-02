@@ -38,6 +38,8 @@ class SettingsMixin:
         about.stands.taken_back.connect(
             lambda: self.take_back(about.agent.name)
         )
+        about.copy.chosen.connect(lambda on: self.set_own_copy(about.agent, on))
+        about.copy.wanted.connect(lambda: self.show_copies(about.agent))
 
     def show_settings(self, agent: AgentProfile) -> None:
         """Open the window with the settings of an agent."""
@@ -80,6 +82,9 @@ class SettingsMixin:
         about.show_agent(agent, site, bool(page))
         about.api.show_agent(agent, cost_today(agent, now.agents), now)
         about.stands.show_place(agent.name, self.agent_tree())
+        about.copy.setEnabled(bool(agent.site or agent.api))
+        busy = bool(page and page.conversation.busy)
+        about.copy.show_copy(agent, self.copies.get(agent.copy_id), busy)
 
     def _saved_site(self, agent: AgentProfile) -> Site | None:
         if agent.api:
@@ -125,6 +130,7 @@ class SettingsMixin:
         post.ask(post.rename, agent.name, name)
         forget_name(self.team, agent.name, name)
         agent.name, agent.task, agent.duty = name, new.task, new.duty
+        self.name_copy(agent)
         if page := self._page_of(agent):
             self.keep_agent(page)
         else:

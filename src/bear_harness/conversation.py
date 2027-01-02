@@ -162,7 +162,8 @@ class ChangesCard(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*([S["gap"]] * 4))
         layout.setSpacing(S["gap"])
-        layout.addWidget(label("Files changed", strong=True))
+        self.title = label("Files changed", strong=True)
+        layout.addWidget(self.title)
         self.rows = []
         for change in changes:
             name = TextBlock("")
@@ -175,8 +176,17 @@ class ChangesCard(QFrame):
             layout.addLayout(row(name, undo))
         self.every = button("Undo all", lambda: self.switch.emit(self._next()))
         self.every.setVisible(len(changes) > 1)
-        layout.addLayout(row(self.every, None))
+        self.bring = button("Bring in…")
+        self.bring.setToolTip("See these changes, and put them in the project")
+        self.bring.hide()
+        layout.addLayout(row(self.every, self.bring, None))
         self.refresh()
+
+    def are_in_copy(self, look) -> None:
+        """These files are in the copy of an agent. ``look`` shows them."""
+        self.title.setText("Files changed in its copy")
+        self.bring.clicked.connect(lambda: look())
+        self.bring.show()
 
     def _next(self) -> list[Change]:
         return [c for c in self.changes if not c.undone] or self.changes

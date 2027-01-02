@@ -171,7 +171,8 @@ class TurnMixin:
                 except OSError as exc:
                     self.editor.warn(str(exc))
         if talk := self._talk(driver):
-            self.assistant.add_changes(changes, talk)
+            card = self.assistant.add_changes(changes, talk)
+            self.say_where(card, driver)
 
     def _allow(self, approval: Approval) -> None:
         if self._may_replace(approval):

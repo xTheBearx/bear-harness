@@ -67,3 +67,28 @@ def teach(w, server):
 
 def names(w):
     return [w.tabs.tabText(i) for i in range(w.tabs.count())]
+
+
+OLD = b"begin\r\n  q <= d;\r\nend;\r\n"
+NEW = b"begin\r\n  q <= not d;\r\nend;\r\n"
+
+
+def call(name, **args):
+    return f"~~~~\n@@tool {name}\n{json.dumps(args)}\n@@end\n~~~~"
+
+
+def edit(old="  q <= d;", new="  q <= not d;"):
+    head = '@@tool edit_file\n{"path": "a.vhd"}'
+    return f"~~~~\n{head}\n@@old\n{old}\n@@new\n{new}\n@@end\n~~~~"
+
+
+def asked_of(api, number=-1):
+    return api.asked[number]["messages"][-1]["content"]
+
+
+def allow(w, page):
+    w._allow(until(lambda: page.conversation.approval))
+
+
+def idle(w):
+    until(lambda: not w.agents_busy)

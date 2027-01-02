@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 from .page_window import Framed
 from .theme import Combo, S, button, label, refresh_state, row, wrapped
@@ -11,6 +11,10 @@ from .turn_ends import LONGEST
 HELP = (
     "This is what the next agent gets: the task, what was said last and the "
     "files that were changed. Change or shorten it as you like."
+)
+SAME_COPY = (
+    "\n\nYou work in the same copy of the project now, so these changes are in "
+    "your files."
 )
 AT_WORK = "{name} is at work. Wait until it is done, or stop it first."
 
@@ -21,8 +25,7 @@ class HandOver(Framed):
     def __init__(self, host, name: str, others: list[str]) -> None:
         super().__init__(host, f"Hand over the work of {name}")
         self.host, self.name = host, name
-        self.ready = False  # whether the text is there
-        self.wanted = False  # whether it was asked for
+        self.ready = self.wanted = False  # the text, which is asked for once
         self.to = Combo()
         self.to.setAccessibleName("Hand it to")
         self.to.addItems(others)
@@ -32,6 +35,7 @@ class HandOver(Framed):
         self.text.textChanged.connect(self._check)
         self.problem = wrapped(dim=False)
         refresh_state(self.problem, "warn")
+        self._offer_copy()
         self.stop = button("Stop it", lambda: host.stop_agent(name))
         inner = QWidget()
         lines = QVBoxLayout(inner)
@@ -40,14 +44,25 @@ class HandOver(Framed):
         lines.addLayout(row(label("Hand it to"), self.to, None))
         lines.addWidget(wrapped(HELP))
         lines.addWidget(self.text, 1)
+        lines.addWidget(self.copy)
         self.body.addWidget(inner, 1)
         self.hand = button("Hand it over", self._hand, primary=True)
-        self.add_buttons(
-            self.problem, self.stop, self.hand, button("Cancel", self.reject)
-        )
+        cancel = button("Cancel", self.reject)
+        self.add_buttons(self.problem, self.stop, self.hand, cancel)
         self.resize(S["page-fit"] * 3 // 4, 2 * S["side-panel"])
         self.refresh()
         self.to.setFocus()
+
+    def _offer_copy(self) -> None:
+        """An agent with a copy of its own can leave that to the next one."""
+        self.copy = QCheckBox("Let it go on in the same copy of the project")
+        self.copy.setToolTip(
+            f"It gets the copy of {self.name}, and {self.name} gets "
+            "the other one or a new one"
+        )
+        has_copy = self.host.has_copy(self.name)
+        self.copy.setVisible(has_copy)
+        self.copy.setChecked(has_copy)
 
     def show_brief(self, text: str) -> None:
         self.ready = True
@@ -78,7 +93,14 @@ class HandOver(Framed):
         return self.text.toPlainText().strip()
 
     def _hand(self) -> None:
-        self.host.write_to([self.to.currentText()], self._words())
+        to, words = self.to.currentText(), self._words()
+        if self.copy.isChecked() and (
+            why := self.host.pass_copy(self.name, to)
+        ):
+            self.problem.setText(why)
+            return
+        words += SAME_COPY if self.copy.isChecked() else ""
+        self.host.write_to([to], words)
         self.accept()
 
     def done(self, result: int) -> None:

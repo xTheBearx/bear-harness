@@ -8,6 +8,7 @@ from dataclasses import InitVar, dataclass
 from pathlib import Path
 from typing import Any
 
+from .agent_copy import AgentCopy
 from .agent_mail import AgentMail
 from .agent_request import RequestBuilder
 from .agent_request import shares as shares
@@ -41,7 +42,7 @@ MAX_STEPS = 25
 
 
 @dataclass(eq=False, repr=False)
-class Agent(RequestBuilder, AgentTools, AgentMail):
+class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
     """Coordinate a chat, its project tools and optional HDL checks."""
 
     chat: Any
@@ -54,8 +55,8 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
     def __post_init__(
         self, hdl: HdlSettings | None, seen: SeenFiles | None
     ) -> None:
-        self.files = ProjectTools(self.project, self.ui, seen)
-        self.tools = {t.name: t for t in self.files.all()}
+        self.tools, self._hdl_settings = {}, hdl
+        self._shared = seen or SeenFiles()
         self._register_output()
         self.sent = (
             False  # whether the request being worked on has reached the website
@@ -66,10 +67,15 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
         self._outputs: dict[int, str] = {}
         self._numbers = itertools.count(1)
         self._showing: dict[str, str] = {}
-        self.hdl = Hdl(hdl, self.files, self.ui, self._keep) if hdl else None
-        if self.hdl:
-            self.tools |= {t.name: t for t in self.hdl.tools()}
+        self._work_on(ProjectTools(self.project, self.ui, self._shared))
         self._register_mcp()
+
+    def _work_on(self, files: ProjectTools) -> None:
+        """Let the tools read and change these files."""
+        self.files, hdl = files, self._hdl_settings
+        self.hdl = Hdl(hdl, files, self.ui, self._keep) if hdl else None
+        tools = files.all() + (self.hdl.tools() if self.hdl else [])
+        self.tools |= {t.name: t for t in tools}
 
     async def turn(self, request: str, parts: list[Part] | None = None) -> None:
         """Send the request with any attachments, then process the replies."""
@@ -79,6 +85,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
     async def _turn(self, request: str, parts: list[Part] | None) -> None:
         """Without a list of parts, no file that is named goes along."""
         self.sent, self.wrote, self.last = False, False, ""
+        await self.catch_up()
         message = self._message(request)
         if parts is None:
             message = message.replace(ASKED, ASKED_BY_AGENT, 1)
