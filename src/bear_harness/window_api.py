@@ -5,8 +5,7 @@ from __future__ import annotations
 from .api_jobs import ApiJobs
 from .api_service import ApiSetup, api_site
 from .api_setup import ApiWindow
-from .browser_pane import AwayTab
-from .spending import rename_spender, set_limit, spending
+from .spending import rename_spender, set_limit
 from .team import AgentProfile, name_problem, save_team
 
 
@@ -27,17 +26,19 @@ class ApiMixin:
         self.api_setup: ApiWindow | None = None
         self.backend.spent.connect(self._show_agents_state)
 
-    def new_api_agent(self, page: AwayTab | None = None) -> None:
-        """Set up an agent, or change the one of this page."""
+    def new_api_agent(self, agent: AgentProfile | None = None) -> None:
+        """Set up an agent, or change this one."""
         if not self.api_setup:
-            self.api_setup = ApiWindow(self, page)
+            self.api_setup = ApiWindow(self, agent)
             self.api_setup.show()
         self.api_setup.raise_()
         self.api_setup.activateWindow()
 
-    def change_api(self) -> None:
-        if self._chat.agent.api and not self._busy:
-            self.new_api_agent(self._chat)
+    def change_api(self, agent: AgentProfile | None = None) -> None:
+        agent = agent or self._chat.agent
+        page = self._page_of(agent)
+        if agent.api and not (page and page.conversation.busy):
+            self.new_api_agent(agent)
 
     def agent_problem(self, name: str) -> str:
         return name_problem(name, self._names())
@@ -50,16 +51,16 @@ class ApiMixin:
         self.use_page(page)
         self.keep_agent(page)
 
-    def change_api_agent(self, page: AwayTab, setup: ApiSetup) -> None:
+    def change_api_agent(self, agent: AgentProfile, setup: ApiSetup) -> None:
         """Use another model, address or key. Raises ValueError or OSError.
 
         The chat starts again, as another model may not be able to read it.
         """
-        agent = page.agent
-        if page.conversation.busy:
+        page = self._page_of(agent)
+        if page and page.conversation.busy:
             raise ValueError(f"{agent.name} is at work. Press Stop first.")
         agent.api, agent.site = setup, setup.label
-        if page in self.browser.pages():
+        if page:
             self._replace(page, api_site(setup))
         save_team(self.team)
         self._show_agents_state()
@@ -76,9 +77,3 @@ class ApiMixin:
             rename_spender(old, new)
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
-
-    def _show_spending(self, agent: AgentProfile) -> None:
-        now = spending()
-        self.assistant.about.api.show_agent(
-            agent, cost_today(agent, now.agents), now
-        )

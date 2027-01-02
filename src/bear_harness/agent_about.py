@@ -1,8 +1,12 @@
-"""What is set for one agent: name, task, website and who presses send."""
+"""What is set for one agent: name, task, website and who presses send.
+
+The Assistant panel shows it for the agent in front, and a window of its own
+for any other.
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import (
     QFormLayout,
     QLineEdit,
@@ -15,9 +19,10 @@ from PySide6.QtWidgets import (
 from .agent_place import PlaceFacts
 from .api_about import ApiFacts
 from .send_switch import SendSwitch, send_note
-from .sites import PLACES, Site
+from .sites import PLACES, Site, site_names
 from .team import AgentProfile
 from .theme import (
+    Combo,
     S,
     button,
     elided,
@@ -40,9 +45,9 @@ class TaskBox(QPlainTextEdit):
 
 
 class AboutAgent(QScrollArea):
-    """The second page of the Assistant panel."""
+    """Everything that can be changed about an agent, in one place."""
 
-    saved = Signal(str, str)  # a new name and task
+    saved = Signal(str, str, str)  # a new name, task and website
     send_chosen = Signal(str)
     page_wanted = Signal()
     removed = Signal()
@@ -53,7 +58,9 @@ class AboutAgent(QScrollArea):
         self.agent: AgentProfile | None = None
         self.name = QLineEdit()
         self.task = TaskBox()
-        self.site = elided()
+        self.site = Combo()
+        self.site.setAccessibleName("Website")
+        self.moves = wrapped()
         self.place = elided()
         self.sender = SendSwitch()
         self.note = wrapped()
@@ -68,6 +75,7 @@ class AboutAgent(QScrollArea):
         self.name.textChanged.connect(self._edited)
         self.name.returnPressed.connect(self._save)
         self.task.textChanged.connect(self._edited)
+        self.site.currentIndexChanged.connect(self._edited)
         self.sender.chosen.connect(self.send_chosen)
         self._lay_out()
 
@@ -77,8 +85,9 @@ class AboutAgent(QScrollArea):
         for title, field in (
             ("Name", self.name),
             ("Task", self.task),
-            ("", row(self.save, None)),
             ("Website", self.site),
+            ("", self.moves),
+            ("", row(self.save, None)),
             ("Open in", self.place),
         ):
             form.addRow(title, field)
@@ -99,24 +108,42 @@ class AboutAgent(QScrollArea):
         self.setWidgetResizable(True)
         self.setWidget(inner)
 
-    def show_agent(self, agent: AgentProfile, site: Site | None) -> None:
+    def show_agent(
+        self, agent: AgentProfile, site: Site | None, is_open: bool = True
+    ) -> None:
         """Keep what is being typed if this is still the same agent."""
         if agent is not self.agent or not self.save.isEnabled():
             self.agent = agent
             self.name.setText(agent.name)
             self.task.setPlainText(agent.task)
+            self._list_sites(agent)
             self._edited()
         for field in (self.site, self.place):
             self.form.setRowVisible(field, not agent.api)
         for part in self.web:
             part.setVisible(not agent.api)
         self.api.setVisible(bool(agent.api))
+        self.page.setVisible(is_open and not agent.api)
         self.remove.setVisible(agent.kept)
         if not agent.api:
             self._show_site(site)
 
+    def _list_sites(self, agent: AgentProfile) -> None:
+        blocker = QSignalBlocker(self.site)
+        self.site.clear()
+        if not agent.api:
+            self.site.addItems(site_names())
+        self.site.setCurrentIndex(self.site.findText(agent.site))
+        blocker.unblock()
+        self.site.setEnabled(agent.kept)
+        self.site.setToolTip(
+            ""
+            if agent.kept
+            else "Save this agent first. Then you can move it to another "
+            "website."
+        )
+
     def _show_site(self, site: Site | None) -> None:
-        self.site.setText(site.name if site else "None yet")
         self.place.setText(PLACES[site.open_in] if site else "")
         self.sender.show_site(site)
         self.note.setText(send_note(site))
@@ -126,14 +153,21 @@ class AboutAgent(QScrollArea):
         self.problem.setText(f"✕ {text}")
         self.problem.setVisible(bool(text))
 
-    def _changes(self) -> tuple[str, str]:
-        return self.name.text().strip(), self.task.toPlainText().strip()
+    def _changes(self) -> tuple[str, str, str]:
+        name, task = self.name.text().strip(), self.task.toPlainText().strip()
+        return name, task, self.site.currentText() or self.agent.site
 
     def _edited(self) -> None:
         if not self.agent:
             return
-        now = (self.agent.name, self.agent.task)
+        now = (self.agent.name, self.agent.task, self.agent.site)
+        site = self._changes()[2]
         self.save.setEnabled(self._changes() != now or not self.agent.kept)
+        self.form.setRowVisible(self.moves, site != self.agent.site)
+        self.moves.setText(
+            f"Save starts a new chat on {site}. Its AI knows nothing of this "
+            "chat, so it is told again who it is with its first request."
+        )
         self.save.setToolTip("Keep this agent for the next start as well")
         self.problem.hide()
 

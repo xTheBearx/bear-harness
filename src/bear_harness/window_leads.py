@@ -44,9 +44,6 @@ class LeadsMixin:
         view.table.verdict = self.can_lead
         view.table.hinted.connect(self._hint_drop)
         view.table.moved.connect(self.put_under)
-        place = self.assistant.about.stands
-        place.arranged.connect(self.arrange_agents)
-        place.taken_back.connect(lambda: self.take_back(self._chat.agent.name))
 
     # --- who leads whom -------------------------------------------------------
 
@@ -199,7 +196,6 @@ class LeadsMixin:
     def _show_leads(self) -> None:
         """Bring what shows the hierarchy up to date."""
         tree = self.agent_tree()
-        self.assistant.about.stands.show_place(self._chat.agent.name, tree)
         self.agents.decisions.show_leads(
             {
                 name

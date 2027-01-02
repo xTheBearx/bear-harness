@@ -173,11 +173,13 @@ class BackendBridge(QObject):
         self._submits[name] = submit
         self.submit(self._set_submit())
 
-    def set_role(self, driver: Driver, role: str) -> None:
-        """What the AI is told of itself with the next request."""
+    def set_role(self, driver: Driver, role: str, reminder: str = "") -> None:
+        """What the AI is told of itself with the next request. A reminder is
+        for one whose earlier chat is gone."""
 
         def work() -> None:
-            self.runner(driver).role = role
+            runner = self.runner(driver)
+            runner.role, runner.reminder = role, reminder
 
         self._call(work)
 

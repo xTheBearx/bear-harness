@@ -18,6 +18,11 @@ STATES = {
     "idle": ("✓", "pass", "Ready"),
     "off": ("·", "muted", "Not open"),
 }
+FORGOT = "Forgot its last chat"
+REMINDED = (
+    "Its AI no longer knows the last chat. You can use it as before: with its "
+    "first request it is told who it is, who its lead is and how to work."
+)
 COLUMNS = {
     "Agent": 100,
     "Runs on": 105,
@@ -41,9 +46,13 @@ class Row:
     cost: str
     task: str
     depth: int = 0  # how many leads are above it
+    forgot: bool = False  # its AI has to be reminded first
 
     def cells(self) -> tuple[str, ...]:
-        state = f"{STATES[self.kind][0]} {self.state}"
+        sign, state = STATES[self.kind][0], self.state
+        if self.forgot and self.kind in ("idle", "off"):
+            sign, state = "○", FORGOT
+        state = f"{sign} {state}"
         name = f"{'    ' * (self.depth - 1)}└ {self.name}"
         name = name if self.depth else self.name
         return name, self.site, state, self.send, self.cost, self.task
@@ -101,8 +110,15 @@ class AgentTable(DragTable):
         super().fill(self._sorted(rows))
 
     def paint_row(self, line: int, one: Row) -> None:
-        tone = QColor(C[STATES[one.kind][1]])
-        self.cell(line, "State").setForeground(tone)
+        """An agent that forgot its chat is grey, and its state says why."""
+        plain = QColor(C["muted" if one.forgot else "text"])
+        for column in range(len(COLUMNS)):
+            self.item(line, column).setForeground(plain)
+        state = self.cell(line, "State")
+        resting = one.forgot and one.kind in ("idle", "off")
+        if not resting:
+            state.setForeground(QColor(C[STATES[one.kind][1]]))
+        state.setToolTip(REMINDED if one.forgot else state.text())
 
     def _sorted(self, rows: list[Row]) -> list[Row]:
         header = self.horizontalHeader()

@@ -53,6 +53,9 @@ class DragTable(PlainTable):
             super()._selected()
 
     def mousePressEvent(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            event.accept()  # the menu of an agent does not open its page
+            return
         self.pressed = event.button() == Qt.MouseButton.LeftButton
         super().mousePressEvent(event)
 

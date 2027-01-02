@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QMenu, QMessageBox
 
+from .agent_settings import AgentSettings
 from .agent_setup import SetupWindow
 from .agent_table import Row
 from .browser_pane import AwayTab
@@ -18,7 +19,6 @@ from .team import (
     forget_name,
     free_name,
     load_team,
-    name_problem,
     save_team,
 )
 from .webview import WebTab
@@ -32,6 +32,7 @@ class AgentsMixin:
 
     def _load_team(self) -> None:
         self.page_windows: dict[Page, PageWindow] = {}
+        self.settings_windows: list[AgentSettings] = []
         self.setup: SetupWindow | None = None
         self._start_api()
         # Problems are told once there is a chat to show them in.
@@ -81,8 +82,10 @@ class AgentsMixin:
                     else "1 message waits. Open it"
                 ),
             )
-        cost = cost_today(a, today)
-        return Row(a, kind, a.name, a.site, state, "", cost, a.task)
+        cost, gone = cost_today(a, today), self.forgotten(a)
+        return Row(
+            a, kind, a.name, a.site, state, "", cost, a.task, forgot=gone
+        )
 
     def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
@@ -97,7 +100,11 @@ class AgentsMixin:
             send = "You, by hand"
         where = page.site_name or "No website"
         cost = cost_today(agent, today)
-        return Row(page, kind, agent.name, where, state, send, cost, agent.task)
+        gone, task = self.forgotten(agent), agent.task
+        return Row(
+            *(page, kind, agent.name, where, state, send, cost, task),
+            forgot=gone,
+        )
 
     def _show_agents_state(self) -> None:
         """Bring the view, the About page and the page windows up to date."""
@@ -109,9 +116,8 @@ class AgentsMixin:
         self.agents.page.setEnabled(bool(site) and site.open_in != "api")
         self.browser.sender.show_site(site)
         agent, where = self._chat.agent, self._chat.site_name
-        self.assistant.about.show_agent(agent, site)
-        self._show_spending(agent)
         self._show_leads()
+        self._show_settings()
         self.assistant.website.setText(agent.name if agent.kept else where)
         for window in list(self.page_windows.values()):
             window.refresh()
@@ -167,7 +173,7 @@ class AgentsMixin:
 
     def set_submit(self, submit: str, name: str = "") -> None:
         """Change who presses send on a website, for all its chats."""
-        site = self.known.get(name) if name else self.site
+        site = (self.known.get(name) or self._load(name)) if name else self.site
         if not site or site.submit == submit or site.open_in == "api":
             return
         site.submit = submit
@@ -178,25 +184,6 @@ class AgentsMixin:
         self.backend.set_submit(site.name, submit)
         self._show_agents_state()
 
-    def rename_agent(self, name: str, task: str) -> None:
-        """Save the name and task from the About page."""
-        page, about = self._chat, self.assistant.about
-        if problem := name_problem(name, self._names(page.agent)):
-            about.show_problem(problem)
-            return
-        self._rename_spender(page.agent.name, name)
-        post = self.backend.post
-        post.ask(post.rename, page.agent.name, name)
-        forget_name(self.team, page.agent.name, name)
-        page.agent.name, page.agent.task = name, task
-        try:
-            self.keep_agent(page)
-        except OSError as e:
-            about.show_problem(f"This could not be saved: {e}")
-            return
-        about.agent = None  # show it as it is now
-        self._show_agents_state()
-
     def keep_agent(self, page: Page) -> None:
         """Keep an agent for the next start. Raises OSError."""
         agent = page.agent
@@ -204,7 +191,7 @@ class AgentsMixin:
         if not any(one is agent for one in self.team):
             self.team.append(agent)
         self.browser.name_tab(page)
-        self.backend.set_role(page.driver, agent.role)
+        self.tell_role(page)
         self._show_agents_state()
         save_team(self.team)
 
@@ -241,7 +228,7 @@ class AgentsMixin:
         agent.lead = agent.standin = ""
         for page in self.browser.pages():
             if page.agent is agent:
-                self.backend.set_role(page.driver, "")
+                self.tell_role(page)
                 self.browser.name_tab(page)
                 self.close_chat(page)
         self._show_agents_state()
@@ -255,6 +242,7 @@ class AgentsMixin:
         else:
             self._page_actions(menu, key)
         menu.addSeparator()
+        menu.addAction("Settings…", lambda: self.show_settings(agent))
         self.add_leads(menu, agent.name)
         if agent.kept:
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))

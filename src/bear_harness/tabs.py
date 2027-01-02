@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from collections.abc import Iterable
 
-from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QTabBar, QWidget
 
@@ -26,6 +26,7 @@ class Tabs(QTabBar):
 
     updated = Signal()
     chosen = Signal(object)  # the page that is in front now
+    menu_wanted = Signal(object, QPoint)
 
     def __init__(self) -> None:
         super().__init__(objectName="maintabs")
@@ -210,6 +211,14 @@ class Tabs(QTabBar):
             event.accept()
             return
         super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event) -> None:
+        """A right-click on a tab, or the menu key for the one in front."""
+        keyboard = event.reason() == event.Reason.Keyboard
+        index = self.currentIndex() if keyboard else self.tabAt(event.pos())
+        if index >= 0:
+            place = self.tabRect(index).center() if keyboard else event.pos()
+            self.menu_wanted.emit(self.tabData(index), self.mapToGlobal(place))
 
     def tabSizeHint(self, index: int) -> QSize:
         size = super().tabSizeHint(index)
