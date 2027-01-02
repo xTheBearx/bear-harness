@@ -204,15 +204,27 @@ By keyboard, use the menu key or Shift+F10, or **Agent settings…** in the Agen
 any agent, also for one that is not open. **About**, in the Assistant panel, shows the same for the
 agent in front.
 
-- **Name and task** count with the next request. The website or model keeps its chat.
+- **Name, role and task** count with the next request. The website or model keeps its chat.
 - **Website:** another one starts a new chat there.
 - **Who presses send** counts for all agents on that website.
 - **Model, address and key** of an API agent: another one starts a new chat.
-- **Arrange…** sets its lead, and what it may decide if it leads others.
+- **Reports to** sets its lead. **Arrange…** also sets what it may decide if it leads others.
 - **Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
   messages.
 
 A website agent cannot become an API agent, or the other way round. Add a new one for that.
+
+### Give an agent a role and a lead
+
+Both setup windows ask for them, and you can change both later in the settings of the agent.
+
+**Role** says what kind of work it does: coder, reviewer, tester, researcher, writer, or one you
+describe yourself. The agent is told its role with its first request, and the agents that work with
+it know it too. A role describes work and allows nothing. Edits and commands still wait for whoever
+may approve them.
+
+**Reports to** puts the new agent under one that is there already. The line below says what that one
+may approve for it. Leave it at **You** to keep the agent to yourself.
 
 ### After a restart
 
@@ -329,6 +341,17 @@ In the list of agents, drag an agent onto the one that should lead it. To take i
 below the list. The line at the bottom says what a drop does, and a red frame marks a place that
 cannot be, such as an agent under the one you drag. Without a mouse, open the menu of an agent with
 the menu key or Shift+F10 and choose **Reports to**. A lead can have a lead itself.
+
+If the agent is at work, Bear Harness asks before it moves it, whichever way you use. It then goes on
+with what it is doing, and its answer still goes to whoever asked for it. A request that waits for
+its old lead goes to the new one, or to you if that one may not decide it. One that waits for you
+stays with you.
+
+The agents are told: the new lead that it got an agent and what that one is for, the old lead that
+it has it no more, and the agent itself who leads it now. Such a note shows in the conversation at
+once. It goes along with what that agent gets next, so it starts no work, costs no request of its own
+and does not count as a message in a row. If you move an agent back before anyone read a note, the
+notes are taken back.
 
 **Arrange…**, at the top of Agents and in the Agents menu, shows the same as a tree and sets what
 each lead may do.

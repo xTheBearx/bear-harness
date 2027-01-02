@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint
 
-from .agent_about import AboutAgent
+from .agent_about import AboutAgent, Facts
 from .agent_settings import AgentSettings
 from .browser_pane import AwayTab
+from .roles import role_problem
 from .sites import Site, SiteError, load_site
 from .spending import spending
 from .team import AgentProfile, forget_name, name_problem, save_team
@@ -18,7 +19,7 @@ class SettingsMixin:
 
     def connect_settings(self, about: AboutAgent) -> None:
         """Let a page with settings act on the agent that it shows."""
-        about.saved.connect(lambda *new: self.save_settings(about, *new))
+        about.saved.connect(lambda new: self.save_settings(about, new))
         about.send_chosen.connect(
             lambda submit: self.set_submit(submit, about.agent.site)
         )
@@ -28,6 +29,9 @@ class SettingsMixin:
         about.removed.connect(lambda: self.remove_agent(about.agent))
         about.api.changed.connect(lambda: self.change_api(about.agent))
         about.api.limited.connect(self.set_spending_limit)
+        about.stands.moved.connect(
+            lambda lead: self.put_under(about.agent.name, lead)
+        )
         about.stands.arranged.connect(
             lambda: self.arrange_agents(about.agent.name)
         )
@@ -91,16 +95,14 @@ class SettingsMixin:
         """Save the name and the task of the agent in front."""
         about, agent = self.assistant.about, self._chat.agent
         about.agent = agent
-        self.save_settings(about, name, task, agent.site)
+        self.save_settings(about, Facts(name, task, agent.site, agent.duty))
 
-    def save_settings(
-        self, about: AboutAgent, name: str, task: str, site: str
-    ) -> None:
+    def save_settings(self, about: AboutAgent, new: Facts) -> None:
         """Save what was filled in on a page with settings."""
         agent = about.agent
         try:
-            target = self._target(agent, site)
-            self._change_agent(agent, name, task)
+            target = self._target(agent, new.site)
+            self._change_agent(agent, new)
             if target:
                 self._move_agent(agent, target)
         except (ValueError, SiteError) as e:
@@ -112,15 +114,17 @@ class SettingsMixin:
         about.agent = None  # show it as it is now
         self._show_agents_state()
 
-    def _change_agent(self, agent: AgentProfile, name: str, task: str) -> None:
+    def _change_agent(self, agent: AgentProfile, new: Facts) -> None:
         """Raises ValueError or OSError."""
-        if problem := name_problem(name, self._names(agent)):
+        name = new.name
+        problem = name_problem(name, self._names(agent))
+        if problem := problem or role_problem(new.duty):
             raise ValueError(problem)
         self._rename_spender(agent.name, name)
         post = self.backend.post
         post.ask(post.rename, agent.name, name)
         forget_name(self.team, agent.name, name)
-        agent.name, agent.task = name, task
+        agent.name, agent.task, agent.duty = name, new.task, new.duty
         if page := self._page_of(agent):
             self.keep_agent(page)
         else:

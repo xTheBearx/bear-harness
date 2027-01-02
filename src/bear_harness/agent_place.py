@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFormLayout, QVBoxLayout, QWidget
 
+from .agent_roles import LeadField
 from .hierarchy import Place, Tree
 from .theme import S, button, elided, label, row, wrapped
 
@@ -24,11 +25,13 @@ class PlaceFacts(QWidget):
     """Its lead, and the agents under it."""
 
     arranged = Signal()
+    moved = Signal(str)  # to another lead, or "" for the user
     taken_back = Signal()
 
     def __init__(self) -> None:
         super().__init__()
-        self.lead, self.led = elided(), elided()
+        self.lead, self.led = LeadField(), elided()
+        self.lead.chosen.connect(self.moved)
         self.may = wrapped()
         self.arrange = button("Arrange…", self.arranged.emit)
         self.arrange.setToolTip("Choose who leads whom, and what leads may do")
@@ -49,7 +52,9 @@ class PlaceFacts(QWidget):
     def show_place(self, name: str, tree: Tree) -> None:
         place = tree.places.get(name, Place())
         led = tree.led_by(name)
-        self.lead.setText(next(iter(tree.above(name)), "You"))
+        others = [n for n in tree.places if not tree.circle(name, n)]
+        self.lead.offer(others, next(iter(tree.above(name)), ""))
+        self.lead.setEnabled(name in tree.places)
         self.led.setText(", ".join(led))
         self.form.setRowVisible(self.led, bool(led))
         self.may.setText(powers(place))

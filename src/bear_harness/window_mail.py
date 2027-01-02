@@ -6,8 +6,9 @@ import time
 
 from .driver import Driver
 from .mail_book import Member
-from .mail_store import Message
+from .mail_store import NOTE, Message
 from .message_card import Earlier, HeldCard, MessageCard
+from .roles import known_for
 from .rules import Rules, load_rules, save_rules
 from .rules_window import RulesWindow
 from .spending import set_limit, spending
@@ -47,7 +48,7 @@ class MailMixin:
         members = [
             Member(
                 p.agent.name,
-                p.agent.task,
+                known_for(p.agent.duty, p.agent.task),
                 p.site_name,
                 p.driver,
                 p.agent.place,
@@ -57,7 +58,7 @@ class MailMixin:
         ]
         open_ones = {m.name for m in members}
         members += [
-            Member(a.name, a.task, a.site, None, a.place)
+            Member(a.name, known_for(a.duty, a.task), a.site, None, a.place)
             for a in self.team
             if a.name not in open_ones
         ]
@@ -90,6 +91,7 @@ class MailMixin:
             name, talk = page.agent.name, page.conversation
             # The receiver sees it once it gets there.
             came = message.state not in ("waits", "held", "withdrawn")
+            came = came or message.kind == NOTE or message.id in talk.mail
             sent = name == message.sender and message.id not in talk.answers
             sent = sent and not asks  # a card of its own shows that
             if sent or (name == message.receiver and came):
@@ -118,7 +120,7 @@ class MailMixin:
         return [
             m
             for m in self.mail.values()
-            if m.receiver == name and m.state in states
+            if m.receiver == name and m.state in states and m.kind != NOTE
         ]
 
     def _awaited(self, name: str) -> str:

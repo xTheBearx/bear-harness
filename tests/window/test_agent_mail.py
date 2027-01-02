@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 
-from bear_harness.mail_store import Message, Store, store_file
+from bear_harness.mail_store import NOTE, Message, Store, store_file
 from bear_harness.message_card import Earlier
 from bear_harness.rules import load_rules
 from bear_harness.rules_window import RulesWindow
@@ -25,11 +25,15 @@ def tell(to, text):
 
 
 def press(widget, text):
-    for one in widget.findChildren(QPushButton):
-        if one.text() == text and one.isVisibleTo(widget):
-            one.click()
-            return
-    raise AssertionError(text)
+    """A card that was just added shows its buttons a moment later."""
+
+    def there():
+        buttons = widget.findChildren(QPushButton)
+        return [
+            b for b in buttons if b.text() == text and b.isVisibleTo(widget)
+        ]
+
+    until(there, 3)[0].click()
 
 
 def start(w, text):
@@ -37,15 +41,20 @@ def start(w, text):
     w.send(text)
 
 
+def mail(w):
+    """All messages but the notes, which wait for the next request."""
+    return [m for m in w.mail.values() if m.kind != NOTE]
+
+
 def quiet(w, count):
     """Wait until there are so many messages and nothing goes on."""
 
     def done():
-        open_ones = any(m.open and m.state != "held" for m in w.mail.values())
-        return len(w.mail) == count and not (w.agents_busy or open_ones)
+        open_ones = any(m.open and m.state != "held" for m in mail(w))
+        return len(mail(w)) == count and not (w.agents_busy or open_ones)
 
     until(done)
-    return [m.state for m in w.mail.values()]
+    return [m.state for m in mail(w)]
 
 
 @pytest.fixture

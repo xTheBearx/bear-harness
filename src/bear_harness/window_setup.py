@@ -37,8 +37,10 @@ class SetupMixin:
         if same:
             page = old
             page.agent.name, page.agent.task = choice.name, choice.task
+            page.agent.duty = choice.duty
         else:
             agent = AgentProfile(choice.name, site.name, choice.task)
+            agent.duty = choice.duty
             page = self._open(self.known.get(site.name, site), agent=agent)
         self.set_submit(site.submit, site.name)
         return page

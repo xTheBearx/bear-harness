@@ -155,6 +155,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
                     self.mailbox.cut()
                 return
             await self.chat.send(await self._run_all(calls))
+            self._knows()
 
     async def _finish(self, asked: bool, message: str, shown: str) -> None:
         await self.chat.rest()

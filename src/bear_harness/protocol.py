@@ -301,11 +301,9 @@ ATTACHED = (
 # Text found only in the harness's own messages, so a page's text can be told
 # from a reply.
 # What a named agent is told of itself, with the first request.
-ROLE = 'In this project your name is "{name}". Your task: {task}'
-ROLE_BY_LEAD = (
-    'In this project your name is "{name}". Another agent, your lead, started '
-    "you for this task: {task}"
-)
+NAMED = 'In this project your name is "{name}".'
+TASK = "Your task: {task}"
+TASK_BY_LEAD = "Another agent, your lead, started you for this task: {task}"
 REMINDER = """\
 {who}
 You worked here before, in a conversation that is gone. This is a new one, so \

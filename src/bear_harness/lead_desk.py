@@ -172,6 +172,14 @@ class LeadDesk(QObject):
             code=waiting.code,
         )
 
+    def _why_not(self, waiting: Waiting) -> str:
+        """Why a request leaves the lead that it waits for."""
+        name, tree = waiting.decider, self.post.tree
+        above = tree.above(waiting.asker)
+        if name in (*above, *(tree.places[a].standin for a in above)):
+            return f"{name} cannot decide now"
+        return f"{name} does not lead {waiting.asker} any more"
+
     def _by_message(self, number: int) -> Waiting | None:
         return next(
             (w for w in self.waiting.values() if number == w.message), None
@@ -266,4 +274,4 @@ class LeadDesk(QObject):
                 why = f"no decision for {minutes} minutes"
                 self._route(waiting, f"{waiting.decider}: {why}")
             elif self._decider(waiting) != waiting.decider:
-                self._route(waiting, f"{waiting.decider} cannot decide now")
+                self._route(waiting, self._why_not(waiting))

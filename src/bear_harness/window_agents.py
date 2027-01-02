@@ -11,6 +11,7 @@ from .agent_table import Row
 from .browser_pane import AwayTab
 from .driver import WindowDriver
 from .page_window import PageWindow
+from .roles import listed
 from .send_switch import WHO
 from .sites import Site, SiteError
 from .spending import spending
@@ -83,9 +84,8 @@ class AgentsMixin:
                 ),
             )
         cost, gone = cost_today(a, today), self.forgotten(a)
-        return Row(
-            a, kind, a.name, a.site, state, "", cost, a.task, forgot=gone
-        )
+        cells = (a.name, a.site, state, "", cost, listed(a.duty, a.task))
+        return Row(a, kind, *cells, forgot=gone)
 
     def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
@@ -100,7 +100,8 @@ class AgentsMixin:
             send = "You, by hand"
         where = page.site_name or "No website"
         cost = cost_today(agent, today)
-        gone, task = self.forgotten(agent), agent.task
+        gone = self.forgotten(agent)
+        task = listed(agent.duty, agent.task)
         return Row(
             *(page, kind, agent.name, where, state, send, cost, task),
             forgot=gone,
@@ -224,7 +225,7 @@ class AgentsMixin:
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
         self.backend.post.ask(self.backend.post.forget, agent.name)
-        agent.kept, agent.task = False, ""
+        agent.kept, agent.task, agent.duty = False, "", ""
         agent.lead = agent.standin = ""
         for page in self.browser.pages():
             if page.agent is agent:
