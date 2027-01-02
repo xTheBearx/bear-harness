@@ -237,6 +237,7 @@ class AgentsMixin:
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
         self.backend.post.ask(self.backend.post.forget, agent.name)
+        self.schedules.forget(agent.name)
         agent.kept, agent.task, agent.duty = False, "", ""
         agent.lead = agent.standin = ""
         for page in self.browser.pages():
@@ -260,6 +261,10 @@ class AgentsMixin:
         if agent.site or agent.pageless:
             menu.addAction(
                 "Hand over its work…", lambda: self.hand_over(agent.name)
+            )
+        if agent in self.team:
+            menu.addAction(
+                "New schedule…", lambda: self.new_schedule(agent.name)
             )
         if agent.copy_id in self.copies:
             menu.addAction(

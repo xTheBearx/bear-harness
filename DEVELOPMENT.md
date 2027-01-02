@@ -100,6 +100,12 @@ decision or operation with its own tests. Keep the public entry points stable.
   the answer. Ask `source` and `asker` for that, as a hand-over passes the
   question on to another agent. Only the window makes messages of the kinds in
   `BY_USER`, because agents read those as the user's own words.
+- A [schedule](src/bear_harness/schedule_desk.py) only writes a message of the
+  kind `timed` to an agent, with its own number in `about`. What came of it is
+  the state of that message, so nothing about a turn is kept twice. It must
+  never count as the user being there. All times are in
+  [one module](src/bear_harness/schedule_times.py) that takes the moment as an
+  argument, so tests need no waiting.
 - Rooms have no record of their own. A room is a lead with the agents under
   it, worked out from the hierarchy, and
   [the view](src/bear_harness/rooms_view.py) picks the messages between them.

@@ -38,6 +38,7 @@ from .window_mail import MailMixin
 from .window_memory import MemoryMixin
 from .window_outside import OutsideMixin
 from .window_pick import PickMixin
+from .window_schedules import SchedulesMixin
 from .window_settings import SettingsMixin
 from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
@@ -58,6 +59,7 @@ class MainWindow(
     LeadsMixin,
     TeamMixin,
     CopiesMixin,
+    SchedulesMixin,
     MemoryMixin,
     PickMixin,
     SetupMixin,
@@ -218,14 +220,18 @@ class MainWindow(
         if self.isMinimized() and not self._closing:
             self.browser.keep_awake(self._busy_pages())
 
+    def _close_others(self) -> None:
+        self.schedules.stop()
+        for window in list(self.page_windows.values()):
+            window.dismiss()
+
     def closeEvent(self, event) -> None:
         if not self.git.may_leave_project() or not self.editor.settle_unsaved(
             "Bear Harness is about to close."
         ):
             event.ignore()
             return
-        for window in list(self.page_windows.values()):
-            window.dismiss()
+        self._close_others()
         self._closing = True
         self.git.shutdown()
         self.debug.stop()

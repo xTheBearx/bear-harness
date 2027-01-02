@@ -52,6 +52,18 @@ Drag an agent onto another to put it under that one, or choose **Reports to** in
 
 Changes of who leads, and of what a lead may do, always come to you. So do Git writes, files with secrets, and what reaches outside the project, unless you untick them under **Rules…**.
 
+## Schedules
+
+A schedule sends a request of yours to an agent: once, at a time on the days you choose, or at intervals of five minutes or more. Press **New schedule…** under **Schedules** in Agents, or right-click an agent.
+
+- **Only while it is open:** nothing goes out while Bear Harness or this project is closed, or while the computer sleeps. A time that was missed is marked. With **send it late** ticked, the request goes out once when the project is open again.
+- **An agent at work** gets it when it is done. A closed one is opened behind what you look at. If the request before is not done, the time is skipped.
+- **On a website where you press send,** the request waits on the page for you.
+- **Money:** the limit for each day under **Rules…** counts. There is none until you set one.
+- **No rights:** each edit and command needs the same approval as always, and waits if you are away. What you allowed for the session counts here too.
+
+A schedule that fails three times in a row is paused.
+
 ## Copies of the project
 
 An agent can work in its own copy of the project. Tick **Work in its own copy of the project** in its settings. What it changes reaches your files only when you bring it in.

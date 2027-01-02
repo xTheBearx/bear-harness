@@ -223,5 +223,6 @@ class WorkspaceMixin:
         self.editor.set_project(self.project)
         self.git.set_project(self.project)
         self.backend.set_project(self.project)
+        self.schedules.open(text)
         self._fill_projects()
         self._check()

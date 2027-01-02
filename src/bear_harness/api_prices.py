@@ -51,6 +51,10 @@ def listed(setup: ApiSetup) -> bool:
     return setup.local or _prices(setup) is not None
 
 
+def is_free(setup: ApiSetup) -> bool:
+    return setup.local or setup.price_in == setup.price_out == 0
+
+
 def _prices(setup: ApiSetup) -> tuple | None:
     if setup.provider != "anthropic":
         return None

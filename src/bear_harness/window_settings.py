@@ -134,6 +134,7 @@ class SettingsMixin:
         post = self.backend.post
         post.ask(post.rename, agent.name, name)
         forget_name(self.team, agent.name, name)
+        self.schedules.rename(agent.name, name)
         agent.name, agent.task, agent.duty = name, new.task, new.duty
         self.name_copy(agent)
         if page := self._page_of(agent):
