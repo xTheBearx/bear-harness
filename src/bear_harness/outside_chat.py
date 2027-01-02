@@ -177,6 +177,10 @@ class OutsideChat(PasteChat):
     def waits(self, text: str) -> None:
         self.ui.hint(text)
 
+    def summarized(self) -> None:
+        self.summaries += 1
+        self.ui.activity("It summarized its conversation", "")
+
     def began(self, act: Act) -> None:
         known = self._acts.setdefault(act.id, act)
         if act.kind == EDIT:

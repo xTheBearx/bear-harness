@@ -12,9 +12,10 @@ TASK_STATES = {"free": "Free", "taken": "At work", "done": "Done"}
 _TABLE = """
 CREATE TABLE IF NOT EXISTS task (
     id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, lead TEXT, text TEXT,
-    agent TEXT, state TEXT, result TEXT, at REAL);
+    agent TEXT, state TEXT, result TEXT, at REAL,
+    files TEXT NOT NULL DEFAULT '');
 """
-_FIELDS = "lead, text, agent, state, result, at"
+_FIELDS = "lead, text, agent, state, result, at, files"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class Task:
     state: str = "free"
     result: str = ""
     at: float = 0.0  # of its last change
+    files: str = ""  # that it claims, see task_files
     id: int = 0
 
 
@@ -38,8 +40,17 @@ class TaskStore:
         self._data = data
         with data:
             data.executescript(_TABLE)
+            self._add_files()
             oldest = time.time() - KEPT_DAYS * 24 * 60 * 60
             data.execute("DELETE FROM task WHERE at < ?", (oldest,))
+
+    def _add_files(self) -> None:
+        """A list saved by an earlier version has no files."""
+        columns = self._data.execute("PRAGMA table_info(task)").fetchall()
+        if "files" not in [column[1] for column in columns]:
+            self._data.execute(
+                "ALTER TABLE task ADD COLUMN files TEXT NOT NULL DEFAULT ''"
+            )
 
     def add(self, project: str, task: Task) -> Task:
         """Save a task, with its number if it has one already."""
@@ -48,7 +59,7 @@ class TaskStore:
         with self._data:
             done = self._data.execute(
                 f"INSERT INTO task (project, {_FIELDS}, id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (project, *values, number or None),
             )
         return replace(task, id=done.lastrowid)
@@ -56,7 +67,7 @@ class TaskStore:
     def change(self, task: Task) -> None:
         with self._data:
             self._data.execute(
-                f"UPDATE task SET ({_FIELDS}) = (?, ?, ?, ?, ?, ?) "
+                f"UPDATE task SET ({_FIELDS}) = (?, ?, ?, ?, ?, ?, ?) "
                 "WHERE id = ?",
                 astuple(task),
             )

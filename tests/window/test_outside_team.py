@@ -221,3 +221,19 @@ def test_its_program_and_model_can_change(make, stage):
     args = stage.heard[1]["args"]
     assert args[args.index("--model") + 1] == "opus"
     assert args[args.index("--resume") + 1] == session
+
+
+@BOTH
+def test_told_again_who_it_is_after_a_summary(make, stage, kind):
+    w = make()
+    add(w, "chief", kind)
+    page = add(w, kind=kind)
+    w.set_lead("builder", "chief")
+    stage.plays([["say", "One."]], [["summarize"], ["say", "Two."]])
+    for text in ("First", "Second", "Third", "Fourth"):
+        ask(w, text)
+        idle(w)
+    told = ["Your lead is chief" in one["text"] for one in stage.heard]
+    assert told == [True, False, True, False]
+    assert "It summarized its conversation" in words(page)
+    assert "You work with other agents" not in stage.heard[2]["text"]

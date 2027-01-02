@@ -182,22 +182,24 @@ class RequestBuilder:
             self._showing[name] = text
         return out
 
-    def _role_note(self) -> list[str]:
+    def _role_note(self, again: bool) -> list[str]:
         """What the AI is for, if that changed since it was last told. One
         that worked before is reminded in the first request of a new chat."""
         if self.reminder and not self.chat.introduced:
             return [self.reminder]
-        if self.role == self._told_role:
+        if self.role == self._told_role and not (again and self.role):
             return []
         return [self.role or ROLE_OVER]
 
-    def _notes(self) -> list[str]:
+    def _notes(self, again: bool) -> list[str]:
         """What changed since the last request: the AI's role, and its edits
-        that the user undid."""
+        that the user undid. With ``again`` it is told all that still counts,
+        as it may not remember it."""
         news = [c for c in self.chat.switched if c.undone != c.told]
         undone = ", ".join(c.name for c in news if c.undone)
         back = ", ".join(c.name for c in news if not c.undone)
-        out = self._role_note() + self._team_note() + self._copy_note()
+        out = self._role_note(again) + self._team_note(again)
+        out += self._copy_note(again)
         if undone:
             out.append(
                 f"Note: I undid your changes to {undone}, so they are as "

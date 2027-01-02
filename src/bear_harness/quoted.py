@@ -79,7 +79,8 @@ def _head(m: Message, leads: list[str]) -> str:
     if m.kind in BY_USER:
         return f"Message {m.name}, from me, the user:"
     if m.kind == "notice":
-        return f"A note from Bear Harness about your message m{m.about}:"
+        about = f" about your message m{m.about}" if m.about else ""
+        return f"A note from Bear Harness{about}:"
     if m.kind == HANDED:
         return (
             f"Message {m.name}. The agent {m.sender} hands its work over to "

@@ -32,7 +32,21 @@ class TurnEnds(AfterTurn):
                 self.change(message, "read")
         self.let_out(name)
         self.tasks.turn_over(name)
+        self.rooms.turn_over(name)
         self.backend.loop.call_soon(self._safely, self.beat)
+
+    def waits_for_answer(self, name: str) -> bool:
+        return any(
+            m.sender == name and m.kind == "question" and m.open
+            for m in self.mail.values()
+        )
+
+    def is_expected(self, name: str) -> bool:
+        """Whether an agent has another turn to come by itself."""
+        return self.waits_for_answer(name) or any(
+            m.receiver == name and m.kind != NOTE and m.state == "waits"
+            for m in self.mail.values()
+        )
 
     def broke(self, driver, why: str, stopped: str = "") -> None:
         """A turn ended with a problem. The user may still go on with it.
@@ -44,6 +58,7 @@ class TurnEnds(AfterTurn):
         self._fail_handed(name, why, stopped)
         self.keep_back(name, CUT if stopped else BROKE)
         self.tasks.let_go(name)
+        self.rooms.let_go(name)
         if stopped == USER:
             self._stopped.add(name)
             self._hold(name)

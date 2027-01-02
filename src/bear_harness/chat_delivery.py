@@ -47,6 +47,7 @@ class MessageDelivery:
 
     own_tools = False  # whether the agent edits and runs things by itself
     only_answer = False  # whether this turn may change nothing
+    summaries = 0  # how often its program said that it shortened the chat
 
     async def get_ready(self, files) -> None:
         """Before a request to an agent with these files is written."""

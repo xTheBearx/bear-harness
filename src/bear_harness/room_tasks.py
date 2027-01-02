@@ -24,6 +24,7 @@ LOOKS = {
 @dataclass(frozen=True)
 class Line:
     task: Task
+    clashes: tuple[int, ...] = ()  # other tasks at work on the same files
 
     @property
     def key(self) -> int:
@@ -31,9 +32,18 @@ class Line:
 
     def cells(self) -> tuple[str, ...]:
         t = self.task
-        came = f"  →  {t.result}" if t.result else ""
-        state = f"{LOOKS[t.state][0]} {TASK_STATES[t.state]}"
-        return str(t.id), t.text + came, state, t.agent
+        text = f"{t.text}  ·  {t.files}" if t.files else t.text
+        text += f"  →  {t.result}" if t.result else ""
+        if self.clashes:
+            others = ", ".join(map(str, self.clashes))
+            text += f"  ⚠ Same files as task {others}"
+        state = f"{self.look[0]} {TASK_STATES[t.state]}"
+        return str(t.id), text, state, t.agent
+
+    @property
+    def look(self) -> tuple[str, str]:
+        """Its sign and colour."""
+        return ("⚠", "warn") if self.clashes else LOOKS[self.task.state]
 
 
 class TaskTable(PlainTable):
@@ -41,9 +51,7 @@ class TaskTable(PlainTable):
         super().__init__("Tasks of this room", COLUMNS)
 
     def paint_row(self, line: int, one: Line) -> None:
-        self.cell(line, "State").setForeground(
-            QColor(C[LOOKS[one.task.state][1]])
-        )
+        self.cell(line, "State").setForeground(QColor(C[one.look[1]]))
         self.cell(line, "No.").setForeground(QColor(C["muted"]))
 
     def is_current(self, key: object) -> bool:
@@ -99,11 +107,15 @@ class TasksPane(QWidget):
         number = self.table.current
         return number if number in self.tasks else 0
 
-    def show_tasks(self, tasks: list[Task]) -> None:
-        """What is not done comes first."""
+    def show_tasks(
+        self, tasks: list[Task], clashes: dict[int, list[int]]
+    ) -> None:
+        """What is not done comes first. ``clashes`` has the other tasks with
+        the same files."""
         self.tasks = {t.id: t for t in tasks}
         left = sorted(tasks, key=lambda t: (t.state == "done", t.id))
-        self.table.fill(list(map(Line, left)))
+        lines = [Line(t, tuple(clashes.get(t.id, ()))) for t in left]
+        self.table.fill(lines)
         self.none.setVisible(not tasks)
         self._show_buttons()
 

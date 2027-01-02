@@ -79,14 +79,18 @@ class Moves:
         return before
 
     def _add_note(self, to: str, name: str, before: object, text: str) -> None:
-        if not self.member(to):
-            return
+        if message := self.note_to(to, text):
+            self._news[to, name] = (message.id, before)
+
+    def note_to(self, name: str, text: str) -> Message | None:
+        """A note from Bear Harness, which starts no turn."""
+        if not self.member(name):
+            return None
         try:
-            message = self.add(Message("", to, text, NOTE))
+            return self.add(Message("", name, text, NOTE))
         except ToolError as e:
             self.backend.fail(str(e))
-            return
-        self._news[to, name] = (message.id, before)
+            return None
 
     def forget_moves(self, name: str) -> None:
         """An agent is gone or has another name."""

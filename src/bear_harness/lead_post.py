@@ -9,6 +9,7 @@ from .lead_desk import LeadDesk
 from .mail_book import MailBook, Member
 from .mail_store import Message
 from .moves import Moves
+from .room_desk import RoomDesk
 from .task_desk import TaskDesk
 from .tools import ToolError
 
@@ -21,6 +22,7 @@ class LeadPost(Moves, MailBook):
         super().__init__(backend)
         self.desk = LeadDesk(self)
         self.tasks = TaskDesk(self)
+        self.rooms = RoomDesk(self)
         self._handed: dict[str, list[int]] = {}  # receiver -> not ended yet
         self._stopped: set[str] = set()  # agents that the user stopped
         # Notes on their way, by who gets them and the agent they are about,
@@ -52,6 +54,7 @@ class LeadPost(Moves, MailBook):
         super().set_rules(rules)
         if self.store is not store:
             self.tasks.move_to_new_store()
+            self.rooms.move_to_new_store()
         self.desk.check()
 
     def set_project(self, project) -> None:
@@ -59,6 +62,7 @@ class LeadPost(Moves, MailBook):
         super().set_project(project)
         if new:
             self.tasks.load()
+            self.rooms.load()
         self.desk.loaded.emit(self.store.decisions(self.project))
 
     def rename(self, old: str, new: str) -> None:
@@ -68,11 +72,13 @@ class LeadPost(Moves, MailBook):
             waiting.decider = new if waiting.decider == old else waiting.decider
         self.desk.loaded.emit(self.store.decisions(self.project))
         self.tasks.rename(old, new)
+        self.rooms.rename(old, new)
 
     def forget(self, name: str) -> None:
         self.forget_moves(name)
         super().forget(name)
         self.tasks.forget(name)
+        self.rooms.forget(name)
         self.desk.loaded.emit(self.store.decisions(self.project))
 
     def stop_agent(self, lead: str, name: str) -> str:
@@ -104,7 +110,13 @@ class LeadPost(Moves, MailBook):
             "there, or why it is not. End your turn to read it."
         )
 
-    def tell(self, name: str, text: str) -> None:
-        """A note from Bear Harness itself to an agent."""
-        if self.member(name):
-            self.add(Message("", name, text, "notice"))
+    def tell(self, name: str, text: str) -> Message | None:
+        """A message from Bear Harness itself, which starts a turn of the
+        agent unless the user stopped it."""
+        if not self.member(name):
+            return None
+        try:
+            return self._put(Message("", name, text, "notice"))
+        except ToolError as e:
+            self.backend.fail(str(e))
+            return None

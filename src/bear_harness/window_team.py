@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from .ask_window import AskSeveral
 from .hand_window import HandOver
+from .room_store import Room
+from .room_window import RoomWindow
 from .task_store import Task
 from .tools import ToolError
 
@@ -17,6 +19,8 @@ class TeamMixin:
         post, rooms = self.backend.post, self.agents.rooms
         post.briefed.connect(self._briefed)
         post.tasks.changed.connect(self._tasks_changed)
+        post.rooms.changed.connect(rooms.show_rooms)
+        rooms.opened.connect(self.open_room)
         self.agents.several.clicked.connect(lambda: self.ask_several())
         rooms.written.connect(self.write_to)
         rooms.added.connect(self.add_task)
@@ -116,6 +120,18 @@ class TeamMixin:
     def _briefed(self, name: str, text: str) -> None:
         if self.handing and self.handing.name == name:
             self.handing.show_brief(text)
+
+    # --- rooms ----------------------------------------------------------------
+
+    def open_room(self, lead: str) -> None:
+        room = self.agents.rooms.rooms.get(lead, Room(lead))
+        window = RoomWindow(self, room)
+        window.finished.connect(window.deleteLater)
+        window.open()
+
+    def set_room(self, room: Room) -> None:
+        post = self.backend.post
+        post.ask(post.rooms.set, room)
 
     # --- tasks ----------------------------------------------------------------
 

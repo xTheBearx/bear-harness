@@ -60,6 +60,9 @@ class Listener(Protocol):
 
     def waits(self, text: str) -> None: ...
 
+    def summarized(self) -> None:
+        """It goes on with a summary, so it may have lost what it was told."""
+
 
 class Talk:
     """One conversation with a program."""

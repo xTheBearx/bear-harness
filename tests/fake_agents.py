@@ -158,6 +158,11 @@ class Claude:
         given = {"file_path": str(Path(path).absolute())}
         self.use("Read", given, lambda: (True, Path(path).read_text()))
 
+    def _summarize(self):
+        about = {"trigger": "auto", "pre_tokens": 150_000}
+        head = {"type": "system", "subtype": "compact_boundary"}
+        self.tell(**head, session_id=self.session, compact_metadata=about)
+
     def _web(self, url):
         self.use("WebFetch", {"url": url}, lambda: (True, "A page."))
 
@@ -198,6 +203,7 @@ class Acp:
 
     def __init__(self):
         self.calls, self.cost, self.mode = 0, 0.0, "agent"
+        self.tells_summaries = False
         self.session = self.stopped = ""
 
     def tell(self, **message):
@@ -226,6 +232,8 @@ class Acp:
         if (HOME / "silent").exists():
             (HOME / "began").write_text(str(os.getpid()))
             time.sleep(60)
+        about = params["clientCapabilities"].get("session", {})
+        self.tells_summaries = "compaction" in about
         version = 9 if (HOME / "other-version").exists() else 1
         can = {} if (HOME / "forgetful").exists() else {"resume": {}}
         return {
@@ -272,6 +280,12 @@ class Acp:
             if self.stopped:
                 break
         return {"stopReason": self.stopped or "end_turn"}
+
+    def _summarize(self):
+        if self.tells_summaries:
+            for state in ("in_progress", "completed"):
+                about = {"compactionId": "cmp_1", "status": state}
+                self.update("compaction_update", **about)
 
     def use(self, call, act, asks):
         """Codex stops its turn when something is declined."""

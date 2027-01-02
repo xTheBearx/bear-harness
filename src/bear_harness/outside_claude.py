@@ -208,6 +208,8 @@ class ClaudeTalk(Talk):
             self._say_parts(message)
         elif kind == "user":
             self._results(message)
+        elif message.get("subtype") == "compact_boundary":
+            self.to.summarized()
         elif message.get("subtype") == "api_retry":
             self.to.waits("Claude Code waits for its provider and tries again")
 

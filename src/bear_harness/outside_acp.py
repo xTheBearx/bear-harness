@@ -34,6 +34,8 @@ from .outside_talk import (
 
 VERSION = 1
 SIGN_IN, UNKNOWN = -32000, -32601  # codes of errors
+# An agent says that it summarized its conversation only if this is asked for.
+WANTED = {"session": {"compaction": {}}}
 # Codex starts in the mode that asks for every edit, and opens no browser.
 SURROUNDINGS = {"codex": {"INITIAL_AGENT_MODE": "read-only", "NO_BROWSER": "1"}}
 # The modes that ask most, where a program has them.
@@ -159,7 +161,7 @@ class AcpTalk(Talk):
                     "initialize",
                     {
                         "protocolVersion": VERSION,
-                        "clientCapabilities": {},
+                        "clientCapabilities": WANTED,
                         "clientInfo": me | {"title": "Bear Harness"},
                     },
                 )
@@ -304,6 +306,9 @@ class AcpTalk(Talk):
         elif kind in ("tool_call", "tool_call_update"):
             self._flush()
             self._follow(update)
+        elif kind == "compaction_update":
+            if update.get("status") == "completed":
+                self.to.summarized()
         elif kind == "usage_update":
             cost = update.get("cost") or {}
             if cost.get("currency") == "USD":

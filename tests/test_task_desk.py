@@ -1,12 +1,14 @@
 """The task list of a lead: who may do what, and when a task is free again."""
 
+import sqlite3
+
 import pytest
 from test_messages import Backend
 from test_messages import post as post
 
 from bear_harness.hierarchy import Place
 from bear_harness.mail_book import Member
-from bear_harness.mail_store import FROM_USER
+from bear_harness.mail_store import FROM_USER, store_file
 from bear_harness.post import Post
 from bear_harness.rules import Rules
 from bear_harness.task_desk import LONGEST_TASK, MOST
@@ -175,3 +177,57 @@ def test_the_user_asks_them_to_start(desk):
     desk.set_state("builder", 1, "take", "")
     desk.start_work("boss")
     assert list(desk.post.mail.values())[-1].receiver == "tester"
+
+
+def notes(post, name):
+    return [m.text for m in post.notes_for(name)]
+
+
+def test_same_files_are_told_to_the_agent_and_its_lead(desk):
+    desk.set_state("builder", 1, "take", "src/rx.vhd, docs")
+    assert notes(desk.post, "boss") == []
+    told = desk.set_state("tester", 2, "take", "src")
+    assert "builder has task 1, which names the same files: src/rx.vhd" in told
+    (note,) = notes(desk.post, "boss")
+    assert "tester took task 2, and builder has task 1" in note
+    assert not desk.post._due("boss")  # it starts no turn
+    assert "[files: src] (you have it)" in desk.read("tester")
+    # Taking it again with the same files says nothing new.
+    assert "names the same" not in desk.set_state("tester", 2, "take", "")
+    assert len(notes(desk.post, "boss")) == 1
+    told = desk.set_state("tester", 2, "take", "test")
+    assert "names the same" not in told and desk.tasks[2].files == "test"
+
+
+def test_files_of_tasks_that_nobody_has_do_not_count(desk):
+    desk.add("boss", "Third", "src/rx.vhd")
+    desk.set_state("builder", 1, "take", "src/rx.vhd")
+    desk.set_state("builder", 1, "done", "")
+    told = desk.set_state("tester", 3, "take", "")
+    assert "names the same" not in told
+    assert desk.tasks[3].files == "src/rx.vhd"  # as its lead wrote it
+
+
+def test_list_of_an_earlier_version_gets_files(tmp_path):
+    store_file().parent.mkdir(parents=True, exist_ok=True)
+    data = sqlite3.connect(store_file())
+    data.executescript(
+        "CREATE TABLE task (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "project TEXT, lead TEXT, text TEXT, agent TEXT, state TEXT, "
+        "result TEXT, at REAL);"
+    )
+    data.execute(
+        "INSERT INTO task VALUES (4, ?, 'boss', 'Old', '', 'free', '', 9e9)",
+        (str(tmp_path),),
+    )
+    data.commit()
+    data.close()
+    post = Post(Backend())
+    for _ in range(2):  # the second start finds the new column
+        post.start()
+        post.project = ""
+        post.set_project(tmp_path)
+        arrange(post)
+        assert post.tasks.tasks[4].text == "Old"
+        post.stop()
+    assert not post.backend.failed

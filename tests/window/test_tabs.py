@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from bear_harness.protocol import ASKED, KNOW_FIRST
 from bear_harness.sites import Site
 from bear_harness.window import MainWindow
 
@@ -45,7 +46,8 @@ def _return_to_first_chat(w, server, first, second):
     until(lambda: "Answer three." in log_text(w) and not w._busy)
     # By now there is another agent, which this one is told about once.
     note, _, request = server.received[2].rpartition("\n\n")
-    assert note.startswith("You are fake, and") and request == "third"
+    assert note.startswith(f"{KNOW_FIRST}\nYou are fake, and")
+    assert request == f"{ASKED}\nthird"
 
     w.tabs.closer(first).click()
     assert (
