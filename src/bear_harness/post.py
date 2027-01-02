@@ -1,8 +1,9 @@
 """Carry messages from agent to agent.
 
-Sending never makes an agent wait. The receiver gets a message once its own
-turn is over, and what it says at the end of the turn that follows goes back
-as the answer, which starts a new turn of the sender.
+Sending never makes an agent wait. A message goes out at the end of the turn
+that it was written in, and the receiver gets it once its own turn is over.
+What it says at the end of the turn that follows goes back as the answer, which
+starts a new turn of the sender.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import Signal
 
+from .after_turn import TURN
 from .driver import PageBusy
 from .lead_post import LeadPost
 from .mail_book import Member
@@ -59,9 +61,10 @@ class Post(TurnEnds, LeadPost):
             )
         later = "" if member.driver else " It is not open, so it may take long."
         return (
-            f"{message.name} goes to {member.name}.{later} The answer comes "
-            "as a new message after your turn. Do not ask for it again. Go on "
-            "with other work, or end your turn now."
+            f"{message.name} goes to {member.name} when your turn is over, so "
+            f"that all your work is saved by then.{later} The answer comes as "
+            "a new message. Do not wait or ask for it. Finish your own work, "
+            "then end your turn."
         )
 
     def answer(self, sender: str, number: str, text: str) -> str:
@@ -105,10 +108,16 @@ class Post(TurnEnds, LeadPost):
         elif not self.member(message.receiver):
             gone = f"{message.receiver} is not there any more"
             message = replace(message, state="failed", why=gone)
+        else:
+            message = self.timed(message)
         message = self.add(message)
+        self.count_from_now(message)
+        return message
+
+    def count_from_now(self, message: Message) -> None:
+        """An answer is late if none comes for a while from now."""
         if message.kind == "question":
             self._asked[message.id] = time.monotonic()
-        return message
 
     def _too_many(self, message: Message) -> bool:
         pair, most = self._pair(message), self.rules.in_a_row
@@ -163,6 +172,7 @@ class Post(TurnEnds, LeadPost):
         name = self.name_of(driver)
         self._handed.pop(name, None)
         self._resume(name)
+        self.new_turn(name)
         for pair in [p for p in self._in_a_row if name in p]:
             del self._in_a_row[pair]
 
@@ -173,7 +183,8 @@ class Post(TurnEnds, LeadPost):
         self._stopped.discard(name)
         for message in self.open_mail():
             if message.receiver == name and message.why == "stopped":
-                self.change(message, "waits")
+                timed = self.timed(message)
+                self.change(message, timed.state, timed.why)
 
     # --- handing over --------------------------------------------------------
 
@@ -196,6 +207,7 @@ class Post(TurnEnds, LeadPost):
         if time.monotonic() - self._cleaned > HOUR:
             self._cleaned = time.monotonic()
             self.store.forget_old()
+        self.sweep()
         self._tell_of_silence()
         self.desk.check()
         for member in list(self.members.values()):
@@ -225,7 +237,7 @@ class Post(TurnEnds, LeadPost):
 
     def _waiting_for(self, name: str) -> list[Message]:
         waiting = [m for m in self.mail.values() if m.state == "waits"]
-        return [m for m in waiting if m.receiver == name]
+        return [m for m in waiting if m.receiver == name and m.why != TURN]
 
     def _too_fast(self, message: Message, count: int) -> bool:
         most = self.rules.a_minute

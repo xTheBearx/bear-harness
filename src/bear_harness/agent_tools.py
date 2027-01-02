@@ -11,6 +11,8 @@ from .record import first_sentence, note
 from .tools import Tool, ToolError, check_args, numbered, pick_lines
 
 KEPT = 10  # long results the AI can still look into
+# What changes the project, so that a message may be about it.
+ACTS = ("edit_file", "write_file", "run_command")
 NOTE = 330  # room for what is said about a cut result
 
 
@@ -114,7 +116,7 @@ class AgentTools:
         calls, dropped = calls[:10], calls[10:]
         before = await self._look_before(calls)
         self.files.saved.clear()
-        results = [await self._run(call) for call in calls]
+        results, back = await self._run_each(calls)
         checked = await self._check_saved(before)
         *room, for_check = shares(
             [len(r) for r in (*results, checked)],
@@ -128,6 +130,8 @@ class AgentTools:
                 f"Compile check of what you changed:\n"
                 f"{shorten(checked, for_check)}"
             )
+        if back:
+            parts.append(back)
         if dropped:
             parts.append(
                 f"{len(dropped)} further calls were not run: at most 10 "
@@ -135,6 +139,25 @@ class AgentTools:
             )
         parts.append(CLOSING)
         return "\n\n".join(parts)
+
+    async def _run_each(self, calls: list[Call]) -> tuple[list[str], str]:
+        """The results, and what to say of messages that did not go out."""
+        self.failed, back, results = "", "", []
+        for call in calls:
+            results.append(await self._run(call))
+            if not self.failed and self._broke(call, results[-1]):
+                self.failed = call.name
+                back = self._take_back()
+        return results, back
+
+    def _broke(self, call: Call, result: str) -> bool:
+        """Whether something that changes the project did not work."""
+        if call.name not in (*ACTS, *self.mcp.tools):
+            return False
+        code = result.startswith("Exit code ")
+        return result.startswith("Error: ") or (
+            code and not result.startswith("Exit code 0\n")
+        )
 
     def _results(self, calls, results, room) -> list[str]:
         parts = []

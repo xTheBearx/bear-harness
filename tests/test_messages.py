@@ -68,7 +68,7 @@ def again(post, tmp_path):
 
 def test_answer_comes_back_as_a_message(post):
     told = post.send("builder", "Tester", "Does it work?")
-    assert told.startswith("m1 goes to tester.")
+    assert told.startswith("m1 goes to tester when")
     assert [m.text for m in hand(post, "tester")] == ["Does it work?"]
     post.moved("tester", "sent")
     assert states(post) == [("m1", "question", "sent")]
