@@ -6,7 +6,7 @@ questions and file lists, get the same title bar once they are complete.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QInputDialog,
     QLabel,
+    QLayout,
     QLineEdit,
     QMessageBox,
     QSizeGrip,
@@ -69,11 +70,38 @@ class Framed(QDialog):
         whole = QVBoxLayout(self)
         whole.setContentsMargins(*([S["mark-line"]] * 4))
         whole.setSpacing(0)
+        # Qt would ask for the least height before it knows how the words
+        # wrap. Windows corrects that, and says so each time.
+        whole.setSizeConstraint(whole.SizeConstraint.SetNoConstraint)
+        self._least: QSize | None = None  # set for this window, without words
         self.bar = TitleBar(self)
         whole.addWidget(self.bar)
         whole.addLayout(self.body, 1)
 
+    def event(self, event) -> bool:
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._grow(self.height())
+        return done
+
+    def _grow(self, height: int) -> None:
+        """Take this height, or what the words need, in one step."""
+        if self._least is None:
+            self._least = self.minimumSize()
+        self.layout().activate()
+        size = QSize(self.width(), height).expandedTo(self._least)
+        self.resize(self.closest(size))
+        # After the size, as Qt would change that as well.
+        least = self.layout().totalMinimumSize()
+        self.setMinimumSize(least.expandedTo(self._least))
+
+    def closest(self, size: QSize) -> QSize:
+        """The size that Windows would make of this one."""
+        return QLayout.closestAcceptableSize(self, size)
+
     def setVisible(self, visible: bool) -> None:
+        if visible:
+            self._grow(self.height())
         if visible and not self.focusWidget():
             # Qt would start with the first control there is, which is the ×.
             part = self.bar.close_.nextInFocusChain()
@@ -102,8 +130,7 @@ class Framed(QDialog):
             whole.totalHeightForWidth(self.width()),
             whole.totalSizeHint().height(),
         )
-        if wanted > self.height():
-            self.resize(self.width(), wanted)
+        self._grow(max(wanted, self.height()))
 
     def fit_words(self) -> None:
         """Just enough room for all its words, without space left over. It
@@ -111,7 +138,7 @@ class Framed(QDialog):
         whole = self.layout()
         whole.activate()
         wanted = whole.totalHeightForWidth(self.width())
-        self.resize(self.width(), max(wanted, self.height()))
+        self._grow(max(wanted, self.height()))
         whole.activate()
         # A row of a form can still be lower than the words in it need.
         short = sum(
@@ -119,7 +146,8 @@ class Framed(QDialog):
             for words in self.findChildren(QLabel)
             if words.wordWrap() and words.isVisible()
         )
-        self.resize(self.width(), self.height() + short)
+        if short:
+            self._grow(self.height() + short)
 
     def add_buttons(self, *items) -> None:
         """The row at the bottom, with a corner to drag the size by."""
@@ -161,14 +189,29 @@ class Dressed:
     def frameless(self) -> None:
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
 
-    def showEvent(self, event) -> None:
-        if not self._dressed:
+    def setVisible(self, visible: bool) -> None:
+        if visible and not self._dressed:
             self._dressed = True
-            size = self.size()
+            self._prepare()
             dress(self)
-            size.setHeight(size.height() + S["dialog-title"])
-            self.resize(size)
-        super().showEvent(event)
+            self._fit()
+        super().setVisible(visible)
+
+    def _prepare(self) -> None:
+        """What a kind of window changes before it gets its frame."""
+
+    def _fit(self) -> None:
+        """It asks for its whole size at once, see ``Framed``."""
+        layout = self.layout()
+        layout.activate()
+        size = self.sizeHint().expandedTo(layout.totalMinimumSize())
+        if self.testAttribute(Qt.WidgetAttribute.WA_Resized):
+            # Qt gave it a size, without the title.
+            had = self.size() + QSize(0, S["dialog-title"])
+            size = had.expandedTo(layout.totalMinimumSize())
+        elif layout.hasHeightForWidth():
+            size.setHeight(layout.totalHeightForWidth(size.width()))
+        self.resize(QLayout.closestAcceptableSize(self, size))
 
 
 class Notice(Dressed, QMessageBox):
@@ -184,12 +227,11 @@ class Notice(Dressed, QMessageBox):
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
 
-    def showEvent(self, event) -> None:
+    def _prepare(self) -> None:
         main = self.defaultButton()
         if main and self.buttonRole(main) == self.ButtonRole.AcceptRole:
             _mark(main, "primary")
         self._widen()
-        super().showEvent(event)
 
     def _widen(self) -> None:
         """Qt keeps room for a sign at the left and makes the text narrow."""
@@ -226,9 +268,11 @@ class Prompt(Dressed, QInputDialog):
         self.setLabelText(text)
         self._act = act
 
-    def showEvent(self, event) -> None:
+    def _prepare(self) -> None:
         for box in self.findChildren(QDialogButtonBox):
             _mark(box.button(box.StandardButton.Ok), "primary")
+
+    def showEvent(self, event) -> None:
         super().showEvent(event)
         for number in self.findChildren(QSpinBox):
             number.selectAll()  # typing replaces it

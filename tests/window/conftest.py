@@ -2,8 +2,9 @@
 
 import pytest
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLayout
 
+from bear_harness.frames import Dressed, Framed
 from bear_harness.sites import Site
 from bear_harness.theme import apply
 from bear_harness.window import MainWindow
@@ -18,6 +19,39 @@ def app():
     app = QApplication.instance() or QApplication([])
     apply(app)
     return app
+
+
+WRONG: list[str] = []
+
+
+def _look_at_size(kind):
+    """Windows makes another size of one that is too low for the words in it,
+    and complains in the console. Linux takes it, so it is looked for here."""
+
+    def resizeEvent(window, event) -> None:
+        size = event.size()
+        made = QLayout.closestAcceptableSize(window, size)
+        # Qt also tells the size it has, when words changed just now.
+        if made != size and event.oldSize() != size:
+            WRONG.append(
+                f"{window.windowTitle()}: {size.toTuple()}, but Windows makes "
+                f"it {made.toTuple()}"
+            )
+        super(kind, window).resizeEvent(event)
+
+    return resizeEvent
+
+
+for kind in (Framed, Dressed):
+    kind.resizeEvent = _look_at_size(kind)
+
+
+@pytest.fixture(autouse=True)
+def sizes():
+    """No window may ask for a size that it cannot have."""
+    WRONG.clear()
+    yield WRONG
+    assert WRONG == []
 
 
 @pytest.fixture
