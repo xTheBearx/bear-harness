@@ -33,7 +33,8 @@ STATES = {
 NOTE = "note"  # a kind of message that waits for the next request
 ASK = "ask"  # a question of the user to one or more agents
 FROM_USER = "user"  # anything else that the user has Bear Harness deliver
-BY_USER = (FROM_USER, ASK)
+TIMED = "timed"  # a request of a schedule, whose number is in ``about``
+BY_USER = (FROM_USER, ASK, TIMED)
 HANDED = "handover"  # the work of the sender goes to the receiver
 MOVING = ("going", "page", "sent")  # handed over, without an end yet
 # What a conversation holds, and how each line is headed.
@@ -73,7 +74,7 @@ class Message:
     # "question", "answer", "notice", "request" or one of the kinds above
     kind: str = "question"
     # What an answer, a notice or a hand-over is about. In a question to
-    # several agents, the number of the first one.
+    # several agents, the number of the first one. For a schedule, its id.
     about: int = 0
     state: str = "waits"
     why: str = ""  # why it is held back or failed
@@ -87,6 +88,8 @@ class Message:
     @property
     def sent_by(self) -> str:
         """Its sender, as the user reads it."""
+        if self.kind == TIMED:
+            return "Your schedule"
         own = "You" if self.kind in BY_USER else "Bear Harness"
         return self.sender or own
 

@@ -18,6 +18,7 @@ from .browser_pane import PageBar
 from .decision_card import DecisionsPane
 from .messages_view import MessagesPane
 from .rooms_view import RoomsPane
+from .schedules_view import SchedulesPane
 from .sites import Site
 from .theme import Options, S, allow, button, elided, label, row
 
@@ -76,6 +77,7 @@ class AgentsPane(QWidget):
         self.messages = MessagesPane()
         self.decisions = DecisionsPane()
         self.rooms = RoomsPane()
+        self.schedules = SchedulesPane()
         self.none = label("", dim=True)
         self.none.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._lay_out(self._toolbar())
@@ -138,7 +140,8 @@ class AgentsPane(QWidget):
             "See what agents changed in their own copies, and bring it in"
         )
         self.sections = Options(
-            ["Agents", "Messages", "Decisions", "Rooms"], name="Show"
+            ["Agents", "Messages", "Decisions", "Rooms", "Schedules"],
+            name="Show",
         )
         self.sections.currentIndexChanged.connect(self._section)
 
@@ -162,6 +165,7 @@ class AgentsPane(QWidget):
         self.lists.addWidget(self.messages)
         self.lists.addWidget(self.decisions)
         self.lists.addWidget(self.rooms)
+        self.lists.addWidget(self.schedules)
         inner.addWidget(self.lists, 1)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -197,6 +201,7 @@ class AgentsPane(QWidget):
         words = self.filter.text().casefold().split()
         self.messages.filter(self.filter.text())
         self.decisions.filter(self.filter.text())
+        self.schedules.filter(self.filter.text())
         shown = [
             r
             for r in self.rows

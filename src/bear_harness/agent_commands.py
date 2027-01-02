@@ -48,6 +48,13 @@ class AgentCommands:
             ),
             ("agent-decisions", "Decisions", "", window.show_decisions),
             ("agent-rooms", "Rooms and tasks", "", window.show_rooms),
+            ("agent-schedules", "Schedules", "", window.show_schedules),
+            (
+                "agent-schedule",
+                "New schedule…",
+                "",
+                lambda: window.new_schedule(),
+            ),
             ("agent-ask", "Ask several agents…", "", window.ask_several),
             ("agent-copies", "Project copies…", "", window.show_copies),
             ("agent-arrange", "Arrange agents…", "", window.arrange_agents),
@@ -93,6 +100,11 @@ class AgentCommands:
                 AT_WORK if api else "This is not an API agent.",
             ),
             ("agent-close", not w._busy, AT_WORK),
+            (
+                "agent-schedule",
+                all((w.project, w.team)),
+                "Open a project and save an agent first.",
+            ),
             (
                 "agent-remove",
                 named and agent.kept,

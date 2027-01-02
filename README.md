@@ -486,6 +486,29 @@ hands its work over, the task goes along. You can set a task free, mark it as do
 An agent can also tell its room something, such as the name of a port. The others read that with
 their next message. It starts no work and needs no answer.
 
+### Send a request at set times
+
+Open **Schedules** at the top of Agents and press **New schedule…**, or right-click an agent and choose
+it there. Choose the agent, write the request and say when it goes out: once, at a time on the days you
+tick, or at intervals of five minutes or more. The list shows when each one is due and what came of the
+last time. **Send now** sends it once more, and **Pause** keeps it for later.
+
+- It goes out only while Bear Harness is open with the project it was made in. A time that was missed is
+  marked and not made up for, unless you tick **If Bear Harness was closed then, send it late**. Then it
+  goes out once, however many times were missed.
+- An agent at work gets the request when it is done. One that is closed is opened in the background. If
+  the request before is not done yet, for example because an edit still waits for you, that time is
+  skipped.
+- On a website where you press send, the request waits on the page until you do.
+- A schedule has no right of its own. Each edit and command needs the same approval as always, by you or
+  by the lead of the agent. It does not count as you being there: an agent that you stopped stays
+  stopped, and two agents that are paused stay paused.
+- An API agent can spend money while you are away. The limit for each day under **Rules…** counts, and
+  there is none until you set one. Outside agents have no such limit in Bear Harness.
+- After three requests in a row that failed, the schedule is paused and says why.
+
+Schedules are saved in `schedules.json` in the folder of Bear Harness, also if you save no conversations.
+
 ### Agents that lead others
 
 In the list of agents, drag an agent onto the one that should lead it. To take it out again, drop it

@@ -36,6 +36,7 @@ class MailMixin:
         self._start_leads()
         self._start_team()
         self._start_copies()
+        self._start_schedules()
         self._start_picks()
 
     def show_messages(self) -> None:
@@ -86,12 +87,14 @@ class MailMixin:
 
     def _mail_loaded(self, messages: list[Message]) -> None:
         self.mail = {m.id: m for m in messages}
+        self._show_schedules()
         self._show_mail()
 
     def _posted(self, message: Message) -> None:
         if self._closing:
             return
         self.mail[message.id] = message
+        self.schedules.heard(message)
         asks = message.kind == "request"
         for page in self.browser.pages():
             name, talk = page.agent.name, page.conversation

@@ -101,6 +101,8 @@ class Framed(QDialog):
 
     def setVisible(self, visible: bool) -> None:
         if visible:
+            for part in (self, *self.findChildren(QWidget)):
+                part.ensurePolished()  # its font and border take room
             self._grow(self.height())
         if visible and not self.focusWidget():
             # Qt would start with the first control there is, which is the ×.

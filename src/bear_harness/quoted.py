@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from .agent_request import shares, shorten
-from .mail_store import ASK, BY_USER, HANDED, Message
+from .mail_store import ASK, BY_USER, HANDED, TIMED, Message
 
 FOLLOW = """\
 Carry the task out and report what you did. If you cannot do it, or if it goes \
@@ -70,6 +70,12 @@ def _what_to_do(messages: list[Message], askers: list[str]) -> str:
 
 
 def _head(m: Message, leads: list[str]) -> str:
+    if m.kind == TIMED:
+        return (
+            f"Message {m.name}, from me, the user. I set the time for it "
+            "earlier and may be away now, so do not wait for an answer of "
+            "mine. Edits and commands still need an approval:"
+        )
     if m.kind in BY_USER:
         return f"Message {m.name}, from me, the user:"
     if m.kind == "notice":

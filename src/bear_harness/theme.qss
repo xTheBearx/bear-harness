@@ -127,16 +127,16 @@ QToolTip {
 }
 
 QCheckBox, QRadioButton { spacing: %(indicator-gap)dpx; }
-QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, #ask, #detail {
+QLineEdit, QSpinBox, QDoubleSpinBox, QDateTimeEdit, QComboBox, #ask, #detail {
   background: %(panel)s; border: %(line)dpx solid %(border)s; padding: %(field-pad)dpx;
   selection-background-color: %(selection)s; selection-color: %(on-selection)s;
 }
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, #ask:focus, #detail:focus {
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateTimeEdit:focus, QComboBox:focus, #ask:focus, #detail:focus {
   border: %(focus-line)dpx solid %(accent)s; padding: %(field-focus-pad)dpx;
 }
 #strip QComboBox, #strip QLineEdit { min-height: %(field-inner)dpx; }
-QSpinBox::up-button, QDoubleSpinBox::up-button,
-QSpinBox::down-button, QDoubleSpinBox::down-button {
+QSpinBox::up-button, QDoubleSpinBox::up-button, QDateTimeEdit::up-button,
+QSpinBox::down-button, QDoubleSpinBox::down-button, QDateTimeEdit::down-button {
   width: %(icon-view)dpx;
 }
 QComboBox:hover { border-color: %(divider)s; }

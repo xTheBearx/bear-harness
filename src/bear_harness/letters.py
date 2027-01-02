@@ -9,7 +9,15 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .mail_store import ASK, BY_USER, FROM_USER, HANDED, NOTE, Message
+from .mail_store import (
+    ASK,
+    BY_USER,
+    FROM_USER,
+    HANDED,
+    NOTE,
+    TIMED,
+    Message,
+)
 from .tools import ToolError
 from .turn_ends import LONGEST
 
@@ -247,6 +255,13 @@ class Letters:
             message = self._put(Message("", name, text, kind, first))
             first = first or message.id
         self.beat()
+
+    def write_scheduled(self, schedule: int, name: str, text: str) -> None:
+        """Write to an agent at a time that the user set. The user may be
+        away, so this ends no pause and lets nothing out that is held."""
+        if self.member(name):
+            self._put(Message("", name, text, TIMED, schedule))
+            self.beat()
 
     def choose(self, number: int) -> None:
         """Go on with one of several answers to a question of the user."""

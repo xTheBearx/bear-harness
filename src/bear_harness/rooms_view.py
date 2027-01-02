@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .conversation import AskBox, Conversation
-from .mail_store import BY_USER, Message
+from .mail_store import BY_USER, TIMED, Message
 from .message_card import MessageCard
 from .room_tasks import TasksPane
 from .task_store import Task
@@ -37,7 +37,7 @@ def together(mail: list[Message]) -> dict[int, list[Message]]:
     """What was written to several at once is one entry."""
     found: dict[int, list[Message]] = {}
     for m in mail:
-        several = m.kind not in ("answer", "notice", "handover")
+        several = m.kind not in ("answer", "notice", "handover", TIMED)
         found.setdefault((m.about if several else 0) or m.id, []).append(m)
     return found
 
