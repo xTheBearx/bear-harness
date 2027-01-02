@@ -22,6 +22,12 @@ def home() -> Path:
     return Path(custom) if custom else Path.home() / ".bear-harness"
 
 
+def copies_home() -> Path:
+    """Where the agents' own copies of projects are. They are beside the
+    settings and not in them, as agents never get at those."""
+    return home().absolute().parent / ".bear-copies"
+
+
 PLACES = {
     "app": "This window",
     "edge": "Separate Edge window",

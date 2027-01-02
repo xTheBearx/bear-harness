@@ -162,7 +162,7 @@ press Send. In place of you, [a lead](#agents-that-lead-others) can decide some 
 "Allow all edits this session" and "Allow this tool this session" count for the chat that asked.
 They last until you change project or close the program. Commands and Git writes always ask.
 
-File tools cannot leave the project folder or change `.git`. Commands and MCP servers you
+File tools cannot leave the project folder, or the copy of the agent, or change `.git`. Commands and MCP servers you
 approve can do anything you can, so read them first.
 
 ## Agents
@@ -209,6 +209,8 @@ agent in front.
 - **Who presses send** counts for all agents on that website.
 - **Model, address and key** of an API agent: another one starts a new chat.
 - **Reports to** sets its lead. **Arrange…** also sets what it may decide if it leads others.
+- **Work in its own copy of the project** counts with the next request, see
+  [its own copy](#give-an-agent-its-own-copy-of-the-project).
 - **Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
   messages.
 
@@ -334,6 +336,50 @@ or let the messages go. After a restart, all messages that waited are held back 
 Writing to an agent, or letting its messages go on, starts its count in a row again. As there is no
 limit on money until you set one, the first limit is what stops two paid agents from answering each
 other for ever.
+
+### Give an agent its own copy of the project
+
+Agents usually work in the project folder itself, as you do. When several of them edit at once, one
+can trip over the half-finished work of another. Give such an agent a copy of its own: tick **Work in
+its own copy of the project** in its settings or when you set it up. The copy is made with its next
+request and looks just like the project at that moment, with your changes that are not committed yet.
+
+Edits and commands of that agent then change its copy only. You still approve them, or its lead does.
+**Nothing of it gets into the project until you bring it in**, whoever approved the edits.
+
+Press **Copies…** at the top of Agents, or **Bring in…** below an answer, to see what an agent
+changed. Choose a file to see what it would change in your project, untick what you do not want, and
+press **Bring in**. **Undo** takes those files out again, until the agent gets its next request.
+
+- **Ready:** nothing in the project is in its way.
+- **Merged:** the project changed too, in other lines. Both changes are kept.
+- **Decide:** you or another agent changed the same lines. Choose a side for each place, or edit
+  the result, and press **Keep this result**. **Whole file** takes one of the two files as it is.
+- **By hand:** a link, or a repository inside the project. Bear Harness does not bring it in.
+
+What changes in the project comes into the copy by itself when the agent gets its next request. Where
+both changed the same lines, its copy stays as it is until you decide.
+
+**Git ignores some files**, such as installed packages and results, so a copy does not have them.
+Press **Ignored files…** to choose what the copies need all the same. Repositories inside the project
+are empty folders in a copy.
+
+**Throw away…** deletes a copy. It first names the files that did not go into the project. Bear
+Harness never deletes a copy by itself: when you switch copies off for an agent or remove it, its
+copy stays in the list, and after a restart you are told if there is work left in it.
+
+Other agents can look into a copy, for example to review it, and are told how. They cannot change it.
+When you [hand work over](#hand-work-over), the next agent can go on in the same copy.
+
+A copy is a repository of its own, so Git in there changes nothing in your project. It has the commits
+and branches that the project had when the copy was made. Later ones come in as changed files only.
+Commits made there stay there: what you bring in are the files. A project without Git
+can have copies too, but Git has to be installed. Copies are in `.bear-copies` in your home folder,
+and hold all files of the project that Git does not ignore.
+
+**A copy is no cage.** A command can still reach any file that you can, and MCP servers work on the
+project itself. Such a command always comes to you if it names a place outside the copy, but what a
+script does when it runs cannot be seen before.
 
 ### Hand work over
 

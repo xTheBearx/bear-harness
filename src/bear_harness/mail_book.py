@@ -36,6 +36,7 @@ class Member:
     runs_on: str = ""
     driver: object = None  # of its chat; None while that is not open
     place: Place = Place()  # in the hierarchy
+    copy: str = ""  # the id of its own copy of the project, if it uses one
 
 
 class MailBook(QObject):

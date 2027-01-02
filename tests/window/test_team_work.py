@@ -1,7 +1,5 @@
 """Hand-overs, questions to several agents, rooms and tasks in the window."""
 
-import json
-
 import pytest
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QMenu
@@ -10,18 +8,10 @@ from bear_harness.ask_window import NEW
 from bear_harness.mail_store import ASK, FROM_USER, HANDED
 from bear_harness.rooms_view import ALL
 
-from .support import EDIT, until
+from .support import EDIT, asked_of, call, until
 from .test_agent_mail import mail, press, start
 from .test_api_agents import add
 from .test_side_by_side import words
-
-
-def call(name, **args):
-    return f"~~~~\n@@tool {name}\n{json.dumps(args)}\n@@end\n~~~~"
-
-
-def asked_of(api, number=-1):
-    return api.asked[number]["messages"][-1]["content"]
 
 
 @pytest.fixture

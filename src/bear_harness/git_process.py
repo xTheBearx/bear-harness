@@ -8,7 +8,7 @@ import signal
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 OUTPUT_LIMIT = 8 * 1024 * 1024
@@ -123,23 +123,20 @@ def _environment(args: tuple[str, ...]) -> dict[str, str]:
     return env
 
 
-def _launch(folder: Path, args: tuple[str, ...]) -> subprocess.Popen:
+_GIT = ("git", "--no-pager", "-c", "color.ui=false")
+_GIT += ("-c", "core.quotePath=false", "-c", "submodule.recurse=false")
+
+
+def _launch(
+    folder: Path, args: tuple[str, ...], policy: OutputPolicy
+) -> subprocess.Popen:
+    source = open(policy.source, "rb") if policy.source else None
     try:
         return subprocess.Popen(
-            [
-                "git",
-                "--no-pager",
-                "-c",
-                "color.ui=false",
-                "-c",
-                "core.quotePath=false",
-                "-c",
-                "submodule.recurse=false",
-                *args,
-            ],
+            [*_GIT, *args],
             cwd=folder,
-            env=_environment(args),
-            stdin=subprocess.DEVNULL,
+            env=_environment(args) | policy.places,
+            stdin=source or subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
@@ -150,6 +147,9 @@ def _launch(folder: Path, args: tuple[str, ...]) -> subprocess.Popen:
         raise GitError(
             "Git is unavailable. Install Git and check the project folder."
         ) from exc
+    finally:
+        if source:  # Git has a handle of its own
+            source.close()
 
 
 def _check_deadline(cancel: threading.Event, deadline: float) -> None:
@@ -204,6 +204,9 @@ class OutputPolicy:
     accepted: tuple[int, ...] = (0,)
     limit: int = OUTPUT_LIMIT
     allow_truncated: bool = False
+    source: Path | None = None  # a file that Git reads as its input
+    # GIT_DIR and the like, for work in a store that is not the folder's own.
+    places: dict[str, str] = field(default_factory=dict)
 
 
 def command(
@@ -215,7 +218,7 @@ def command(
     """Run one Git command, raising GitError on policy or budget failure."""
     cancel, deadline = budget.cancel, budget.deadline
     _check_deadline(cancel, deadline)
-    process = _launch(folder, args)
+    process = _launch(folder, args, policy)
     try:
         result = _read_output(process, cancel, deadline, policy.limit)
     except GitError:

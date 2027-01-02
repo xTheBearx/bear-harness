@@ -67,7 +67,9 @@ class WorkBrief:
         last, files = self._last_of(name)
         parts = []
         if files:
-            parts.append(f"Files that {name} changed: {', '.join(files)}")
+            member = self.member(name)
+            own = " in its own copy" if member and member.copy else ""
+            parts.append(f"Files that {name} changed{own}: {', '.join(files)}")
         room -= sum(map(len, parts)) + 100
         if last:
             texts = [self._as_said(name, line) for line in last]

@@ -35,6 +35,7 @@ class MailMixin:
         self.agents.rules.clicked.connect(self.show_rules)
         self._start_leads()
         self._start_team()
+        self._start_copies()
         self._start_picks()
 
     def show_messages(self) -> None:
@@ -53,13 +54,17 @@ class MailMixin:
                 p.site_name,
                 p.driver,
                 p.agent.place,
+                p.agent.seat,
             )
             for p in self.browser.pages()
             if p.site_name and p is not unready
         ]
         open_ones = {m.name for m in members}
         members += [
-            Member(a.name, known_for(a.duty, a.task), a.site, None, a.place)
+            Member(
+                *(a.name, known_for(a.duty, a.task), a.site, None, a.place),
+                a.seat,
+            )
             for a in self.team
             if a.name not in open_ones
         ]

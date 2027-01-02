@@ -206,7 +206,7 @@ class ConflictEditor(ConflictPanel):
         self._enable(
             "manual",
             self._editable and not self._markers,
-            "Write and stage the edited result",
+            self.words["manual_tip"],
             text,
         )
 
@@ -225,7 +225,7 @@ class ConflictEditor(ConflictPanel):
         elif self._info.get("working") is None:
             return "⚠ Deleted on disk. Stage this result to restore the file."
         else:
-            return "✓ No conflict markers. Review the result before staging."
+            return self.words["done"]
 
     def _take(self, choice):
         if not self._hunks:

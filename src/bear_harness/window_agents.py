@@ -26,6 +26,9 @@ from .webview import WebTab
 from .window_api import cost_today
 
 Page = WebTab | AwayTab
+STAYS = (
+    " Its copy of the project stays too, until you throw it away under Copies."
+)
 
 
 class AgentsMixin:
@@ -85,7 +88,7 @@ class AgentsMixin:
             )
         cost, gone = cost_today(a, today), self.forgotten(a)
         cells = (a.name, a.site, state, "", cost, listed(a.duty, a.task))
-        return Row(a, kind, *cells, forgot=gone)
+        return Row(a, kind, *cells, forgot=gone, news=self.copy_news(a))
 
     def _page_row(self, page: Page, today: dict) -> Row:
         agent, site = page.agent, self.site_of(page)
@@ -105,6 +108,7 @@ class AgentsMixin:
         return Row(
             *(page, kind, agent.name, where, state, send, cost, task),
             forgot=gone,
+            news=self.copy_news(agent),
         )
 
     def _show_agents_state(self) -> None:
@@ -209,6 +213,7 @@ class AgentsMixin:
                 if agent.api
                 else "The website and its sign-in stay."
             )
+            + (STAYS if agent.copy_id in self.copies else "")
         )
         remove = box.addButton("Remove", QMessageBox.ButtonRole.AcceptRole)
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
@@ -248,6 +253,10 @@ class AgentsMixin:
         if agent.site or agent.api:
             menu.addAction(
                 "Hand over its work…", lambda: self.hand_over(agent.name)
+            )
+        if agent.copy_id in self.copies:
+            menu.addAction(
+                "Changes in its copy…", lambda: self.show_copies(agent)
             )
         if agent.kept:
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))

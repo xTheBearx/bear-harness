@@ -93,6 +93,7 @@ class ProjectTools:
     def __init__(self, root: Path, ui, seen: SeenFiles | None = None) -> None:
         self.root = root.resolve()
         self.ui = ui
+        self.where = ""  # said of a change, if this is not the project itself
         self.seen = seen or SeenFiles()
         self.changes: dict[Path, Change] = {}  # what this turn has done so far
         # Names of the files saved since the last reset.
@@ -264,8 +265,11 @@ class ProjectTools:
         verb = "Create" if before is None else "Change"
         change = (full, before or "", after)
         kind = kind_of_edit(full, rel, after)
+        title = f"{verb} {name}{self.where}?"
+        # What was allowed for a copy is not allowed for the project.
+        always = "edit in copy" if self.where else "edit"
         refusal = await self.ui.approve(
-            Ask(f"{verb} {name}?", always_key="edit", change=change, kind=kind)
+            Ask(title, always_key=always, change=change, kind=kind)
         )
         if refusal:
             raise ToolError(refusal)
@@ -336,7 +340,7 @@ class ProjectTools:
     async def run_command(self, command: str, timeout: int = 120) -> str:
         kind = kind_of_command(command, self.root)
         refusal = await self.ui.approve(
-            Ask("Run this command?", command, kind=kind)
+            Ask(f"Run this command{self.where}?", command, kind=kind)
         )
         if refusal:
             raise ToolError(refusal)

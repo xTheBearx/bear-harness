@@ -14,6 +14,26 @@ from PySide6.QtWidgets import (
 
 from .theme import S, button, code_font, elided, label, panel, row
 
+# What the two sides and the ways to settle them are called.
+GIT_WORDS = {
+    "ours": "Current",
+    "theirs": "Incoming",
+    "use_ours": "Use current",
+    "use_theirs": "Use incoming",
+    "manual": "Stage result",
+    "manual_tip": "Write and stage the edited result",
+    "file_tip": "Stage one complete version or delete this file",
+    "file_ours": "Stage current file…",
+    "file_theirs": "Stage incoming file…",
+    "file_delete": "Stage deletion…",
+    "file_mark": "Stage file on disk…",
+    "ours_tip": "Git stage 2 (ours). During a rebase this is the new base.",
+    "base_tip": "Git stage 1. The common ancestor before either change.",
+    "theirs_tip": "Git stage 3 (theirs). During a rebase this is the "
+    "replayed commit.",
+    "done": "✓ No conflict markers. Review the result before staging.",
+}
+
 
 def _area(title: str, *, editable=False) -> QPlainTextEdit:
     area = QPlainTextEdit()
@@ -43,6 +63,8 @@ def _bar(*items):
 
 class ConflictPanel(QWidget):
     """Build the pane, menu and shortcuts on the owning editor."""
+
+    words = GIT_WORDS
 
     def _build_panel(self):
         header = self._make_header()
@@ -87,7 +109,7 @@ class ConflictPanel(QWidget):
         self._choices()
         self._whole_file_menu()
         self.more = button("Whole file ▾", self._show_menu)
-        self.more.setToolTip("Stage one complete version or delete this file")
+        self.more.setToolTip(self.words["file_tip"])
         self.filename = elided(filename=True)
         self.position = label(dim=True)
         header = _bar(
@@ -112,8 +134,8 @@ class ConflictPanel(QWidget):
     def _choices(self):
         for n, (key, title) in enumerate(
             (
-                ("ours", "Use current"),
-                ("theirs", "Use incoming"),
+                ("ours", self.words["use_ours"]),
+                ("theirs", self.words["use_theirs"]),
                 ("both", "Use both"),
             ),
             1,
@@ -123,7 +145,7 @@ class ConflictPanel(QWidget):
             )
         self._command(
             "manual",
-            "Stage result",
+            self.words["manual"],
             "Ctrl+Alt+Return",
             lambda: self._stage("manual"),
         )
@@ -131,14 +153,10 @@ class ConflictPanel(QWidget):
     def _whole_file_menu(self):
         self.whole = QMenu(self)
         self.whole.setToolTipsVisible(True)
-        for key, title in (
-            ("ours", "Stage current file…"),
-            ("theirs", "Stage incoming file…"),
-            ("delete", "Stage deletion…"),
-            ("mark", "Stage file on disk…"),
-        ):
+        for key in ("ours", "theirs", "delete", "mark"):
+            name = f"file_{key}"
             self._command(
-                "file_" + key, title, "", lambda k=key: self._stage(k)
+                name, self.words[name], "", lambda k=key: self._stage(k)
             )
             self.whole.addAction(self.commands["file_" + key])
 
@@ -146,24 +164,9 @@ class ConflictPanel(QWidget):
         self.sources = {}
         self.sources_panel = QSplitter(Qt.Orientation.Horizontal)
         self.sources_panel.setChildrenCollapsible(False)
-        for key, title, tip in (
-            (
-                "ours",
-                "Current",
-                "Git stage 2 (ours). During a rebase this is the new base.",
-            ),
-            (
-                "base",
-                "Base",
-                "Git stage 1. The common ancestor before either change.",
-            ),
-            (
-                "theirs",
-                "Incoming",
-                "Git stage 3 (theirs). During a rebase this is the "
-                "replayed commit.",
-            ),
-        ):
+        for key in ("ours", "base", "theirs"):
+            title = self.words.get(key, "Base")
+            tip = self.words[f"{key}_tip"]
             area = self.sources[key] = _area(title)
             heading = label(title, heading=True)
             heading.setContentsMargins(S["gap"], 0, 0, 0)

@@ -218,10 +218,11 @@ class AssistantPanel(PromptsMixin, QFrame):
             controls.append(self._read_button(to))
         self._add_problem(text, controls, to)
 
-    def add_changes(self, changes: list[Change], to=None) -> None:
+    def add_changes(self, changes: list[Change], to=None) -> ChangesCard:
         card = ChangesCard(changes)
         card.switch.connect(lambda which: self.switch.emit(card, which))
         self._add(card, to)
+        return card
 
     # --- request box ----------------------------------------------------------
 

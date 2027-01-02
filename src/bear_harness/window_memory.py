@@ -35,6 +35,7 @@ class MemoryMixin:
         """An agent got a new chat."""
         agent, talk = page.agent, page.conversation
         agent.begin_again()
+        self.tell_seat(agent)
         if agent.role or agent.reminder:
             self.tell_role(page)
         if agent.forgot:

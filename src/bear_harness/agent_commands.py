@@ -41,6 +41,7 @@ class AgentCommands:
             ("agent-decisions", "Decisions", "", window.show_decisions),
             ("agent-rooms", "Rooms and tasks", "", window.show_rooms),
             ("agent-ask", "Ask several agents…", "", window.ask_several),
+            ("agent-copies", "Project copies…", "", window.show_copies),
             ("agent-arrange", "Arrange agents…", "", window.arrange_agents),
             ("agent-rules", "Rules for all agents…", "", window.show_rules),
         )

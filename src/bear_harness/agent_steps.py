@@ -19,6 +19,7 @@ from .agent_about import TaskBox
 from .agent_roles import LeadField, RoleField
 from .browser_pane import LATER, STATES
 from .chat import LABELS
+from .copy_facts import OWN, OWN_COPY
 from .roles import role_problem
 from .send_switch import SendSwitch, send_note
 from .sites import Site, SiteError, load_site, site_names
@@ -65,6 +66,7 @@ class Choice:
     changed: bool  # whether the website is not saved like this yet
     duty: str = ""  # its role
     lead: str = ""  # who it reports to, or "" for the user
+    own_copy: bool = False  # whether it gets a copy of the project
 
 
 def site_name(url: str) -> str:
@@ -97,6 +99,8 @@ class WebsiteForm(QWidget):
         self.careful.setToolTip(
             "Without it, the agent is ready once its message box is there"
         )
+        self.copy = QCheckBox(OWN_COPY)
+        self.copy.setToolTip(OWN)
         self._lay_out()
         self.sites.currentIndexChanged.connect(self._chosen)
         self.sender.chosen.connect(self._say)
@@ -124,6 +128,7 @@ class WebsiteForm(QWidget):
         column.addWidget(self.sender)
         column.addWidget(self.note)
         column.addWidget(self.careful)
+        column.addWidget(self.copy)
         column.addWidget(
             wrapped(
                 "What this agent reads in your project goes to the website. "
@@ -172,7 +177,8 @@ class WebsiteForm(QWidget):
         duty = self.duty.role()
         if problem := role_problem(duty):
             raise ValueError(problem)
-        return Choice(site, new, name, task, changed, duty, self.lead.lead())
+        place = (self.lead.lead(), self.copy.isChecked())
+        return Choice(site, new, name, task, changed, duty, *place)
 
 
 class SignInForm(QWidget):
