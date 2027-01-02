@@ -194,11 +194,37 @@ the reply is read, by itself.
 **Show page** brings the page of an agent back in a window, over any view. When you press send
 yourself and are in Agents, that window opens when a message is ready, and closes once you sent it.
 
-The agent is told its name and task with your first request. **About**, in the Assistant panel,
-shows them with the website and who presses send, and lets you change them. Agents with a name are
-in the list again the next time you start Bear Harness. Choosing one opens its page with a new chat.
-**Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
-messages.
+The agent is told its name and task with your first request. Agents with a name are in the list
+again the next time you start Bear Harness, see [After a restart](#after-a-restart).
+
+### Change the settings of an agent
+
+Right-click an agent in Agents, in **Arrange…** or on its tab in Browser and choose **Settings…**.
+By keyboard, use the menu key or Shift+F10, or **Agent settings…** in the Agents menu. It works for
+any agent, also for one that is not open. **About**, in the Assistant panel, shows the same for the
+agent in front.
+
+- **Name and task** count with the next request. The website or model keeps its chat.
+- **Website:** another one starts a new chat there.
+- **Who presses send** counts for all agents on that website.
+- **Model, address and key** of an API agent: another one starts a new chat.
+- **Arrange…** sets its lead, and what it may decide if it leads others.
+- **Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
+  messages.
+
+A website agent cannot become an API agent, or the other way round. Add a new one for that.
+
+### After a restart
+
+No agent keeps its chat when you close Bear Harness or that chat: a website opens a new one, and
+what an API was sent is not saved. An agent that had worked before is grey in the list then, and
+its state reads "Forgot its last chat". You can use it like any other.
+
+Its first request, from you or from another agent, also tells it who it is, what it is for, who its
+lead is and how to work here. It is told that it worked here before and knows nothing of that. What
+was said then is not sent again, so tell it what it needs. Nothing you allowed then counts any
+more. After that the agent looks like the others. You still find the old texts under **Show what was
+said earlier**.
 
 ### Set up an API agent
 

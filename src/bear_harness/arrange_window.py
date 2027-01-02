@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -31,6 +31,7 @@ class AgentTree(QTreeWidget):
 
     moved = Signal(str, str)  # an agent, and its new lead or ""
     chosen = Signal(str)
+    menu_wanted = Signal(str, QPoint)
 
     def __init__(self) -> None:
         super().__init__()
@@ -40,9 +41,17 @@ class AgentTree(QTreeWidget):
         self.setIndentation(S["tree-indent"])
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
         self.currentItemChanged.connect(
             lambda now, _old: now and self.chosen.emit(self.name(now))
         )
+
+    def _menu(self, place: QPoint) -> None:
+        item = self.itemAt(place)
+        if item and self.name(item):
+            there = self.viewport().mapToGlobal(place)
+            self.menu_wanted.emit(self.name(item), there)
 
     @staticmethod
     def name(item: QTreeWidgetItem) -> str:
@@ -105,6 +114,7 @@ class ArrangeWindow(Framed):
     def _connect(self) -> None:
         self.tree.moved.connect(self._move)
         self.tree.chosen.connect(self._choose)
+        self.tree.menu_wanted.connect(self.host.named_menu)
         self.lead.activated.connect(
             lambda i: self._move(self.name, self.lead.itemData(i))
         )

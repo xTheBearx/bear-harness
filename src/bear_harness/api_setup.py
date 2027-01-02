@@ -20,9 +20,8 @@ from .theme import Combo, S, button, label, refresh_state, row, wrapped
 class ApiWindow(Framed):
     """One form. An agent can be added once its address has answered."""
 
-    def __init__(self, host, page=None) -> None:
-        self.page = page  # of an agent that is changed, not a new one
-        agent: AgentProfile | None = page.agent if page else None
+    def __init__(self, host, agent: AgentProfile | None = None) -> None:
+        self.agent = agent  # one that is changed, not a new one
         title = f"Change {agent.name}" if agent else "New API agent"
         super().__init__(host, title)
         self.host = host
@@ -35,7 +34,7 @@ class ApiWindow(Framed):
         self._connect()
         self.jobs.look_for_store()
         self.resize(S["page-fit"] * 3 // 4, self.sizeHint().height())
-        (self.key.secret if page else self.provider).setFocus()
+        (self.key.secret if agent else self.provider).setFocus()
 
     # --- layout -------------------------------------------------------------
 
@@ -147,7 +146,7 @@ class ApiWindow(Framed):
         busy = self.state in ("check", "keep")
         self.check.setText("◐ Checking…" if self.state == "check" else "Check")
         refresh_state(self.check, "busy" if self.state == "check" else "")
-        self.add.setText("Save" if self.page else "Add agent")
+        self.add.setText("Save" if self.agent else "Add agent")
         ready = self.state == "ok" and bool(self.model.name())
         self.add.setEnabled(ready)
         self.add.setToolTip("" if ready else "Press Check first.")
@@ -215,7 +214,7 @@ class ApiWindow(Framed):
 
     def _add(self) -> None:
         name = self.name.text().strip()
-        problem = "" if self.page else self.host.agent_problem(name)
+        problem = "" if self.agent else self.host.agent_problem(name)
         if problem:
             self.say(problem, False)
             self.name.setFocus()
@@ -239,8 +238,8 @@ class ApiWindow(Framed):
         try:
             if not setup.local:
                 set_limit(self.limit.value())
-            if self.page:
-                self.host.change_api_agent(self.page, setup)
+            if self.agent:
+                self.host.change_api_agent(self.agent, setup)
             else:
                 self.host.add_api_agent(AgentProfile(name, "", task, api=setup))
         except (OSError, ValueError) as e:

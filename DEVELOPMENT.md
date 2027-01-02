@@ -51,9 +51,11 @@ decision or operation with its own tests. Keep the public entry points stable.
 
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
   Its `window_layout`, `window_tabs`, `window_sites`, `window_agents`,
-  `window_chats`, `window_mail`, `window_leads` and `window_turn` modules
-  handle signal wiring, navigation, chat selection, agents, the state of every
-  chat, messages between agents, leads and in-flight requests.
+  `window_chats`, `window_mail`, `window_leads`, `window_settings`,
+  `window_memory` and `window_turn` modules handle signal wiring, navigation,
+  chat selection, agents, the state of every chat, messages between agents,
+  leads, the settings of an agent, agents that forgot their chat and in-flight
+  requests.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - Every browser tab has an [agent](src/bear_harness/team.py), and those with a

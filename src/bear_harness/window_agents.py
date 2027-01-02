@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QMenu, QMessageBox
 
+from .agent_settings import AgentSettings
 from .agent_setup import SetupWindow
 from .agent_table import Row
 from .browser_pane import AwayTab
@@ -18,7 +19,6 @@ from .team import (
     forget_name,
     free_name,
     load_team,
-    name_problem,
     save_team,
 )
 from .webview import WebTab
@@ -32,6 +32,7 @@ class AgentsMixin:
 
     def _load_team(self) -> None:
         self.page_windows: dict[Page, PageWindow] = {}
+        self.settings_windows: list[AgentSettings] = []
         self.setup: SetupWindow | None = None
         self._start_api()
         # Problems are told once there is a chat to show them in.
@@ -115,9 +116,8 @@ class AgentsMixin:
         self.agents.page.setEnabled(bool(site) and site.open_in != "api")
         self.browser.sender.show_site(site)
         agent, where = self._chat.agent, self._chat.site_name
-        self.assistant.about.show_agent(agent, site)
-        self._show_spending(agent)
         self._show_leads()
+        self._show_settings()
         self.assistant.website.setText(agent.name if agent.kept else where)
         for window in list(self.page_windows.values()):
             window.refresh()
@@ -173,7 +173,7 @@ class AgentsMixin:
 
     def set_submit(self, submit: str, name: str = "") -> None:
         """Change who presses send on a website, for all its chats."""
-        site = self.known.get(name) if name else self.site
+        site = (self.known.get(name) or self._load(name)) if name else self.site
         if not site or site.submit == submit or site.open_in == "api":
             return
         site.submit = submit
@@ -182,25 +182,6 @@ class AgentsMixin:
         except OSError as e:
             self._say(f"This could not be saved: {e}", "warn")
         self.backend.set_submit(site.name, submit)
-        self._show_agents_state()
-
-    def rename_agent(self, name: str, task: str) -> None:
-        """Save the name and task from the About page."""
-        page, about = self._chat, self.assistant.about
-        if problem := name_problem(name, self._names(page.agent)):
-            about.show_problem(problem)
-            return
-        self._rename_spender(page.agent.name, name)
-        post = self.backend.post
-        post.ask(post.rename, page.agent.name, name)
-        forget_name(self.team, page.agent.name, name)
-        page.agent.name, page.agent.task = name, task
-        try:
-            self.keep_agent(page)
-        except OSError as e:
-            about.show_problem(f"This could not be saved: {e}")
-            return
-        about.agent = None  # show it as it is now
         self._show_agents_state()
 
     def keep_agent(self, page: Page) -> None:
@@ -261,6 +242,7 @@ class AgentsMixin:
         else:
             self._page_actions(menu, key)
         menu.addSeparator()
+        menu.addAction("Settings…", lambda: self.show_settings(agent))
         self.add_leads(menu, agent.name)
         if agent.kept:
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))
