@@ -15,6 +15,8 @@ class SetupMixin:
     """Open the page of an agent that is being set up, and test it."""
 
     def new_agent(self) -> None:
+        if self.setup and self.setup.ready:
+            self.setup.reject()  # that one is done, and this is another
         if not self.setup:
             site = self._chat.site_name if self._chat else ""
             self.setup = SetupWindow(self, site or "duck")

@@ -35,6 +35,9 @@ class BackendBridge(QObject):
     failed = Signal(
         str, bool, object
     )  # a problem, and whether reading the reply again may help
+    missing = Signal(
+        str, str, object
+    )  # a part that was not found on the page, and what to tell the user
     hinted = Signal(str, object)  # what the harness is waiting for
     asked = Signal(object, object)  # an Approval
     answered = Signal(object)  # the open approval is settled
@@ -49,6 +52,7 @@ class BackendBridge(QObject):
         object, object
     )  # a Driver, and what is known of its page: Chat.survey
     picking = Signal(str)  # the part being picked, or ""
+    picked = Signal(str, object)  # a part the user showed, or "" after a cancel
     copied = Signal(
         str, object
     )  # a message for the user to paste into the website

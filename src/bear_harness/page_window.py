@@ -134,8 +134,9 @@ class PageWindow(Framed):
         if not self.page:
             return
         talk = self.page.conversation
-        self.note.setVisible(bool(talk.asks))
-        self.words.setText(talk.asks)
+        asks = self.host.pick_words or talk.asks
+        self.note.setVisible(bool(asks))
+        self.words.setText(asks)
         self.state.setText(talk.state[1])
         if self.passing and "send" not in talk.cards:
             self.reject()

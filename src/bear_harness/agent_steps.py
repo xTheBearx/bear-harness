@@ -21,9 +21,35 @@ from .chat import LABELS
 from .send_switch import SendSwitch, send_note
 from .sites import Site, SiteError, load_site, site_names
 from .team import free_name
-from .theme import Combo, Dot, S, button, label, row, wrapped
+from .theme import Combo, Dot, S, button, label, refresh_state, row, wrapped
 
 OTHER = "Another website…"
+STEPS = ("Website", "Sign in", "Check the page", "Test message")
+
+
+class StepList(QWidget):
+    """Where the setup stands."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(S["gap"])
+        self.signs = [label() for _ in STEPS]
+        for sign in self.signs:
+            column.addWidget(sign)
+
+    def show_step(self, step: int, ready: bool, careful: bool) -> None:
+        """Without ``careful``, the last two steps are left out."""
+        for index, sign in enumerate(self.signs):
+            done = index < step or ready
+            mark = "✓" if done else "▸" if index == step else "·"
+            sign.setText(f"{mark}  {STEPS[index]}")
+            sign.setProperty("strong", index == step)
+            sign.setProperty("dim", index > step and not done)
+            refresh_state(sign, "pass" if done else "")
+            sign.style().polish(sign)
+            sign.setVisible(index < 2 or careful)
 
 
 @dataclass
@@ -62,6 +88,10 @@ class WebsiteForm(QWidget):
         self.task = TaskBox()
         self.sender = SendSwitch()
         self.note = wrapped()
+        self.careful = QCheckBox("Check the page and send a test message")
+        self.careful.setToolTip(
+            "Without it, the agent is ready once its message box is there"
+        )
         self._lay_out()
         self.sites.currentIndexChanged.connect(self._chosen)
         self.sender.chosen.connect(self._say)
@@ -86,6 +116,7 @@ class WebsiteForm(QWidget):
         column.addWidget(label("Who presses send", strong=True))
         column.addWidget(self.sender)
         column.addWidget(self.note)
+        column.addWidget(self.careful)
         column.addWidget(
             wrapped(
                 "What this agent reads in your project goes to the website. "
@@ -141,6 +172,7 @@ class SignInForm(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
+        self.late = False
         self.words = wrapped(dim=False)
         self.pick = button(
             "Pick the message box", lambda: self.picked.emit("input")
@@ -161,22 +193,39 @@ class SignInForm(QWidget):
         self.show_report({})
 
     def show_report(self, report: dict) -> None:
-        self.pick.setVisible(bool(report) and report["input"] != "found")
-        if not report:
-            self.words.setText("◐ Waiting for the page…")
-        elif report["input"] == "found":
-            self.words.setText("✓ The message box is there. Go on.")
+        """Say what the window waits for. A page that is signed out has no
+        message box either, so the two are told apart as well as possible."""
+        found = report.get("input") == "found"
+        self.pick.setVisible(bool(report) and not found)
+        if not report or not (report["host"] or self.late):
+            words = "◐ Waiting for the page…"
+        elif found:
+            words = "✓ The message box is there."
         elif not report["on_site"]:
-            self.words.setText(
+            words = (
                 f"The page is on {report['host'] or 'an empty page'}. If you "
                 "are signing in, carry on there. If this is the chat already, "
                 "pick the message box."
             )
-        else:
-            self.words.setText(
-                "◐ Waiting for the message box. Sign in on the page if it "
-                "asks you to, as you would in any browser."
+        elif report.get("sign_in"):
+            words = (
+                "Sign in on the page, as you would in any browser. The agent "
+                "is ready as soon as the message box is there."
             )
+        elif self.late:
+            words = (
+                "The message box was not found. If the page wants you to sign "
+                "in or to answer something, do that first. Otherwise pick the "
+                "box. You then check the page and send a short test."
+            )
+        else:
+            words = "◐ Looking for the message box…"
+        self.words.setText(words)
+
+    def show_late(self, report: dict) -> None:
+        """The page had time enough to show its message box."""
+        self.late = True
+        self.show_report(report)
 
 
 class PartsForm(QWidget):

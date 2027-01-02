@@ -277,6 +277,21 @@ function detectRevealed(box, out) {
   }
 }
 
+// Whether the page asks the user to sign in. Words help only in some
+// languages, so a no is not certain.
+const SIGN_IN = /^(sign|log) ?in\b|^(continue|sign in|log in) with /i;
+
+function signIn() {
+  const fields =
+    "input[type=password], input[type=email], input[autocomplete~=username]";
+  return (
+    all(fields).some(visible) ||
+    all("button, a, [role=button], input[type=submit]").some(
+      (e) => visible(e) && SIGN_IN.test((e.innerText || e.value || "").trim()),
+    )
+  );
+}
+
 function detect() {
   const out = { input: "", send: "", reply: "" };
   if (all("input[type=password]").some(visible)) return out; // a sign-in page

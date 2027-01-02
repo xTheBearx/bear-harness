@@ -93,7 +93,7 @@ class Runner:
             self._fail(f"{self._stopper} stopped it." if lead else "Stopped.")
         except BrowserError as e:
             problem = "after the problem"
-            self._fail(str(e))
+            self._fail(str(e), getattr(e, "part", ""))
         except ToolError:
             problem = "after the problem"
             raise
@@ -169,9 +169,14 @@ class Runner:
 
     # What the chat and the tools say
 
-    def _fail(self, text: str) -> None:
+    def _fail(self, text: str, part: str = "") -> None:
+        """``part`` is what the user can pick on the page to go on."""
         self.backend.post.keep(self.driver, "problem", text)
-        self.backend.fail(text, True, self.driver)
+        if part:
+            note("error", f"{part} was not found", text)
+            self.backend.missing.emit(part, text, self.driver)
+        else:
+            self.backend.fail(text, True, self.driver)
 
     def error(self, text: str) -> None:
         self.backend.fail(text, False, self.driver)

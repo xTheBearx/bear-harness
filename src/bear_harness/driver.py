@@ -53,6 +53,14 @@ class BrowserError(Exception):
     """A problem the user has to deal with."""
 
 
+class PartMissing(BrowserError):
+    """A part of the page was not found, so the user has to pick it."""
+
+    def __init__(self, part: str, text: str) -> None:
+        super().__init__(text)
+        self.part = part  # of chat_controls.LABELS
+
+
 class TabClosed(BrowserError):
     """The tab was closed in this window, so there is nothing to report."""
 

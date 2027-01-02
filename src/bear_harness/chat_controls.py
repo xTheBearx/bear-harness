@@ -89,6 +89,7 @@ class ChatControls:
             "host": host,
             "on_site": host in self.site.hosts,
             "changed": False,
+            "sign_in": False,  # whether the page asks for one
         }
         report |= {part: "missing" for part in LABELS}
         if not report["on_site"]:
@@ -99,9 +100,11 @@ class ChatControls:
             ):
                 report["changed"] = await self._detect(redo)
             state = await self._call("state", self._selectors)
+            self._record_controls(report, state)
+            if report["input"] != "found":
+                report["sign_in"] = await self._call("signIn")
         except PageBusy:
             return report | {"loading": True}
-        self._record_controls(report, state)
         return report
 
     def _record_controls(self, report: dict, state: dict) -> None:

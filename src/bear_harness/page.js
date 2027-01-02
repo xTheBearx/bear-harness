@@ -278,6 +278,7 @@ const pickResult = () => {
 
 window.__wh = {
   detect,
+  signIn,
   state,
   learn,
   answered,

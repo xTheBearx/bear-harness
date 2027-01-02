@@ -13,7 +13,7 @@ from .chat_answers import same_answer as same_answer
 from .chat_controls import LABELS as LABELS
 from .chat_controls import ChatControls
 from .chat_delivery import MessageDelivery
-from .driver import BrowserError, Driver, PageBusy
+from .driver import BrowserError, Driver, PageBusy, PartMissing
 from .sites import Site
 from .tools import Change
 
@@ -128,10 +128,10 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         elif now.get("calls") and idle >= wait:
             return self._take(now)
         elif self._place_timeout(now, idle, wait):
-            raise BrowserError(
-                "The reply could not be found on the page. On the browser "
-                "tab, press Pick for "
-                "the reply text. Then read the latest reply."
+            raise PartMissing(
+                "reply",
+                "The reply could not be found on the page. Pick it there, and "
+                "Bear Harness reads it.",
             )
 
         return None
@@ -257,7 +257,10 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         if idle > self.site.reply_timeout and (
             progress.started or self.site.submit == "auto"
         ):
-            raise BrowserError("No reply arrived. Check the browser tab.")
+            text = "No reply arrived. Check the page."
+            if progress.last[0]:
+                raise BrowserError(text)
+            raise PartMissing("reply", f"{text} If there is one, pick it.")
 
     async def _empty_reply(self) -> Reply | None:
         """A buttons-only answer may put its content in a separate panel."""
@@ -309,10 +312,10 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         except PageBusy:
             return None
         if again or not (found or self._message):
-            raise BrowserError(
-                "The place set for replies holds your own message. On the "
-                "Browser tab, press Pick for the reply text. Then read the "
-                "latest reply."
+            raise PartMissing(
+                "reply",
+                "The place set for replies holds your own message. Pick the "
+                "reply on the page, and Bear Harness reads it.",
             )
         if not found:
             self.note("the place for replies holds the user's message")

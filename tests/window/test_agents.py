@@ -34,13 +34,14 @@ def found(w):
     return until(lambda: w.report.get("input") == "found")
 
 
-def start_setup(w, name="reviewer", task="Reviews my changes", submit="You"):
+def start_setup(w, name="reviewer", submit="You", careful=True):
     w.show_agents()
     w.agents.new.click()
     setup = w.setup
     setup.form.name.setText(name)
-    setup.form.task.setPlainText(task)
+    setup.form.task.setPlainText("Reviews my changes")
     setup.form.sender.setCurrentText(submit)
+    setup.form.careful.setChecked(careful)
     return setup
 
 
@@ -71,7 +72,8 @@ def test_agent_is_set_up_and_goes_to_the_background(make, server):
     until(lambda: setup.ready)
     assert "“ready”" in setup.trial.result.text()
     assert server.received == ["Reply with the word ready."]
-    until(lambda: w.setup is None)  # by itself
+    setup.go.click()
+    assert w.setup is None
     assert page.window() is w and page in w.browser.pages()
     assert w._chat is page and w.assistant.website.text() == "reviewer"
     assert rows(w)["reviewer"].state == "Ready"
@@ -93,12 +95,11 @@ def _gets_its_task_with_the_first_request(w, page, server):
     assert "It looks right." in words(page)
 
 
-def test_window_can_stay_open_after_the_test(make, server):
+def test_window_stays_open_after_the_test(make, server):
     w = make()
     found(w)
     setup = start_setup(w, submit="Bear Harness")
     go_to_test(setup)
-    setup.keep.setChecked(True)
     server.replies += ["", "ready"]
     setup.go.click()
     until(lambda: setup.test == "bad", 25)
@@ -106,10 +107,8 @@ def test_window_can_stay_open_after_the_test(make, server):
     assert setup.go.text() == "Send it again"
     setup.go.click()
     until(lambda: setup.ready)
-    spin(0.2)
-    assert setup.isVisible() and not setup.timer.isActive()
-    setup.keep.setChecked(False)
-    assert setup.timer.isActive()
+    spin(2)
+    assert setup.isVisible() and setup.go.text() == "Finish"
     setup.go.click()
     assert w.setup is None
 

@@ -89,7 +89,8 @@ class AgentsMixin:
         kind, state = page.conversation.state
         if kind == "idle" and (name := self._awaited(agent.name)):
             kind, state = "busy", f"Waits for {name}"
-        if self.setup and self.setup.page is page:
+        setup = self.setup
+        if setup and setup.page is page and not setup.saved:
             state = f"Being set up. {state}"
         send = WHO[site.submit] if site else ""
         if site and site.open_in == "copy":

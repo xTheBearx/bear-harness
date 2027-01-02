@@ -6,9 +6,10 @@
 // Streams replies from /reply a few characters at a time, rendering ~~~~ fences as <pre>.
 // ?rich uses a contenteditable box; ?plain hides which messages are the AI's from detection.
 const q = new URLSearchParams(location.search), slot = document.getElementById("slot");
-const box = document.createElement(q.has("rich") ? "div" : "textarea");
+// ?unusual: the message box is a plain field that nothing tells apart from a search field.
+const box = document.createElement(q.has("rich") ? "div" : q.has("unusual") ? "input" : "textarea");
 if (q.has("rich")) { box.contentEditable = "true"; box.style = "border:1px solid;min-height:40px;white-space:pre-wrap"; }
-else { box.name = "msg"; box.placeholder = "Ask anything"; }
+else if (!q.has("unusual")) { box.name = "msg"; box.placeholder = "Ask anything"; }
 box.id = "box"; slot.append(box);
 // ?late: an unlabelled send button that exists only while there is text, as on many sites.
 if (q.has("late")) {

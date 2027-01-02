@@ -199,6 +199,5 @@ class WindowLayoutMixin:
         backend.copied_wanted.connect(self._want_copied)
         backend.working.connect(self._working)
         backend.surveyed.connect(self._surveyed)
-        backend.picking.connect(self._picking_changed)
         backend.site_changed.connect(self._site_found)
         backend.servers.connect(panel_.servers.setText)
