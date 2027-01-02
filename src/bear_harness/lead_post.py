@@ -9,6 +9,7 @@ from .lead_desk import LeadDesk
 from .mail_book import MailBook, Member
 from .mail_store import Message
 from .moves import Moves
+from .task_desk import TaskDesk
 from .tools import ToolError
 
 
@@ -19,6 +20,7 @@ class LeadPost(Moves, MailBook):
     def __init__(self, backend) -> None:
         super().__init__(backend)
         self.desk = LeadDesk(self)
+        self.tasks = TaskDesk(self)
         self._handed: dict[str, list[int]] = {}  # receiver -> not ended yet
         self._stopped: set[str] = set()  # agents that the user stopped
         # Notes on their way, by who gets them and the agent they are about,
@@ -43,13 +45,20 @@ class LeadPost(Moves, MailBook):
     def set_team(self, members: list[Member]) -> None:
         super().set_team(members)
         self.desk.check()
+        self.tasks.check()
 
     def set_rules(self, rules) -> None:
+        store = self.store
         super().set_rules(rules)
+        if self.store is not store:
+            self.tasks.move_to_new_store()
         self.desk.check()
 
     def set_project(self, project) -> None:
+        new = str(project) != self.project
         super().set_project(project)
+        if new:
+            self.tasks.load()
         self.desk.loaded.emit(self.store.decisions(self.project))
 
     def rename(self, old: str, new: str) -> None:
@@ -58,10 +67,12 @@ class LeadPost(Moves, MailBook):
             waiting.asker = new if waiting.asker == old else waiting.asker
             waiting.decider = new if waiting.decider == old else waiting.decider
         self.desk.loaded.emit(self.store.decisions(self.project))
+        self.tasks.rename(old, new)
 
     def forget(self, name: str) -> None:
         self.forget_moves(name)
         super().forget(name)
+        self.tasks.forget(name)
         self.desk.loaded.emit(self.store.decisions(self.project))
 
     def stop_agent(self, lead: str, name: str) -> str:

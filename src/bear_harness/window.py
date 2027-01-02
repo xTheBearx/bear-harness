@@ -38,6 +38,7 @@ from .window_setup import SetupMixin
 from .window_sites import SiteTabsMixin
 from .window_sites import setup_problem as setup_problem
 from .window_tabs import WorkspaceMixin
+from .window_team import TeamMixin
 from .window_turn import TurnMixin
 
 
@@ -49,6 +50,7 @@ class MainWindow(
     ApiMixin,
     MailMixin,
     LeadsMixin,
+    TeamMixin,
     MemoryMixin,
     PickMixin,
     SetupMixin,

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .rules import KEPT_DAYS
 from .sites import home
+from .task_store import TaskStore
 
 DAY = 24 * 60 * 60
 # The states of a message, and what the user reads.
@@ -30,6 +31,10 @@ STATES = {
     "withdrawn": "Withdrawn",
 }
 NOTE = "note"  # a kind of message that waits for the next request
+ASK = "ask"  # a question of the user to one or more agents
+FROM_USER = "user"  # anything else that the user has Bear Harness deliver
+BY_USER = (FROM_USER, ASK)
+HANDED = "handover"  # the work of the sender goes to the receiver
 MOVING = ("going", "page", "sent")  # handed over, without an end yet
 # What a conversation holds, and how each line is headed.
 KINDS_OF_LINE = {
@@ -39,6 +44,8 @@ KINDS_OF_LINE = {
     "failed": "✕",
     "problem": "✕ Problem",
     "message": "Message",
+    "changed": "Files changed",
+    "undone": "Changes undone",
 }
 _TABLES = """
 CREATE TABLE IF NOT EXISTS message (
@@ -60,11 +67,14 @@ CREATE INDEX IF NOT EXISTS line_agent ON line (project, agent);
 class Message:
     """One message. Changing it makes a new one with the same number."""
 
-    sender: str  # empty for a note from Bear Harness itself
-    receiver: str
+    sender: str  # empty for Bear Harness itself, or for the user
+    receiver: str  # empty for the user
     text: str
-    kind: str = "question"  # or "answer", "notice", "request" or NOTE
-    about: int = 0  # the message that an answer or a notice is about
+    # "question", "answer", "notice", "request" or one of the kinds above
+    kind: str = "question"
+    # What an answer, a notice or a hand-over is about. In a question to
+    # several agents, the number of the first one.
+    about: int = 0
     state: str = "waits"
     why: str = ""  # why it is held back or failed
     at: float = 0.0
@@ -73,6 +83,16 @@ class Message:
     @property
     def name(self) -> str:
         return f"m{self.id}"
+
+    @property
+    def sent_by(self) -> str:
+        """Its sender, as the user reads it."""
+        own = "You" if self.kind in BY_USER else "Bear Harness"
+        return self.sender or own
+
+    @property
+    def sent_to(self) -> str:
+        return self.receiver or "You"
 
     @property
     def open(self) -> bool:
@@ -121,6 +141,7 @@ class Store:
         self._data.execute("PRAGMA secure_delete = ON")
         self._data.executescript(_TABLES)
         self.forget_old()
+        self.tasks = TaskStore(self._data)
 
     @staticmethod
     def _open() -> sqlite3.Connection:

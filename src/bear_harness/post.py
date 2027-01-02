@@ -11,25 +11,25 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import deque
-from dataclasses import replace
 
 from PySide6.QtCore import Signal
 
 from .after_turn import TURN
 from .driver import PageBusy
 from .lead_post import LeadPost
+from .letters import Letters
 from .mail_book import Member
-from .mail_store import MOVING, NOTE, Message
+from .mail_store import ASK, MOVING, NOTE, Message
 from .rules import Rules
-from .tools import ToolError
+from .turn_ends import LONGEST as LONGEST
 from .turn_ends import TurnEnds
+from .work_brief import WorkBrief
 
-LONGEST = 8000  # characters of one message
 BEAT = 1  # seconds between looks at what has become due
 HOUR = 3600
 
 
-class Post(TurnEnds, LeadPost):
+class Post(Letters, WorkBrief, TurnEnds, LeadPost):
     due = Signal(object)  # the driver of an agent that has messages to get
 
     def __init__(self, backend) -> None:
@@ -39,84 +39,18 @@ class Post(TurnEnds, LeadPost):
         self._asked: dict[int, float] = {}  # question -> when it was let out
         self._cleaned = time.monotonic()
 
-    # --- what agents ask -----------------------------------------------------
-
-    def send(self, sender: str, to: str, text: str) -> str:
-        """Returns what to tell the sender. Raises ToolError."""
-        member = self.member(to)
-        if not member or member.name == sender:
-            names = ", ".join(m.name for m in self.others(sender)) or "none"
-            raise ToolError(f"There is no agent named {to}. Others: {names}.")
-        message = self._put(Message(sender, member.name, self._body(text)))
-        if message.why == "row":
-            return (
-                f"{message.name} is held back: you and {member.name} wrote "
-                f"{self.rules.in_a_row} messages without the user, who is "
-                "asked now. End your turn."
-            )
-        if message.state == "held":
-            return (
-                f"{message.name} is held back, as the user stopped "
-                f"{member.name}. Go on without the answer, or end your turn."
-            )
-        later = "" if member.driver else " It is not open, so it may take long."
-        return (
-            f"{message.name} goes to {member.name} when your turn is over, so "
-            f"that all your work is saved by then.{later} The answer comes as "
-            "a new message. Do not wait or ask for it. Finish your own work, "
-            "then end your turn."
-        )
-
-    def answer(self, sender: str, number: str, text: str) -> str:
-        digits = number.strip().lower().removeprefix("m")
-        about = self.mail.get(int(digits) if digits.isdecimal() else 0)
-        mine = about and about.receiver == sender and about.kind == "question"
-        if not mine:
-            raise ToolError(f"You have no message {number} to answer.")
-        if about.state in ("answered", "withdrawn"):
-            raise ToolError(f"{about.name} is {about.state} already.")
-        self._answer(about, self._body(text))
-        return f"Your answer goes to {about.sender}."
-
-    @staticmethod
-    def _body(text: str) -> str:
-        if not text.strip():
-            raise ToolError("The message has no text.")
-        if len(text) > LONGEST:
-            raise ToolError(
-                f"The message has {len(text)} characters. Use at most "
-                f"{LONGEST}, and name files instead of copying them."
-            )
-        return text.strip()
-
-    def _answer(self, about: Message, text: str) -> None:
-        # The answer first: if it cannot be saved, the question stays open.
-        self._put(
-            Message(about.receiver, about.sender, text, "answer", about.id)
-        )
-        handed = self._handed.get(about.receiver, [])
-        if about.id in handed:
-            handed.remove(about.id)
-        self.change(about, "answered")
+    # --- letting them out ----------------------------------------------------
 
     def _put(self, message: Message) -> Message:
         """Save a message and let it wait, unless something holds it back."""
-        if message.kind != "notice" and self._too_many(message):
-            message = replace(message, state="held", why="row")
-        elif message.receiver in self._stopped:
-            message = replace(message, state="held", why="stopped")
-        elif not self.member(message.receiver):
-            gone = f"{message.receiver} is not there any more"
-            message = replace(message, state="failed", why=gone)
-        else:
-            message = self.timed(message)
+        message = self._sorted_in(message)
         message = self.add(message)
         self.count_from_now(message)
         return message
 
     def count_from_now(self, message: Message) -> None:
         """An answer is late if none comes for a while from now."""
-        if message.kind == "question":
+        if message.kind == "question" and message.open:
             self._asked[message.id] = time.monotonic()
 
     def _too_many(self, message: Message) -> bool:
@@ -150,6 +84,7 @@ class Post(TurnEnds, LeadPost):
         for message in filter(None, map(self.mail.get, numbers)):
             if message.state in ("waits", "held", "failed", "unknown"):
                 self.change(message, "withdrawn")
+                self.settle_source(message, "withdrawn", "")
                 self.desk.undecided(message.id, "you took it back")
 
     def set_rules(self, rules: Rules) -> None:
@@ -171,10 +106,8 @@ class Post(TurnEnds, LeadPost):
         self.keep(driver, "you", text)
         name = self.name_of(driver)
         self._handed.pop(name, None)
-        self._resume(name)
         self.new_turn(name)
-        for pair in [p for p in self._in_a_row if name in p]:
-            del self._in_a_row[pair]
+        self._user_is_there(name)
 
     def _resume(self, name: str) -> None:
         """An agent that was stopped works again, so its messages can go."""
@@ -222,10 +155,10 @@ class Post(TurnEnds, LeadPost):
         """What an agent gets now: no more than fits in one request, and not
         too much from one sender within a minute."""
         mine = self._waiting_for(name)
-        if requests := [m for m in mine if m.kind == "request"]:
-            return requests[:1]  # somebody waits for it, and it comes alone
+        if alone := self._alone(mine):
+            return [alone]
         found, sent = [], {}
-        for m in mine:
+        for m in (one for one in mine if one.kind != ASK):
             sent[m.sender] = sent.get(m.sender, self._just_sent(m.sender)) + 1
             if self._too_fast(m, sent[m.sender]):
                 continue
@@ -235,10 +168,22 @@ class Post(TurnEnds, LeadPost):
             found.append(m)
         return found
 
+    @staticmethod
+    def _alone(mine: list[Message]) -> Message | None:
+        """What gets a turn of its own: a request, as somebody waits for it,
+        and a question in whose turn nothing may be changed."""
+        requests = (m for m in mine if m.kind == "request")
+        first = mine[0] if mine and mine[0].kind == ASK else None
+        return next(requests, first)
+
     def _waiting_for(self, name: str) -> list[Message]:
         waiting = [m for m in self.mail.values() if m.state == "waits"]
         mine = [m for m in waiting if m.receiver == name]
-        return [m for m in mine if m.why != TURN and m.kind != NOTE]
+        return [
+            m
+            for m in mine
+            if m.why != TURN and m.kind != NOTE and not self._waits_for_rest(m)
+        ]
 
     def _too_fast(self, message: Message, count: int) -> bool:
         most = self.rules.a_minute
@@ -247,6 +192,10 @@ class Post(TurnEnds, LeadPost):
     def _just_sent(self, sender: str) -> int:
         now = time.monotonic()
         return sum(now - t < 60 for t in self._sent.get(sender, ()))
+
+    def count_sent(self, sender: str) -> None:
+        times = self._sent.setdefault(sender, deque(maxlen=1000))
+        times.append(time.monotonic())
 
     def deliver(self, driver) -> None:
         self.backend.submit(self._hand_over(driver), driver=driver)
@@ -262,8 +211,7 @@ class Post(TurnEnds, LeadPost):
                 return
             self._handed[name] = [m.id for m in messages]
             for m in messages:
-                times = self._sent.setdefault(m.sender, deque(maxlen=1000))
-                times.append(time.monotonic())
+                self.count_sent(m.sender)
                 self.change(m, "going")
             await self._look_at(runner)
             if messages[0].kind == "request":

@@ -33,6 +33,11 @@ def describe(call: Call) -> str:
         "run_test": f"Simulate {a.get('top')}",
         "list_agents": "List the other agents",
         "send_message": f"Write to {a.get('to')}",
+        "hand_over": f"Hand the work over to {a.get('to')}",
+        "tell_room": "Tell the room",
+        "list_tasks": "Look at the task list",
+        "add_task": f"Add a task: {a.get('text')}",
+        "set_task": f"Set task {a.get('id')} to {a.get('state')}",
         "answer_message": f"Answer message m{a.get('id')}",
     }.get(call.name, f"Use {call.name[:80]}")
 
@@ -227,9 +232,17 @@ class AgentTools:
         )
         return text
 
+    def _check_turn(self, call: Call) -> None:
+        if self.only_answer and call.name in ACTS:
+            raise ToolError(
+                "Nothing was done. Only answer the question for now: I ask "
+                "several agents and then go on with one answer."
+            )
+
     async def _run(self, call: Call) -> str:
         try:
             self._check_call(call)
+            self._check_turn(call)
             if call.name in self.mcp.tools:
                 result = await self.mcp.call(call.name, call.args, self.ui)
                 note("tool", f"MCP {call.name}: {len(result)} characters")

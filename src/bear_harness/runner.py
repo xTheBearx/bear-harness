@@ -151,6 +151,7 @@ class Runner:
         if problem:
             self.backend.submit(self.describe_page(problem))
         if self.agent and (changes := self.agent.files.take_changes()):
+            self.backend.post.keep_changes(self.driver, changes)
             self.backend.changed.emit(changes, self.driver)
         self.backend.working.emit(False, self.driver)
 

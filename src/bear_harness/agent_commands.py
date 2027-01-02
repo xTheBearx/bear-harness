@@ -23,6 +23,15 @@ class AgentCommands:
                 lambda: window.new_api_agent(),
             ),
             *self._about_one(window),
+            *self._about_all(window),
+            ("agent-close", "Close chat", "", self._close_chat),
+            ("agent-remove", "Remove agent…", "", window.remove_agent),
+        ):
+            self.add(name, text, keys, action)
+
+    @staticmethod
+    def _about_all(window) -> tuple:
+        return (
             (
                 "agent-messages",
                 "Messages between agents",
@@ -30,20 +39,23 @@ class AgentCommands:
                 window.show_messages,
             ),
             ("agent-decisions", "Decisions", "", window.show_decisions),
+            ("agent-rooms", "Rooms and tasks", "", window.show_rooms),
+            ("agent-ask", "Ask several agents…", "", window.ask_several),
             ("agent-arrange", "Arrange agents…", "", window.arrange_agents),
             ("agent-rules", "Rules for all agents…", "", window.show_rules),
-            ("agent-close", "Close chat", "", self._close_chat),
-            ("agent-remove", "Remove agent…", "", window.remove_agent),
-        ):
-            self.add(name, text, keys, action)
+        )
 
     @staticmethod
     def _about_one(window) -> tuple:
         def settings():
             window.show_settings(window._chat.agent)
 
+        def hand_over():
+            window.hand_over(window._chat.agent.name)
+
         return (
             ("agent-settings", "Agent settings…", "", settings),
+            ("agent-hand", "Hand over its work…", "", hand_over),
             ("agent-page", "Show page", "", lambda: window.show_page()),
             (
                 "agent-api",
@@ -60,6 +72,7 @@ class AgentCommands:
         agent = w._chat and w._chat.agent
         api = bool(agent and agent.api)
         actions["agent-settings"].setEnabled(bool(agent))
+        actions["agent-hand"].setEnabled(bool(agent and w.site))
         actions["agent-page"].setEnabled(w.site is not None and not api)
         actions["agent-api"].setEnabled(api and not w._busy)
         actions["agent-close"].setEnabled(not w._busy)

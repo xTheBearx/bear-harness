@@ -243,13 +243,13 @@ class BackendBridge(QObject):
         self.submit(work(), driver=driver)
 
     def switched(self, changes: list[Change], driver: Driver) -> None:
-        """Changes were undone or made again, which the AI is told with the next
-        request."""
+        """Changes were undone or made again. The next request tells the AI."""
 
         def work() -> None:
             runner = self._runners.get(driver)
             if runner and (chat := runner.chat):
                 chat.switched += [c for c in changes if c not in chat.switched]
+            self.post.keep_changes(driver, changes)
 
         self._call(work)
 

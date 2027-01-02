@@ -34,6 +34,7 @@ class MailMixin:
         view.show_saving(self.rules.save)
         self.agents.rules.clicked.connect(self.show_rules)
         self._start_leads()
+        self._start_team()
         self._start_picks()
 
     def show_messages(self) -> None:
@@ -105,6 +106,7 @@ class MailMixin:
             # The one who answers said it just now. Once is enough.
             talk.answers.add(message.id)
             to = f"Sent to {message.receiver} as the answer"
+            to = to if message.receiver else "This answers your question"
             self.assistant.add_did(to, message.text, True, talk)
         else:
             card = talk.mail[message.id] = MessageCard(message)
@@ -112,6 +114,7 @@ class MailMixin:
 
     def _show_mail(self) -> None:
         self.agents.messages.show_mail(self.mail)
+        self._show_team_mail()
         for page in self.browser.pages():
             self._show_held(page)
         self._show_work()

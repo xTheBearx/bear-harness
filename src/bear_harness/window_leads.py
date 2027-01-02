@@ -273,6 +273,7 @@ class LeadsMixin:
                 and (place.may("edits") or place.may("commands"))
             }
         )
+        self._show_team()
         if self.arranging and self.arranging.places != tree.places:
             self.arranging.refresh()
 
