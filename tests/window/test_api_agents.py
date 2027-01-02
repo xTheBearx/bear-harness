@@ -1,8 +1,12 @@
 """API agents in the window: set up, at work, at the limit and removed."""
 
+import socket
+
 import keyring
 import pytest
 from keyring.backends import fail
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 
 from bear_harness.dialogs import Settings
@@ -249,3 +253,45 @@ def test_settings_open_for_an_api_agent(make, api):
     dialog.standard.setCurrentIndex(1)
     dialog.ok.click()
     assert until(lambda: done) == [(True, False)]
+
+
+def test_a_check_can_be_stopped(make, api):
+    w = make()
+    form = open_form(w)
+    form.provider.setCurrentIndex(LOCAL)
+    assert "Ollama" in form.about.text() and not form.key.isVisible()
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        form.url.setText(f"http://127.0.0.1:{silent.getsockname()[1]}/v1")
+        form.check.click()
+        assert "Checking…" in form.check.text() and not form.check.isEnabled()
+        assert form.provider.isEnabled()  # nothing has to be waited for
+        form.url.setText(api.url)
+        assert form.check.text() == "Check" and not form.state
+    check(form)
+    assert form.check.text() == "✓ Done" and form.model.models
+    until(lambda: form.check.text() == "Check")
+    form.reject()
+
+
+def test_a_working_agent_cannot_change_its_model(make, api):
+    w = make()
+    page = add(w, local=api.url)
+    change = w.assistant.about.api.change
+    w.assistant.set_busy(True, page.conversation)
+    w._show_agents_state()
+    assert not change.isEnabled() and "Press Stop" in change.toolTip()
+    w.assistant.set_busy(False, page.conversation)
+    w._show_agents_state()
+    assert change.isEnabled() and "starts again" in change.toolTip()
+
+
+def test_the_provider_keeps_the_keyboard_when_it_changes(make):
+    w = make()
+    form = open_form(w)
+    w.activateWindow()
+    form.activateWindow()
+    first, _, last = form.provider._group.buttons()
+    until(first.hasFocus)
+    QTest.mouseClick(last, Qt.MouseButton.LeftButton)
+    assert last.hasFocus() and form.provider.currentIndex() == LOCAL
+    form.reject()

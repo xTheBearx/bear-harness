@@ -29,9 +29,10 @@ from .team import AgentProfile
 from .theme import (
     Combo,
     S,
+    allow,
     button,
     elided,
-    label,
+    group_heading,
     refresh_state,
     row,
     wrapped,
@@ -115,7 +116,7 @@ class AboutAgent(QScrollArea):
         column.setSpacing(S["gap"])
         column.addLayout(form)
         column.insertWidget(1, self.problem)
-        self.web = [label("Who presses send", strong=True), self.sender]
+        self.web = [group_heading("Who presses send"), self.sender]
         self.web += [self.note, self.page]
         for part in self.web[:-1]:
             column.addWidget(part)
@@ -167,7 +168,7 @@ class AboutAgent(QScrollArea):
         self.place.setText(PLACES[site.open_in] if site else "")
         self.sender.show_site(site)
         self.note.setText(send_note(site))
-        self.page.setEnabled(bool(site))
+        allow(self.page, bool(site), "Choose a website for it first.")
 
     def show_problem(self, text: str) -> None:
         self.problem.setText(f"✕ {text}")
@@ -184,7 +185,7 @@ class AboutAgent(QScrollArea):
         agent, new = self.agent, self._changes()
         now = Facts(agent.name, agent.task, agent.site, agent.duty)
         site = new.site
-        self.save.setEnabled(new != now or not agent.kept)
+        allow(self.save, new != now or not agent.kept, "Nothing has changed.")
         self.form.setRowVisible(self.moves, site != self.agent.site)
         self.moves.setText(
             f"Save starts a new chat on {site}. Its AI knows nothing of this "

@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from .agent_about import AboutAgent
-from .page_window import Framed
+from .frames import Framed
 from .team import AgentProfile
 from .theme import S, button, elided
 

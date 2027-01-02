@@ -13,8 +13,8 @@ from .copy_merge import CLASH, Answer, Item
 from .copy_shelf import CopyInfo
 from .copy_table import FileRow, FileTable
 from .copy_view import CopyHead, CopyView, ask_to_throw, files
-from .page_window import Framed
-from .theme import S, button, elided, refresh_state
+from .frames import Framed
+from .theme import S, allow, button, elided, refresh_state
 
 NOTHING = "Nothing in this copy is new to the project."
 NO_COPY = (
@@ -161,17 +161,29 @@ class CopyWindow(Framed):
         """Say how this copy stands, and what can be done with it."""
         info, count = self.info, len(self.table.chosen_items())
         name = self.host.at_work_in(self.id)
-        problem = AT_WORK.format(name=name) if name else ""
-        if info and info.problem:
-            problem = f"✕ {info.problem}"
+        problem = self._problem(name)
         self.head.show_info(info)
         free = bool(info) and not (name or self.busy)
         self.bring.setText(f"Bring in {files(count)}" if count else "Bring in")
-        self.bring.setEnabled(free and bool(count) and not problem)
+        why = problem or self._why()
+        allow(self.bring, free and bool(count) and not problem, why)
         for control in (self.away, self.ignored, self.undo):
-            control.setEnabled(free)
+            allow(control, free, why)
         self.undo.setVisible(self.can_undo)
         self._say_state(problem)
+
+    def _problem(self, name: str) -> str:
+        if self.info and self.info.problem:
+            return f"✕ {self.info.problem}"
+        return AT_WORK.format(name=name) if name else ""
+
+    def _why(self) -> str:
+        """What is missing before anything can be brought in."""
+        if not self.info:
+            return NO_COPY
+        if self.busy:
+            return "Wait until the files have been looked at."
+        return "Tick the files to bring in."
 
     def _say_state(self, problem: str) -> None:
         now = self.state.text()

@@ -252,11 +252,12 @@ said earlier**.
 An API agent needs no website. It works with a key from a provider, or with a model on your own
 computer, and it can work beside website agents. Press **New API agent…** or Ctrl+Shift+A:
 
-1. **Provider:** Anthropic, any address that speaks the OpenAI format, or this computer, for
-   Ollama and llama.cpp.
+1. **Provider:** **Anthropic**, **OpenAI format** for any address that speaks it, or **This
+   computer** for Ollama and llama.cpp.
 2. **Key:** paste one, or name an environment variable that holds it. A model on this computer
    needs none.
-3. **Check** asks the provider for its models. That costs nothing and shows whether the key works.
+3. **Check**, beside the model, asks the provider for its models. That costs nothing and shows
+   whether the key works. Changing a field or closing the window stops it.
 4. Choose the **model**, give the agent a name and a task, and press **Add agent**.
 
 It reads, edits and runs commands with the same tools and approvals as a website agent. The whole
@@ -825,6 +826,20 @@ Recovery skips filenames the app flags as sensitive, files over the editor's siz
 limit and projects containing the recovery folder. Only one window per project
 records drafts. Save your work regularly, especially when the app warns that
 recovery is unavailable.
+
+## Help, updates and diagnostics
+
+**F1** opens the help in a tab beside your files. It starts with what people do most and ends with
+all keys. **Search help** leaves the topics that hold every word you type, and Ctrl+mouse wheel
+changes the size of the text. The same text is in [docs/HELP.md](docs/HELP.md).
+
+- **Help → Check for updates…** asks GitHub for the newest release and compares it with the version
+  at the lower right of the window. Nothing looks by itself, and nothing is installed for you.
+- **Help → Open diagnostics folder** shows a short log for when the program breaks: the kinds of
+  things it did, the kind of failure and where in the program that was. Names of files, addresses,
+  contents and passwords are never in it. It stays in `diagnostics` in your settings folder, in at
+  most two files of 256 KB. You can delete it at any time.
+- A command or button that is grey says why when you point at it.
 
 ## When a website does not work
 

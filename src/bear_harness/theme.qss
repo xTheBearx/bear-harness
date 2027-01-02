@@ -141,7 +141,7 @@ QSpinBox::down-button, QDoubleSpinBox::down-button {
 }
 QComboBox:hover { border-color: %(divider)s; }
 QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled { color: %(disabled)s; }
-Combo::drop-down { border: 0; width: %(list-row)dpx; }
+Combo::drop-down, TypedCombo::drop-down { border: 0; width: %(list-row)dpx; }
 #options { background: %(window)s; border: %(line)dpx solid %(border)s;
   border-radius: %(radius-track)dpx; }
 #options #pill { background: %(chosen-bg)s; border: %(line)dpx solid %(chosen)s;
@@ -196,7 +196,7 @@ QScrollBar::handle {
 QScrollBar::handle:hover { background: %(divider)s; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-#framed { background: %(panel)s; border: %(mark-line)dpx solid %(accent)s; }
+#framed, QDialog[framed="true"] { background: %(panel)s; border: %(mark-line)dpx solid %(accent)s; }
 #dialogTitle { background: %(button)s; border: 0;
   border-bottom: %(mark-line)dpx solid %(accent)s; }
 #dialogName { font-size: %(view-name)dpx; font-weight: %(semibold)d; }

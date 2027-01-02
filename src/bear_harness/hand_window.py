@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QCheckBox, QPlainTextEdit, QVBoxLayout, QWidget
 
-from .page_window import Framed
-from .theme import Combo, S, button, label, refresh_state, row, wrapped
+from .frames import Framed
+from .theme import Combo, S, allow, button, label, refresh_state, row, wrapped
 from .turn_ends import LONGEST
 
 HELP = (
@@ -87,7 +87,12 @@ class HandOver(Framed):
         if size > LONGEST:
             problem = f"That is {size} characters. Use at most {LONGEST}."
         self.problem.setText(problem)
-        self.hand.setEnabled(bool(size and self.ready and not problem))
+        why = problem or (
+            "Its work is still being put together."
+            if not self.ready
+            else "Write what the other agent has to know."
+        )
+        allow(self.hand, bool(size and self.ready and not problem), why)
 
     def _words(self) -> str:
         return self.text.toPlainText().strip()

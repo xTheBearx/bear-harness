@@ -6,7 +6,6 @@ from PySide6.QtCore import QRegularExpression
 from PySide6.QtGui import QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QCheckBox,
-    QInputDialog,
     QLineEdit,
     QPlainTextEdit,
     QVBoxLayout,
@@ -14,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .editor_views import CodeView, FileEditor
+from .frames import Prompt
 from .theme import S, button, label, panel, row
 
 
@@ -98,10 +98,8 @@ class SearchMixin:
     def go_to_line(self) -> None:
         if tab := self.view():
             now, last = tab.textCursor().blockNumber() + 1, tab.blockCount()
-            line, ok = QInputDialog.getInt(
-                self, "Go to line", f"Line, 1 to {last}:", now, 1, last
-            )
-            if ok:
+            ask = Prompt(self, "Go to line", f"Line, 1 to {last}:", "Go")
+            if line := ask.number(now, 1, last):
                 tab.go_to(line)
                 tab.setFocus()
 

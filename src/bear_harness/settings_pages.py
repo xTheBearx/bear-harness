@@ -7,7 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -21,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .frames import FileList
 from .hdl import STANDARDS
 from .send_switch import SendSwitch, send_note
 from .sites import PROGRAM, Site
@@ -305,9 +305,7 @@ class SettingsPagesMixin:
         kinds = (
             "hcomp (hcomp*.exe);;Programs (*.exe)" if os.name == "nt" else ""
         )
-        dialog = QFileDialog(self, "Link hcomp", start, kinds)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
+        dialog = FileList(self, "Link hcomp", start, kinds)
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.fileSelected.connect(self.hcomp.setText)
         dialog.open()

@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 
 from .copy_desk import Ignored
 from .copy_files import shown_size
-from .page_window import Framed
-from .theme import S, button, elided, label, wrapped
+from .frames import Framed
+from .theme import S, allow, button, elided, label, wrapped
 from .tool_search import is_secret
 
 HELP = (
@@ -53,7 +53,7 @@ class IgnoredWindow(Framed):
         lines.addWidget(area, 1)
         self.body.addWidget(inner, 1)
         self.use = button("Put into the copies", self._use, primary=True)
-        self.use.setEnabled(bool(found))
+        allow(self.use, bool(found), "Git ignores no files here.")
         self.add_buttons(elided(), self.use, button("Cancel", self.reject))
         next(iter(self.checks.values()), self.use).setFocus()
         self.resize(S["page-fit"] // 2, S["side-panel"] + S["card-min"])

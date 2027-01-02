@@ -14,12 +14,15 @@ TURNING = "◐◓◑◒"
 class WorkButton(QHBoxLayout):
     """``press`` is the button. It keeps one width, whatever it says."""
 
-    def __init__(self, text: str, on_click, busy: str = "") -> None:
+    def __init__(
+        self, text: str, on_click, busy: str = "", *, primary: bool = False
+    ) -> None:
         super().__init__()
         self.text, self.busy = text, busy
-        self.press: QPushButton = button(text, on_click)
+        self.press: QPushButton = button(text, on_click, primary=primary)
         self.addWidget(self.press)
         self._frame = 0
+        self._works = False
         self._turn = QTimer(self.press, interval=M["spinner-frame-ms"])
         self._turn.timeout.connect(self._next)
         self._over = QTimer(
@@ -45,8 +48,18 @@ class WorkButton(QHBoxLayout):
         self.press.setFixedHeight(field.sizeHint().height())
         return row(field, self)
 
-    def start(self) -> None:
+    def show(self, works: bool, text: str) -> None:
+        """For work whose end shows elsewhere: turn, or say these words."""
+        self.text = text
+        if works and not self._works:
+            self.start()
+        elif not works:
+            self.rest()
+
+    def start(self, busy: str = "") -> None:
+        self.busy = busy or self.busy
         self._over.stop()
+        self._works = True
         self._frame = -1
         self._next()
         self.press.setEnabled(False)
@@ -59,10 +72,12 @@ class WorkButton(QHBoxLayout):
         sign = TURNING[self._frame % len(TURNING)]
         self.press.setText(f"{sign} {self.busy}")
 
-    def end(self, ok: bool, done: str = "✓ Done") -> None:
+    def end(
+        self, ok: bool, done: str = "✓ Done", failed: str = "✕ Failed"
+    ) -> None:
         """Say how it ended, for a moment."""
         self.rest()
-        self.press.setText(done if ok else "✕ Failed")
+        self.press.setText(done if ok else failed)
         refresh_state(self.press, "pass" if ok else "fail")
         self._over.start()
 
@@ -70,6 +85,7 @@ class WorkButton(QHBoxLayout):
         """Its own words again. Cancelled work shows nothing else."""
         self._turn.stop()
         self._over.stop()
+        self._works = False
         self.press.setEnabled(True)
         self.press.setText(self.text)
         refresh_state(self.press, "")

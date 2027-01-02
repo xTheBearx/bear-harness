@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
     QProxyStyle,
@@ -132,10 +133,13 @@ class Options(QFrame):
         item = self._group.button(index)
         if item == self.focusProxy():
             return
-        if previous := self.focusProxy():
-            previous.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        previous = self.focusProxy()
         item.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setFocusProxy(item)
+        if previous:
+            if previous.hasFocus():
+                item.setFocus()
+            previous.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._animation.stop()
         if (
             animate
@@ -162,6 +166,9 @@ class _Style(QProxyStyle):
     def styleHint(self, hint, option=None, widget=None, returnData=None):
         if hint == QStyle.StyleHint.SH_ToolTip_WakeUpDelay:
             return M["tooltip-delay-ms"]
+        if hint == QStyle.StyleHint.SH_DialogButtonLayout:
+            # The one that acts, and then Cancel, on every computer.
+            return QDialogButtonBox.ButtonLayout.WinLayout.value
         if hint in (
             QStyle.StyleHint.SH_ComboBox_Popup,
             QStyle.StyleHint.SH_Menu_FadeOutOnHide,

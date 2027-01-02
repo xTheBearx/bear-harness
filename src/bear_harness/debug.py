@@ -13,7 +13,7 @@ from importlib.metadata import version as installed
 from pathlib import Path
 
 import PySide6
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWebEngineCore import qWebEngineChromiumVersion
 from PySide6.QtWidgets import (
     QApplication,
@@ -30,6 +30,8 @@ from .record import log
 from .sites import Site
 from .theme import M, S, button, code_font, label, panel, refresh_state, row
 from .ui import clean
+
+TOGETHER = 500  # ms in which notes are shown together
 
 
 @cache
@@ -79,6 +81,13 @@ def describe_site(site: Site) -> str:
     return log.tidy("\n".join([f"Website {site.name}", *out]))
 
 
+class _Ear(QObject):
+    """Takes word of a note to the window's thread. It outlives the pane, as a
+    note can come from any thread at any time."""
+
+    noted = Signal(str)
+
+
 class DebugPane(QWidget):
     describe_page = (
         Signal()
@@ -106,8 +115,12 @@ class DebugPane(QWidget):
         self.view.document().setDocumentMargin(S["gap-group"])
         self.view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self._layout()
-        self._timer = QTimer(self, interval=500)
+        self._ear = _Ear()
+        self._ear.noted.connect(self._soon)
+        self._hear = self._ear.noted.emit
+        self._timer = QTimer(self, singleShot=True, interval=TOGETHER)
         self._timer.timeout.connect(self._look)
+        self.view.selectionChanged.connect(self._soon)
 
     def _layout(self) -> None:
         hint = label(
@@ -141,15 +154,14 @@ class DebugPane(QWidget):
             Task().start(
                 lambda: (version(), platform.platform()), self._identified
             )
-        self._timer.start()
+        self._listen(True)
         self.refresh()
 
     def _identified(self, result, error: str) -> None:
         if not error:
             self._version, self._platform = result
         self._seen = -1
-        if self._timer.isActive():
-            self._look()
+        self._soon()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -167,7 +179,17 @@ class DebugPane(QWidget):
         )
 
     def stop(self) -> None:
-        self._timer.stop()
+        self._listen(False)
+
+    def _listen(self, wanted: bool) -> None:
+        log.heard = [hear for hear in log.heard if hear is not self._hear]
+        if wanted:
+            log.heard.append(self._hear)
+
+    def _soon(self, *_args) -> None:
+        """Notes that come close together are shown together."""
+        if self._hear in log.heard and not self._timer.isActive():
+            self._timer.start()
 
     def text(self) -> str:
         """The log, headed by what is needed to make sense of it."""

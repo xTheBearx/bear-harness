@@ -5,14 +5,12 @@ from __future__ import annotations
 import html
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
-from .debug import package_version
+from .frames import FileList
 from .record import log
 from .sites import site_names
-from .theme import S, app_icon
+from .theme import explain
 
 
 class WorkspaceMixin:
@@ -29,52 +27,13 @@ class WorkspaceMixin:
         self.assistant.ask.setFocus()
         self.commands.refresh()
 
-    def about(self) -> None:
-        box = QMessageBox(self)
-        box.setWindowTitle("About Bear Harness")
-        box.setIconPixmap(app_icon().pixmap(S["views-bar"], S["views-bar"]))
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText(f"Bear Harness {package_version()}")
-        box.setInformativeText(
-            "An FPGA code editor with an AI assistant.\n\n"
-            "Free software under the GNU GPL, version 3, without any "
-            "warranty.\n\n"
-            "Inter and JetBrains Mono NL use the SIL Open Font License."
-        )
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        box.open()
-
-    def help_dialog(self) -> None:
-        box = QMessageBox(self)
-        box.setWindowTitle("Using Bear Harness")
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText("Choose File → Open project… to start.")
-        box.setInformativeText(
-            "Use Ctrl+1 for Agents, Ctrl+2 for Code, Ctrl+3 for Browser, "
-            "Ctrl+4 for the debug log and Ctrl+5 for Git. "
-            "Press Ctrl+O to open a file in your project.\n\n"
-            "Choose a website in Browser, or press New website agent… in "
-            "Agents. Use Ctrl+Shift+L to write a request. "
-            "Review the files attached to it before pressing Enter. "
-            "The assistant sends project information to the site you choose."
-        )
-        box.addButton(QMessageBox.StandardButton.Close)
-        read = box.addButton(
-            "Open user guide", QMessageBox.ButtonRole.ActionRole
-        )
-        read.clicked.connect(
-            lambda: QDesktopServices.openUrl(
-                QUrl("https://github.com/xTheBearx/bear-harness#readme")
-            )
-        )
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        box.open()
-
     def _escape(self) -> None:
         if self._picking:
             self.backend.cancel_pick()
         elif self.git.active and self.git.filter.hasFocus():
             self.git.filter.clear()
+        elif self.tabs.page() is self.help:
+            self.help.clear_search() or self.close_help()
         elif self.tabs.page() is self.agents:
             self.agents.clear_filter()
         elif self.editor.find_bar.isAncestorOf(QApplication.focusWidget()):
@@ -109,7 +68,7 @@ class WorkspaceMixin:
             return
         current = self.panes.currentWidget()
         special = current in (self.agents, self.debug, self.git)
-        pages = [current] if special else current.pages()
+        pages = [current] if special else self._beside(current)
         for i, page in enumerate(self.tabs.pages()):
             self.tabs.setTabVisible(i, page in pages)
         single_blank = (
@@ -120,6 +79,13 @@ class WorkspaceMixin:
         self.tab_row.setVisible(not special and not single_blank)
         self.commands.refresh()
         self.views._icons()
+
+    def _beside(self, current) -> list:
+        """The tabs of a view. Help stands beside the open files."""
+        if current is self.browser:
+            return current.pages()
+        there = self.help in self.tabs.pages()
+        return [*self.editor.pages(), *[self.help] * there]
 
     def show_code(self) -> None:
         self.tabs.choose(self.tabs.latest(self.editor.pages()))
@@ -174,26 +140,26 @@ class WorkspaceMixin:
         self.assistant.add_problem(message, False)
 
     def _show_place(self) -> None:
-        self.zoom.setVisible(
-            self.panes.currentWidget() is self.editor
-            and bool(self.editor.view())
-        )
+        code = self.panes.currentWidget() is self.editor
+        self.zoom.setVisible(code and bool(self.editor.view()))
         self.zoom.setText(f"{self.editor.zoom_percent} %")
-        if self.panes.currentWidget() is self.git:
-            status = self.git.status
-            self.place.setText(
-                f"{status['ahead']} ahead  ·  {status['behind']} behind"
-                if status.get("upstream")
-                else "Git"
-            )
-            return
-        editor = self.editor.current()
-        if self.panes.currentWidget() is not self.editor or not editor:
-            self.place.setText("")
-            return
+        place = self._place_in_git() if self.git.active else ""
+        if code and (editor := self.editor.current()):
+            place = self._place_in_file(editor)
+        self.place.setText(place)
+        self.place.setVisible(bool(place))
+
+    def _place_in_git(self) -> str:
+        status = self.git.status
+        if not status.get("upstream"):
+            return "Git"
+        return f"{status['ahead']} ahead  ·  {status['behind']} behind"
+
+    @staticmethod
+    def _place_in_file(editor) -> str:
         cursor = editor.textCursor()
         ending = "CRLF" if editor.newline == "\r\n" else "LF"
-        self.place.setText(
+        return (
             f"Ln {cursor.blockNumber() + 1}, Col "
             f"{cursor.positionInBlock() + 1}     "
             f"{editor.language.name}     {editor.encoding.upper()}     {ending}"
@@ -214,14 +180,12 @@ class WorkspaceMixin:
         projects.setCurrentIndex(
             projects.findText(str(self.project)) if self.project else -1
         )
-        projects.setToolTip(html.escape(str(self.project or "")))
+        explain(projects, html.escape(str(self.project or "")))
 
     def browse_project(self) -> None:
         start = str(self.project or Path.home())
-        dialog = QFileDialog(self, "Open project", start)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog = FileList(self, "Open project", start)
         dialog.setFileMode(QFileDialog.FileMode.Directory)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
         dialog.setOption(QFileDialog.Option.ShowDirsOnly)
         dialog.fileSelected.connect(
             lambda folder: self.switch_project(Path(folder))

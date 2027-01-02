@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .ui import AT_WORK
+
 
 class AgentCommands:
     """Commands about the agent in front, whatever view is shown."""
@@ -75,14 +77,26 @@ class AgentCommands:
     def _close_chat(self):
         self.host.close_chat(self.host._chat)
 
-    def _agent_state(self, w, actions):
+    def _agent_state(self, w):
         agent = w._chat and w._chat.agent
-        api = bool(agent and agent.api)
-        actions["agent-settings"].setEnabled(bool(agent))
-        actions["agent-hand"].setEnabled(bool(agent and w.site))
-        actions["agent-page"].setEnabled(
-            w.site is not None and not w.site.pageless
-        )
-        actions["agent-api"].setEnabled(api and not w._busy)
-        actions["agent-close"].setEnabled(not w._busy)
-        actions["agent-remove"].setEnabled(bool(agent and agent.kept))
+        named, site = bool(agent), w.site
+        nobody = "Choose an agent first."
+        page = site is not None and not site.pageless
+        api = named and bool(agent.api)
+        for key, able, why in (
+            ("agent-settings", named, nobody),
+            ("agent-hand", named and bool(site), nobody),
+            ("agent-page", page, "This agent has no page." if site else nobody),
+            (
+                "agent-api",
+                api and not w._busy,
+                AT_WORK if api else "This is not an API agent.",
+            ),
+            ("agent-close", not w._busy, AT_WORK),
+            (
+                "agent-remove",
+                named and agent.kept,
+                "It is not saved, so there is nothing to remove.",
+            ),
+        ):
+            self.can(key, bool(able), why)

@@ -218,6 +218,22 @@ def label(
     return out
 
 
+def explain(control, text: str) -> None:
+    """Its tooltip, for as long as it can be used."""
+    control.setProperty("ownTip", text)
+    if control.isEnabled():
+        control.setToolTip(text)
+
+
+def allow(control, ok: bool, why: str) -> None:
+    """Let a control be used, or grey it and say why in its tooltip."""
+    own = control.property("ownTip")
+    if own is None:
+        explain(control, own := control.toolTip())
+    control.setEnabled(ok)
+    control.setToolTip(own if ok else why)
+
+
 def group_heading(text: str) -> QLabel:
     """Names a group in a dialog. Only the names of panels are in capitals."""
     out = label(text, heading=True)
@@ -402,23 +418,27 @@ class Combo(QComboBox):
         option.currentText = self._display()
         painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(
-            QPen(
-                QColor(C["muted" if self.isEnabled() else "disabled"]),
-                S["icon-line"],
-            )
-        )
-        x, y = self.width() - S["list-row"] / 2, self.height() / 2
-        painter.drawPolyline(
-            QPolygonF(
-                [
-                    QPointF(x - 4, y - 2),
-                    QPointF(x, y + 2),
-                    QPointF(x + 4, y - 2),
-                ]
-            )
-        )
+        _chevron(self, painter)
+
+
+class TypedCombo(QComboBox):
+    """A field to type in, with what there is to choose from."""
+
+    def __init__(self) -> None:
+        super().__init__(editable=True)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        _chevron(self, QPainter(self))
+
+
+def _chevron(combo: QComboBox, painter: QPainter) -> None:
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color = QColor(C["muted" if combo.isEnabled() else "disabled"])
+    painter.setPen(QPen(color, S["icon-line"]))
+    x, y = combo.width() - S["list-row"] / 2, combo.height() / 2
+    points = ((x - 4, y - 2), (x, y + 2), (x + 4, y - 2))
+    painter.drawPolyline(QPolygonF([QPointF(*point) for point in points]))
 
 
 def badge(suffix: str, language: str) -> QIcon:

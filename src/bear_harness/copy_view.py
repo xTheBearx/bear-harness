@@ -18,10 +18,12 @@ from .copy_merge import CLASH, Answer, Item
 from .copy_settle import SettleClash
 from .copy_shelf import CopyInfo
 from .editor_views import DiffView
+from .frames import Notice
 from .message_card import clock
 from .theme import (
     Combo,
     S,
+    allow,
     button,
     elided,
     label,
@@ -80,7 +82,7 @@ class CopyHead(QWidget):
 
     def show_info(self, info: CopyInfo | None) -> None:
         self.info = info
-        self.folder.setEnabled(bool(info))
+        allow(self.folder, bool(info), "There is no copy to open.")
         size = f", {shown_size(info.size)}" if info and info.size else ""
         self.facts.setText(f"Made {clock(info.made)}{size}" if info else "")
         self.facts.setToolTip(str(info.folder) if info else "")
@@ -164,10 +166,9 @@ def ask_to_throw(parent: QWidget, info: CopyInfo, then) -> None:
     """Ask before a copy goes. ``then`` is called with the names of the files
     that the user saw here."""
     names = info.changed
-    box = QMessageBox(parent)
-    box.setWindowTitle("Throw copy away")
-    box.setTextFormat(Qt.TextFormat.PlainText)
-    box.setText(f"Throw away the copy of {info.agent}?")
+    box = Notice(
+        parent, "Throw copy away", f"Throw away the copy of {info.agent}?"
+    )
     box.setInformativeText(
         f"{lost(names)}\n\nResults that Git ignores, and commits that were "
         "made in the copy, go too. The project itself stays as it is."

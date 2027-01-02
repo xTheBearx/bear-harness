@@ -24,7 +24,18 @@ from .roles import role_problem
 from .send_switch import SendSwitch, send_note
 from .sites import Site, SiteError, load_site, site_names
 from .team import free_name
-from .theme import Combo, Dot, S, button, label, refresh_state, row, wrapped
+from .theme import (
+    Combo,
+    Dot,
+    S,
+    allow,
+    button,
+    group_heading,
+    label,
+    refresh_state,
+    row,
+    wrapped,
+)
 
 OTHER = "Another website…"
 STEPS = ("Website", "Sign in", "Check the page", "Test message")
@@ -124,7 +135,7 @@ class WebsiteForm(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(S["gap"])
         column.addLayout(self.form)
-        column.addWidget(label("Who presses send", strong=True))
+        column.addWidget(group_heading("Who presses send"))
         column.addWidget(self.sender)
         column.addWidget(self.note)
         column.addWidget(self.careful)
@@ -289,7 +300,11 @@ class PartsForm(QWidget):
     def show_picking(self, picking: str) -> None:
         for part, (_, _, pick) in self.parts.items():
             pick.setText("Cancel" if part == picking else "Pick")
-            pick.setEnabled(not picking or part == picking)
+            allow(
+                pick,
+                not picking or part == picking,
+                "Finish the pick that is open, or press Cancel.",
+            )
 
 
 class TrialForm(QWidget):

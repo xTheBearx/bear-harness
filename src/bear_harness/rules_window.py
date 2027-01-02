@@ -11,9 +11,9 @@ from PySide6.QtWidgets import (
 )
 
 from .api_fields import LimitField
-from .page_window import Framed
+from .frames import Framed
 from .rules import KEPT_DAYS, Rules
-from .theme import S, button, label, refresh_state, wrapped
+from .theme import S, button, group_heading, label, refresh_state, wrapped
 
 ALWAYS = {
     "ask_git": "Git push and other Git writes",
@@ -86,12 +86,12 @@ class RulesWindow(Framed):
             "never ends."
         )
         for part in (
-            label("Messages", strong=True),
+            group_heading("Messages"),
             talk,
             self._limits(),
-            label("Always comes to you, even under a lead", strong=True),
+            group_heading("Always comes to you, even under a lead"),
             *self.always.values(),
-            label("What is saved", strong=True),
+            group_heading("What is saved"),
             self.save,
             self.about,
             self.problem,
@@ -121,7 +121,7 @@ class RulesWindow(Framed):
             )
         ):
             if not field:
-                grid.addWidget(label("Money", strong=True), line, 0)
+                grid.addWidget(group_heading("Money"), line, 0)
                 grid.setRowMinimumHeight(line, S["rail"])
                 continue
             field.setFixedWidth(S["card-min"] + S["rail"])

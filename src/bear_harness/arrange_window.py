@@ -18,9 +18,9 @@ from PySide6.QtWidgets import (
 )
 
 from .agent_place import powers
+from .frames import Framed
 from .hierarchy import RIGHTS, Place, Tree
-from .page_window import Framed
-from .theme import Combo, S, button, elided, label, wrapped
+from .theme import Combo, S, button, elided, group_heading, wrapped
 
 YOU = "You"
 
@@ -166,7 +166,7 @@ class ArrangeWindow(Framed):
         column = QVBoxLayout(self.leads)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(S["gap"])
-        column.addWidget(label("For the agents under it, it may", strong=True))
+        column.addWidget(group_heading("For the agents under it, it may"))
         for check in self.checks.values():
             column.addWidget(check)
         form = QFormLayout()

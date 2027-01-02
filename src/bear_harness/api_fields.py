@@ -133,6 +133,7 @@ class ModelField(QWidget):
         for field in (self.list, self.typed):
             field.setAccessibleName("Model")
         self.later = label("Shown after the check", dim=True)
+        self.later.setMinimumHeight(self.typed.sizeHint().height())
         self.price_in, self.price_out = self._price(), self._price()
         self.price_in.setAccessibleName("Price for reading")
         self.price_out.setAccessibleName("Price for answers")

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .debug import package_version
 from .navigation import Commands, Views
 from .theme import Dot, Elided, S, button, label, panel, row
 
@@ -22,7 +23,7 @@ class WindowLayoutMixin:
 
     def _build(self) -> None:
         self.plus = QToolButton(
-            objectName="close", text="+", toolTip="Add a window"
+            objectName="close", text="+", toolTip="Add a tab"
         )
         self.plus.setAccessibleName("Add a tab")
         self.plus.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -50,6 +51,7 @@ class WindowLayoutMixin:
             self.waiting,
             self.place,
             self.zoom,
+            self.version,
             margins=(S["gap-group"], 0, S["gap-group"], 0),
         )
         line.setStretch(1, 1)
@@ -70,6 +72,8 @@ class WindowLayoutMixin:
             toolTip="Reset zoom (Ctrl+0)", accessibleName="Reset zoom"
         )
         self.zoom.clicked.connect(lambda: self.editor.zoom_by(0))
+        self.version = label(f"v{package_version()}", dim=True)
+        self.version.setToolTip("The version of Bear Harness")
         self.commands = Commands(self)
         self.setMenuBar(self.commands)
         self.views = Views(self.commands)
@@ -102,6 +106,7 @@ class WindowLayoutMixin:
         self.panes.addWidget(self.browser)
         self.debug.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.panes.addWidget(self.debug)
+        self.panes.addWidget(self.help)
         self.panes.addWidget(self.git)
         self.panes.addWidget(self.agents)
         left = QWidget(objectName="centre")

@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QMessageBox
 
+from .frames import Notice
 from .git_actions import ROW_ACTIONS, SECTIONS
 from .git_api import Repository
 from .git_commands import GitCommands
@@ -272,10 +273,7 @@ class GitPane(GitLayout, GitCommands, GitJobs):
         return True
 
     def _discard(self, text):
-        box = QMessageBox(self)
-        box.setWindowTitle("Discard Git edits?")
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText(text)
+        box = Notice(self, "Discard Git edits", text)
         discard = box.addButton(
             "Discard edits", QMessageBox.ButtonRole.DestructiveRole
         )

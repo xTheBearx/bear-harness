@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
 from .plain_table import PlainTable
 from .task_desk import LONGEST_TASK
 from .task_store import TASK_STATES, Task
-from .theme import C, S, button, label, row
+from .theme import C, S, allow, button, label, row
 
 COLUMNS = {"No.": 44, "Task": 0, "State": 90, "Agent": 100}
 LOOKS = {
@@ -109,13 +109,19 @@ class TasksPane(QWidget):
 
     def _show_buttons(self) -> None:
         task = self.tasks.get(self.current)
-        self.add.setEnabled(bool(self.new.text().strip()))
-        self.start.setEnabled(
-            any(t.state == "free" for t in self.tasks.values())
+        allow(self.add, bool(self.new.text().strip()), "Write the task first.")
+        allow(
+            self.start,
+            any(t.state == "free" for t in self.tasks.values()),
+            "No task is free.",
         )
-        self.free.setEnabled(bool(task and task.state != "free"))
-        self.done.setEnabled(bool(task and task.state != "done"))
-        self.remove.setEnabled(bool(task))
+        for control, state, already in (
+            (self.free, "free", "It is free already."),
+            (self.done, "done", "It is done already."),
+            (self.remove, "", ""),
+        ):
+            able = bool(task and task.state != state)
+            allow(control, able, already if task else "Choose a task first.")
 
     def _choose(self, number: int) -> None:
         self.table.current = number

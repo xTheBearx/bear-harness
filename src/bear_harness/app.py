@@ -28,20 +28,24 @@ def browser_flags() -> str:
 
 
 def show_crash(kind, value, trace) -> None:
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QMessageBox
-
+    from .diagnostics import diagnostics
+    from .frames import Notice
     from .record import note
+
+    diagnostics.failed(kind, trace)
 
     traceback.print_exception(kind, value, trace)
     note(
         "error", "".join(traceback.format_tb(trace)) + kind.__name__, str(value)
     )
-    box = QMessageBox(
-        QMessageBox.Icon.Critical, "Bear Harness", f"{kind.__name__}: {value}"
+    text = (
+        "✕ Something went wrong in Bear Harness. Save your files, and start it "
+        "again if it behaves oddly."
     )
-    box.setTextFormat(Qt.TextFormat.PlainText)
+    box = Notice(None, "Unexpected problem", text)
+    box.setInformativeText(f"{kind.__name__}: {value}")
     box.setDetailedText("".join(traceback.format_exception(kind, value, trace)))
+    box.addButton(box.StandardButton.Close)
     box.exec()
 
 
@@ -69,9 +73,16 @@ def main() -> None:
     print("Launching Bear Harness...", flush=True)
 
     _configure_desktop()
+    sys.exit(_run(args.project))
+
+
+def _run(project: Path | None) -> int:
     from PySide6.QtWidgets import QApplication
 
+    from .debug import package_version
+    from .diagnostics import diagnostics
     from .preferences import theme_mode
+    from .record import log
     from .theme import app_icon, apply
     from .window import MainWindow
 
@@ -80,11 +91,14 @@ def main() -> None:
     app.setWindowIcon(app_icon())
     apply(app, theme_mode())
     sys.excepthook = show_crash
-    window = MainWindow(args.project)
+    diagnostics.begin(package_version())
+    log.heard.append(diagnostics.did)
+    window = MainWindow(project)
     window.show()
     code = app.exec()
     # Finish background cleanup after the window has disappeared.
     window.backend.close()
     window.backend.wait_closed()
     del window
-    sys.exit(code)
+    diagnostics.end()
+    return code

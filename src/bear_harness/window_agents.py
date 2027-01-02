@@ -10,6 +10,7 @@ from .agent_setup import SetupWindow
 from .agent_table import Row
 from .browser_pane import AwayTab
 from .driver import WindowDriver
+from .frames import Notice
 from .page_window import PageWindow
 from .roles import listed
 from .send_switch import WHO
@@ -22,6 +23,8 @@ from .team import (
     load_team,
     save_team,
 )
+from .theme import allow
+from .ui import AT_WORK
 from .webview import WebTab
 from .window_api import cost_today
 
@@ -212,9 +215,7 @@ class AgentsMixin:
 
     def remove_agent(self, agent: AgentProfile | None = None) -> None:
         agent = agent or self._chat.agent
-        box = QMessageBox(self)
-        box.setWindowTitle("Remove agent")
-        box.setText(f"Remove {agent.name}?")
+        box = Notice(self, "Remove agent", f"Remove {agent.name}?")
         box.setInformativeText(
             "Its name, its task and what was saved of its conversations and "
             "messages are lost. "
@@ -246,7 +247,7 @@ class AgentsMixin:
         self._show_agents_state()
 
     def _agent_menu(self, key: Page | AgentProfile, place: QPoint) -> None:
-        menu = QMenu(self)
+        menu = QMenu(self, toolTipsVisible=True)
         menu.aboutToHide.connect(menu.deleteLater)
         agent = key if isinstance(key, AgentProfile) else key.agent
         if agent is key:
@@ -272,9 +273,9 @@ class AgentsMixin:
         busy, site = page.conversation.busy, self.site_of(page)
         show = menu.addAction("Show page", lambda: self.show_page(page))
         show.setVisible(not page.agent.pageless)
-        show.setEnabled(site is not None)
+        allow(show, site is not None, "Choose a website for it first.")
         stop = menu.addAction("Stop", lambda: self.backend.stop(page.driver))
-        stop.setEnabled(busy)
+        allow(stop, busy, "No request is running.")
         if site and not site.pageless and site.open_in != "copy":
             menu.addSeparator()
             for submit, who in WHO.items():
@@ -287,7 +288,7 @@ class AgentsMixin:
                 one.setChecked(site.submit == submit)
             menu.addSeparator()
         close = menu.addAction("Close chat", lambda: self.close_chat(page))
-        close.setEnabled(not busy)
+        allow(close, not busy, AT_WORK)
 
     # --- pages in windows of their own ----------------------------------------
 

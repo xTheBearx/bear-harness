@@ -52,10 +52,10 @@ decision or operation with its own tests. Keep the public entry points stable.
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
   Its `window_layout`, `window_tabs`, `window_sites`, `window_agents`,
   `window_chats`, `window_mail`, `window_leads`, `window_settings`,
-  `window_team`, `window_memory` and `window_turn` modules handle signal wiring, navigation,
+  `window_team`, `window_memory`, `window_help` and `window_turn` modules handle signal wiring, navigation,
   chat selection, agents, the state of every chat, messages between agents,
   leads, the settings of an agent, work of several agents, agents that forgot their chat and in-flight
-  requests.
+  requests, and the Help menu.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - Every browser tab has an [agent](src/bear_harness/team.py), and those with a
@@ -133,6 +133,21 @@ decision or operation with its own tests. Keep the public entry points stable.
   [The judge](src/bear_harness/outside_judge.py) turns what they ask for into
   the same kinds of `Ask`, with `user` for all that it cannot read. Never read
   or ask for their sign-in, and say in `CONTROL` what cannot be stopped.
+- Give every window that the program draws
+  [the one frame](src/bear_harness/frames.py) of Bear Design: `Framed` for a
+  window of your own, `Notice` for a question, `Prompt` to ask for one thing
+  and `FileList` for files. Do not use Qt's own dialogs elsewhere; a test
+  looks for that. Grey a control with `allow`, or a menu command with `can` in
+  [the command state](src/bear_harness/command_state.py), and say why.
+- [The help tab](src/bear_harness/help_view.py) shows `docs/HELP.md`, which is
+  built into the wheel. Each `##` is a topic. Change *All keys* there with any
+  key you add or change, or a test fails.
+- [The diagnostics](src/bear_harness/diagnostics.py) hear only the kind of
+  each note in the debug log. Keep it so, and never pass them a name, an
+  address or the words of an error. [Updates](src/bear_harness/updates.py) are
+  looked for on GitHub, and only when the user asks. There is no setup or
+  package yet, so nothing is installed. With the first release that has one,
+  add that, checked against its `SHA256SUMS`.
 - Show work in the button that started it with
   [a work button](src/bear_harness/work_button.py). It turns ◐, says how the
   work ended for two seconds and keeps its width. Name groups in a dialog with
@@ -282,7 +297,8 @@ uv build
 ```
 
 Hatchling builds the source archive and wheel in `dist/`. The wheel includes
-the fonts, licenses, icons, stylesheet, design tokens and browser script.
+the fonts, licenses, icons, stylesheet, design tokens, browser script and the
+help text.
 
 ## Installing without uv
 

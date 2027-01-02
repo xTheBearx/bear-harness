@@ -29,6 +29,7 @@ from .sites import SiteError
 from .theme import (
     M,
     S,
+    allow,
     button,
     elided,
     panel,
@@ -36,6 +37,8 @@ from .theme import (
     row,
     wrapped,
 )
+from .ui import AT_WORK
+from .work_button import WorkButton
 
 SURE = 2  # times in a row that the box has to be there, as pages can move on
 
@@ -70,7 +73,7 @@ class SetupWindow(CloserLook, PageWindow):
         self.state = elided()
         self.blank = wrapped("The website opens here in the next step.")
         self.blank.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        right = QWidget(objectName="centre")
+        right = QWidget()
         column = QVBoxLayout(right)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -113,7 +116,8 @@ class SetupWindow(CloserLook, PageWindow):
         self.skip = button("Skip the test", self._finish)
         self.skip.setToolTip("Use this agent without trying it first")
         self.back = button("Back", self._go_back)
-        self.go = button("Next", self._go_on, primary=True)
+        self.going = WorkButton("Next", self._go_on, "Waiting…", primary=True)
+        self.go = self.going.press
         self.go.setDefault(True)
         self.cancel = button("Cancel", self.reject)
         self.cancel.setToolTip(
@@ -124,7 +128,7 @@ class SetupWindow(CloserLook, PageWindow):
             self.more,
             self.skip,
             self.back,
-            self.go,
+            self.going,
             self.cancel,
         )
 
@@ -146,33 +150,37 @@ class SetupWindow(CloserLook, PageWindow):
         self.forms.setCurrentIndex(self.step)
         running, last = self.test == "run", self.step == len(STEPS) - 1
         self.more.setVisible(self.ready and self.step == 1)
-        self.more.setEnabled(not self.at_work)
+        allow(self.more, not self.at_work, AT_WORK)
         self.skip.setVisible(last and not self.ready)
         self.back.setVisible(self.step > 2 * self.saved and not self.ready)
         self.cancel.setVisible(not self.ready)
         self.cancel.setText("Close" if self.saved else "Cancel")
         for control in (self.skip, self.back):
-            control.setEnabled(not running)
+            allow(control, not running, "Wait for the answer to the test.")
         self._show_go(running, last)
 
-    def _go_text(self, running: bool, last: bool) -> str:
+    def _go_text(self, last: bool) -> str:
         if self.ready:
             return "Finish"
         if not last:
             return "Next"
         if self.test == "bad":
             return "Send it again"
-        return "◐ Waiting…" if running else "Send the test"
+        return "Send the test"
 
     def _show_go(self, running: bool, last: bool) -> None:
-        self.go.setText(self._go_text(running, last))
-        refresh_state(self.go, "busy" if running else "")
+        self.going.show(running, self._go_text(last))
         found = self.report.get("input") == "found"
         waits = self.step > 0 and not found and not self.ready
         at_work = self.at_work and not self.ready
-        self.go.setEnabled(not (running or waits or at_work))
-        tip = "This goes on once the message box is there." if waits else ""
-        self.go.setToolTip(tip)
+        why = (
+            "This goes on once the message box is there."
+            if waits
+            else "Wait for the answer to the test."
+            if running
+            else AT_WORK
+        )
+        allow(self.go, not (running or waits or at_work), why)
 
     def _go_back(self) -> None:
         self.step -= 1

@@ -87,6 +87,7 @@ class SettingsMixin:
         about.stands.show_place(agent.name, self.agent_tree())
         about.copy.setEnabled(bool(agent.site or agent.pageless))
         busy = bool(page and page.conversation.busy)
+        about.api.show_busy(busy)
         about.outside.show_busy(busy)
         about.copy.show_copy(agent, self.copies.get(agent.copy_id), busy)
 

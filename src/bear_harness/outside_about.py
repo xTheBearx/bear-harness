@@ -6,7 +6,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFormLayout, QVBoxLayout, QWidget
 
 from .outside_service import CONTROL
-from .theme import S, button, elided, row, wrapped
+from .theme import S, allow, button, elided, row, wrapped
+from .ui import AT_WORK
 
 PLAN = "on its plan"
 SILENT = "not measured"  # most programs do not say what they cost
@@ -31,6 +32,9 @@ class OutsideFacts(QWidget):
         self.command.show_code()
         self.model, self.talk, self.cost = elided(), elided(), elided()
         self.change = button("Change program…", self.changed.emit)
+        self.change.setToolTip(
+            "Another kind of program starts a new conversation"
+        )
         self.control, self.note = wrapped(), wrapped()
         self.form = QFormLayout()
         self.form.setSpacing(S["gap"])
@@ -51,12 +55,7 @@ class OutsideFacts(QWidget):
         whole.addWidget(self.control)
 
     def show_busy(self, busy: bool) -> None:
-        self.change.setEnabled(not busy)
-        self.change.setToolTip(
-            "It is at work. Press Stop first."
-            if busy
-            else "Another kind of program starts a new conversation"
-        )
+        allow(self.change, not busy, AT_WORK)
 
     def show_agent(self, agent, cost: str) -> None:
         """``agent`` is an AgentProfile."""

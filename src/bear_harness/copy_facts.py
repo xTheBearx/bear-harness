@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget
 
 from .copy_shelf import CopyInfo
 from .team import AgentProfile
-from .theme import S, button, label, row, wrapped
+from .theme import S, button, group_heading, label, row, wrapped
 
 OWN_COPY = "Work in its own copy of the project"
 SHARED = (
@@ -43,7 +43,7 @@ class CopyFacts(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(S["gap"])
-        column.addWidget(label("Where it works", strong=True))
+        column.addWidget(group_heading("Where it works"))
         column.addWidget(self.own)
         column.addWidget(self.note)
         column.addLayout(row(self.look, self.count, None))

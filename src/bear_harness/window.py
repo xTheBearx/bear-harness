@@ -19,7 +19,9 @@ from .browser_pane import BrowserPane as BrowserPane
 from .browser_pane import PageBar as PageBar
 from .debug import DebugPane
 from .editor import EditorPane, FileEditor
+from .frames import Notice
 from .git_view import GitPane
+from .help_view import HelpView
 from .preferences import settings
 from .sites import Site
 from .tabs import Tabs
@@ -29,6 +31,7 @@ from .window_agents import AgentsMixin
 from .window_api import ApiMixin
 from .window_chats import ChatsMixin
 from .window_copies import CopiesMixin
+from .window_help import HelpMixin
 from .window_layout import WindowLayoutMixin
 from .window_leads import LeadsMixin
 from .window_mail import MailMixin
@@ -59,6 +62,7 @@ class MainWindow(
     PickMixin,
     SetupMixin,
     SettingsMixin,
+    HelpMixin,
     ChatsMixin,
     TurnMixin,
     QMainWindow,
@@ -83,15 +87,18 @@ class MainWindow(
         self.editor = EditorPane(self.tabs)
         self.browser = BrowserPane(self.tabs)
         self.debug = DebugPane(self.known.values)
+        self.help = HelpView()
         self.assistant = AssistantPanel()
         self.git = GitPane(self)
         self.agents = AgentsPane()
+        self._normal_assistant = True
+        self._start(project)
+
+    def _start(self, project: Path | None) -> None:
         self._load_team()
         self._start_mail()
-        self._normal_assistant = True
         self._build()
         self._connect()
-
         self._restore(project)
 
     def _restore(self, project: Path | None) -> None:
@@ -180,10 +187,11 @@ class MainWindow(
         return True
 
     def _discard_edits(self, editor: FileEditor) -> bool:
-        box = QMessageBox(self)
-        box.setWindowTitle("Bear Harness")
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText(f"You have unsaved changes in {editor.path.name}.")
+        box = Notice(
+            self,
+            "Unsaved changes",
+            f"You have unsaved changes in {editor.path.name}.",
+        )
         box.setInformativeText("Allowing this change discards them.")
         discard = box.addButton(
             "Discard mine and allow", QMessageBox.ButtonRole.DestructiveRole
@@ -220,6 +228,7 @@ class MainWindow(
             window.dismiss()
         self._closing = True
         self.git.shutdown()
+        self.debug.stop()
         self.editor.finish_recovery()
         self.editor.cancel_opens()
         self.saved.setValue(
@@ -234,6 +243,7 @@ class MainWindow(
         self.saved.sync()
         self.backend.close()
         self.tabs.blockSignals(True)
+        self.browser.close_popups()
         for page in self.browser.pages():
             self.browser.remove(page)
         self.browser.profiles.dispose()
@@ -248,6 +258,7 @@ class MainWindow(
                 self.editor,
                 self.browser,
                 self.debug,
+                self.help,
                 self.git,
             )
             if w is not current

@@ -19,7 +19,7 @@ from .decision_card import DecisionsPane
 from .messages_view import MessagesPane
 from .rooms_view import RoomsPane
 from .sites import Site
-from .theme import Options, S, button, elided, label, row
+from .theme import Options, S, allow, button, elided, label, row
 
 
 class Need(QFrame):
@@ -173,7 +173,11 @@ class AgentsPane(QWidget):
         """Show the agents or the messages between them."""
         self.lists.setCurrentIndex(index)
         self.figures.setVisible(index == 0)
-        self.filter.setEnabled(self.lists.currentWidget() is not self.rooms)
+        allow(
+            self.filter,
+            self.lists.currentWidget() is not self.rooms,
+            "Rooms have nothing to filter.",
+        )
 
     def show_rows(self, rows: list[Row], current: object) -> None:
         self.rows, self.table.current = rows, current

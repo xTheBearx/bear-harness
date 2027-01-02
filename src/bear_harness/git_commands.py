@@ -19,6 +19,13 @@ from .git_actions import (
     command_states,
 )
 from .git_dialogs import DialogContext, GitDialog, prompt, show_output
+from .theme import allow
+
+OPEN = "Open Git first."
+ALWAYS = {  # these do not depend on the repository
+    "cancel": "Git is not running.",
+    "output": DISABLED["output"],
+}
 
 
 class GitCommands:
@@ -31,6 +38,7 @@ class GitCommands:
         menu.addSeparator()
         for name, commands in GROUPS.items():
             child = menu.addMenu(name)
+            child.setToolTipsVisible(True)
             if name in SECTIONS:
                 show = self.actions[name.lower()]
                 show.setText(f"Show {name.lower()}")
@@ -49,7 +57,7 @@ class GitCommands:
             return
         if not item.isSelected():
             self.tree.setCurrentItem(item)
-        menu = QMenu(self)
+        menu = QMenu(self, toolTipsVisible=True)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         for key in GROUPS[self.mode.title()]:
             menu.addAction(self.actions[key])
@@ -88,8 +96,9 @@ class GitCommands:
 
     def _update_controls(self, state):
         operation = self.status.get("operation")
+        why = state.reason() or OPEN
         for control in (self.sections, self.tree, self.filter):
-            control.setEnabled(state.browsing)
+            allow(control, state.browsing, why)
         self.message.setEnabled(not self.writing)
         self.amend.setEnabled(
             bool(self.status.get("head")) and not operation and not self.writing
@@ -99,6 +108,9 @@ class GitCommands:
         self.clone_button.setVisible(state.can_init)
         self.open_button.setEnabled(not self.writing and not state.host_busy)
         if self.menu:
+            self.resolve_menu.menuAction().setToolTip(
+                "Select a file with a conflict in Git first."
+            )
             self.resolve_menu.setEnabled(
                 self.detail.currentWidget() is self.conflict and state.available
             )
@@ -121,14 +133,17 @@ class GitCommands:
             )
 
     def _update_tips(self, reason):
-        for key, (control, _) in self._buttons.items():
-            if self.actions[key].isEnabled():
-                tip = TITLES[key] + (
-                    f" ({SHORTCUTS[key]})" if key in SHORTCUTS else ""
-                )
+        for key, action in self.actions.items():
+            tip = TITLES[key]
+            if action.isEnabled():
+                action.setToolTip("")  # a menu shows its keys already
+                if key in SHORTCUTS:
+                    tip += f" ({SHORTCUTS[key]})"
             else:
-                tip = reason or DISABLED.get(key, TITLES[key])
-            control.setToolTip(tip)
+                tip = ALWAYS.get(key) or reason or DISABLED.get(key, OPEN)
+                action.setToolTip(tip)
+            if key in self._buttons:
+                self._buttons[key][0].setToolTip(tip)
 
     def dispatch(self, key):
         if key == "cancel":

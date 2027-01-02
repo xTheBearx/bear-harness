@@ -13,6 +13,7 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +50,8 @@ class Log:
         )  # apart, as some write all the time
         self.changes = 0
         self.project = ""
+        # Told the kind of each note, and no more, on the thread it is made.
+        self.heard: list[Callable[[str], object]] = []
 
     def note(self, kind: str, text: str, private: str = "") -> None:
         """Add a line. Anything that the user, the AI or a file says must go in
@@ -67,6 +70,8 @@ class Log:
             else:
                 events.append(event)
             self.changes += 1
+        for hear in list(self.heard):
+            hear(kind)
 
     def website(self, text: str) -> None:
         """Add what a website wrote in its console. It can hold anything."""

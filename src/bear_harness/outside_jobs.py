@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from .latest import Latest
 from .outside_acp import AcpTalk
 from .outside_claude import NOT_SIGNED_IN
 from .outside_process import (
@@ -128,24 +129,10 @@ class OutsideJobs(QObject):
 
     def __init__(self, backend) -> None:
         super().__init__()
-        self.backend = backend
-        self._work: asyncio.Task | None = None  # only for the backend thread
+        self._latest = Latest(backend)
+        self.stop = self._latest.stop  # nobody waits for the answer any more
 
     def check(self, setup: OutsideSetup) -> None:
-        self.backend.submit(self._look(setup))
-
-    def stop(self) -> None:
-        """Nobody waits for the answer any more."""
-        self.backend.submit(self._cancel())
-
-    async def _look(self, setup: OutsideSetup) -> None:
-        await self._cancel()
-        self._work = asyncio.create_task(look(setup))
-        await asyncio.wait({self._work})
-        if not self._work.cancelled():
-            self.checked.emit(setup, self._work.result())
-
-    async def _cancel(self) -> None:
-        if self._work:
-            self._work.cancel()
-            await asyncio.wait({self._work})
+        self._latest.start(
+            look(setup), lambda found: self.checked.emit(setup, found)
+        )

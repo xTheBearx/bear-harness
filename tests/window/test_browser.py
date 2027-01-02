@@ -287,12 +287,12 @@ def _install_badge(card_site, monkeypatch):
         return profile
 
     def choose(*args):
-        names = args[3]  # QInputDialog.getItem choices
+        names = args[1]
         asked.append(names)
-        return names[0], answers.pop(0)
+        return names[0] if answers.pop(0) else None
 
     monkeypatch.setattr(webview.Profiles, "get", with_card)
-    monkeypatch.setattr(webview.QInputDialog, "getItem", choose)
+    monkeypatch.setattr(webview.Prompt, "choice", choose)
     return asked
 
 

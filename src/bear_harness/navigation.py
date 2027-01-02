@@ -15,12 +15,13 @@ from PySide6.QtWidgets import (
 )
 
 from .agent_commands import AgentCommands
+from .command_state import CommandState
 from .menus import icon
-from .preferences import MODES, set_theme_mode, theme_mode
+from .preferences import MODES, set_theme_mode
 from .theme import S, changed, row
 
 
-class Commands(AgentCommands, QMenuBar):
+class Commands(AgentCommands, CommandState, QMenuBar):
     """Keep File and view shortcuts active across panes."""
 
     def __init__(self, window):
@@ -42,13 +43,24 @@ class Commands(AgentCommands, QMenuBar):
         self._assistant_menu()
         self._settings_menu()
 
-        self.current = self.addMenu("&Help")
-        self.add("help", "Using Bear Harness", "F1", window.help_dialog)
-        self.add("about", "About Bear Harness", "", window.about)
+        self._help_menu()
         for action in self.actions():
             action.menu().aboutToShow.connect(self.refresh)
             action.menu().setToolTipsVisible(True)
         changed(QApplication.instance()).connect(self.refresh)
+
+    def _help_menu(self):
+        window = self.host
+        self.current = self.addMenu("&Help")
+        self.add("help", "How to use Bear Harness", "F1", window.show_help)
+        self.add(
+            "diagnostics",
+            "Open diagnostics folder",
+            "",
+            window.open_diagnostics,
+        )
+        self.add("updates", "Check for updates…", "", window.check_updates)
+        self.add("about", "About Bear Harness", "", window.about)
 
     def _file_and_edit_menus(self):
         window = self.host
@@ -254,72 +266,10 @@ class Commands(AgentCommands, QMenuBar):
             w.editor.close_page()
         elif w.panes.currentWidget() is w.debug:
             w._close_debug(w.debug)
+        elif w.panes.currentWidget() is w.help:
+            w.close_help()
         elif w.panes.currentWidget() is w.browser:
             w.close_chat(w.tabs.page())
-
-    def refresh(self):
-        w, actions = self.host, self.commands
-        pane = w.panes.currentWidget()
-        code = pane is w.editor
-        w.editor.bar.menus.setEnabled(code)
-        w.editor.bar.refresh()
-        self._checked_views(pane, code)
-        actions["project"].setEnabled(not w.agents_busy)
-        actions["open"].setEnabled(w.project is not None)
-        actions["reopen"].setEnabled(bool(w.editor.closed_files))
-        actions["close"].setEnabled(
-            w.editor.can_close()
-            if code
-            else pane is w.debug or (pane is w.browser and not w._busy)
-        )
-        actions["settings"].setEnabled(not w.agents_busy and w.site is not None)
-        actions["attach"].setEnabled(
-            code and w.editor.tree.currentIndex().isValid()
-        )
-        actions["send"].setEnabled(w.assistant.send_button.isEnabled())
-        actions["stop"].setEnabled(w.assistant.stop_button.isEnabled())
-        self._browser_state(w, actions)
-        for key in ("in", "out", "reset"):
-            actions[key].setEnabled(code)
-        for forward, key in ((False, "back"), (True, "forward")):
-            actions[key].setEnabled(w.tabs.destination(forward) is not None)
-
-    def _browser_state(self, w, actions):
-        self._agent_state(w, actions)
-        actions["site"].setEnabled(True)
-        actions["chat"].setEnabled(
-            w.assistant.reset.isEnabled() and w.site is not None
-        )
-        actions["retry"].setText(w.browser.retry.text())
-        actions["retry"].setEnabled(
-            w.browser.retry.isEnabled() and not w.browser.retry.isHidden()
-        )
-        for key in ("address", "page-back", "reload"):
-            actions[key].setEnabled(w.browser.web is not None)
-        for key in ("detect", "outlines"):
-            actions[key].setEnabled(not w.browser.strip.isHidden())
-        for key, (_, _, pick) in w.browser.parts.items():
-            actions["pick-" + key].setEnabled(
-                not w.browser.strip.isHidden() and pick.isEnabled()
-            )
-
-    def _checked_views(self, pane, code):
-        w, actions = self.host, self.commands
-        for action in self.editing:
-            action.setEnabled(code)
-        for name, page in (
-            ("agents", w.agents),
-            ("code", w.editor),
-            ("browser", w.browser),
-            ("debug", w.debug),
-            ("git", w.git),
-        ):
-            actions[name].setChecked(page is pane)
-        actions[theme_mode()].setChecked(True)
-        actions["files"].setChecked(w.editor.files_visible())
-        actions["assistant"].setChecked(not w.assistant.isHidden())
-        actions["words"].setChecked(w.debug.words.isChecked())
-        actions["outlines"].setChecked(w.browser.outlines.isChecked())
 
 
 class Views(QFrame):
@@ -335,7 +285,8 @@ class Views(QFrame):
             action = commands.commands[key]
             tool = QToolButton()
             tool.setDefaultAction(action)
-            tool.setToolTip(f"{action.text()} ({action.shortcut().toString()})")
+            action.changed.connect(lambda a=action, t=tool: self._explain(t, a))
+            self._explain(tool, action)
             tool.setAccessibleName(action.text())
             tool.setIconSize(QSize(S["icon-view"], S["icon-view"]))
             tool.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -347,6 +298,13 @@ class Views(QFrame):
         self._icons()
         changed(QApplication.instance()).connect(self._icons)
         commands.views.triggered.connect(self._icons)
+
+    @staticmethod
+    def _explain(tool, action) -> None:
+        """A button has no room to show its keys, as a menu does."""
+        keys = action.shortcut().toString()
+        tip = f"{action.text()} ({keys})" if action.isEnabled() else ""
+        tool.setToolTip(tip or action.toolTip())
 
     def _icons(self):
         for key, button in self.buttons.items():
