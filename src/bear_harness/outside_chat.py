@@ -194,7 +194,7 @@ class OutsideChat(PasteChat):
                 full = (self.files.root / path).resolve()
                 now = full.read_bytes() if full.exists() else None
             except (OSError, ValueError):
-                continue
+                continue  # the edit is listed without what it changed
             self._before.setdefault(path, _before(act, path, now))
 
     def ended(self, number: str, ok: bool, result: str) -> None:

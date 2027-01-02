@@ -193,7 +193,7 @@ def refuse_if_blocked(browser: str) -> None:
                     policies, "RemoteDebuggingAllowed"
                 )[0]
         except OSError:
-            continue
+            continue  # nobody has set this policy
         if not allowed:
             raise BrowserError(
                 "Your organisation has turned off remote debugging, which "
@@ -376,7 +376,7 @@ class WindowDriver(Driver):
         try:
             await self._page().bring_to_front()
         except PlaywrightError:
-            pass
+            pass  # it is closing, and the next look at it says so
 
     async def close(self) -> None:
         if self._browser:
@@ -386,7 +386,7 @@ class WindowDriver(Driver):
                     "Browser.close"
                 )  # a clean exit saves the sign-in
             except PlaywrightError:
-                pass
+                pass  # it is closing already
         elif self._process:
             self._process.terminate()
         if self._process:
@@ -479,7 +479,7 @@ class ExtensionDriver(WindowDriver):
             try:
                 await self._browser.close()  # only ends the connection
             except PlaywrightError:
-                pass
+                pass  # the browser ended it first
         if self._playwright:
             await self._playwright.stop()
         self._browser = self._playwright = None

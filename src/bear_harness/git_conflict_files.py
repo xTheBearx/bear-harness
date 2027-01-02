@@ -23,7 +23,7 @@ def _content(result: dict, key: str, data: bytes | None, binary: bool):
             result[key] = data.decode("utf-8")
             return
         except UnicodeDecodeError:
-            pass
+            pass  # it is no text, so it counts as binary
     result[key] = ""
     result["binary"] = True
 

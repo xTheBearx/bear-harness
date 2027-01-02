@@ -61,7 +61,7 @@ def _stop(process: subprocess.Popen) -> None:
         else:
             os.killpg(process.pid, signal.SIGTERM)
     except (OSError, subprocess.TimeoutExpired):
-        pass
+        pass  # it has ended, or is killed below
     try:
         process.wait(timeout=1)
     except subprocess.TimeoutExpired:

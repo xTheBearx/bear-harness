@@ -381,6 +381,7 @@ class AcpTalk(Talk):
             which = {"sessionId": self.setup.session}
             await self._write(method="session/cancel", params=which)
         except OutsideError:
+            await self.close()  # it cannot be asked any more
             return
         if waiting:
             _, late = await asyncio.wait(waiting, timeout=5)

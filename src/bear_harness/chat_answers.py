@@ -42,16 +42,19 @@ class ReplyReader:
 
     async def rest(self) -> None:
         """Remember the page at turn end so later() can spot new content."""
-        self._late = None
+        self._late, self._rest_due = None, False
         try:
             self._resting = await self._call(
                 "settle", self._selectors, self._message
             )
         except PageBusy:
-            self._resting = None
+            # later() asks again, or it would miss every answer.
+            self._resting, self._rest_due = None, True
 
     async def later(self) -> Reply | None:
         """Return a new finished answer after the turn, if there is one."""
+        if self._rest_due:
+            await self.rest()
         if self._resting is None:
             return None
         state = await self._state()
@@ -85,7 +88,7 @@ class ReplyReader:
         try:
             typed = await self._call("typed", self._selectors)
         except PageBusy:
-            return False
+            return False  # what was typed went with the page that held it
         return letters(typed) == letters(self._message)
 
     async def _touched_up(self, now: tuple[int, str]) -> bool:
@@ -219,10 +222,7 @@ class ReplyReader:
 
     async def _missed(self) -> Reply | None:
         """Look for tool calls missed by the current reply selector."""
-        try:
-            now = await self._call("learn", self._selectors, self._message)
-        except PageBusy:
-            return None
+        now = await self._call("learn", self._selectors, self._message)
         now["calls"] = [c for c in now.get("calls", []) if not self._is_mine(c)]
         if not now["calls"]:
             return None

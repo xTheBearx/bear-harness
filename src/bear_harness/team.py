@@ -120,7 +120,7 @@ def load_team() -> tuple[list[AgentProfile], str]:
         data = json.loads(path.read_text(encoding="utf-8"))
         return _sound([_read(one) for one in data["agents"]]), ""
     except FileNotFoundError:
-        return [], ""
+        return [], ""  # nothing was saved yet
     except (OSError, ValueError, KeyError, TypeError, SiteError) as e:
         aside = path.with_name("agents-unreadable.json")
         try:

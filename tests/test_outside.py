@@ -5,13 +5,16 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from bear_harness.ask_server import SECRET, AskServer
+from bear_harness.outside_acp import AcpTalk
 from bear_harness.outside_acp import act_of as acp_act
 from bear_harness.outside_claude import act_of as claude_act
 from bear_harness.outside_judge import describe, judge, whole_change
+from bear_harness.outside_process import OutsideError
 from bear_harness.outside_service import KINDS, OutsideSetup
 from bear_harness.outside_talk import Diff
 from bear_harness.sites import SiteError
@@ -106,11 +109,23 @@ def test_setup():
     assert OutsideSetup("claude").command == KINDS["claude"].program
     with pytest.raises(SiteError):
         OutsideSetup("other", "  ")
+    with pytest.raises(SiteError, match="No closing quotation"):
+        OutsideSetup("other", '"my agent acp')
     with pytest.raises(ValueError):
         OutsideSetup("unknown", "x")
     other = OutsideSetup("other", "another acp")
     other.go_on_from(setup)
     assert other.session == ""
+
+
+async def test_one_that_cannot_be_asked_to_stop_is_ended():
+    talk = AcpTalk(Mock(setup=OutsideSetup("codex", session="s")))
+    run = talk.run = Mock(running=True)
+    run.write = AsyncMock(side_effect=OutsideError("It no longer listens."))
+    run.close = AsyncMock()
+    await talk.stop()
+    run.close.assert_awaited_once()
+    assert talk.run is None
 
 
 @pytest.fixture

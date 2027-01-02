@@ -72,7 +72,8 @@ class Snapshots:
         info = self.store / "info"
         info.mkdir(exist_ok=True)
         (info / "attributes").write_text(_ATTRIBUTES, encoding="utf-8")
-        (info / "exclude").write_text(ignored, encoding="utf-8")
+        exclude = info / "exclude"
+        exclude.write_text(ignored, "utf-8", "surrogateescape")
 
     def unlock(self) -> None:
         """A program that was killed can leave these behind."""

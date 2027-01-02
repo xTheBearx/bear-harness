@@ -37,7 +37,7 @@ class ChatControls:
                 else None
             )
         except PageBusy:
-            state = None
+            state = None  # there is nothing to see yet
         self._note_state(state)
         return state
 
@@ -134,7 +134,7 @@ class ChatControls:
             try:
                 found = await self.driver.call(frame, "detect")
             except (PageBusy, BrowserError):
-                continue
+                continue  # a frame that loads is asked at the next look
             if self._apply_selectors(frame, found, redo):
                 return True
         return False
@@ -161,7 +161,7 @@ class ChatControls:
             if await self._on_site():
                 await self._call("marks", marks)
         except PageBusy:
-            pass
+            pass  # they are drawn again each second
 
     async def pick(self, part: str) -> bool:
         """Ask the user to click a page element. Return False on cancel."""
@@ -194,12 +194,16 @@ class ChatControls:
         return True
 
     async def _check_reply(self, frame: str, selector: str) -> None:
-        try:
-            chosen = self._selectors | {"reply": selector}
-            text = (await self.driver.call(frame, "state", chosen))["text"]
-        except PageBusy:
-            text = ""
-        if self._is_mine(text):
+        chosen = self._selectors | {"reply": selector}
+        for _ in range(20):
+            try:
+                state = await self.driver.call(frame, "state", chosen)
+                break
+            except PageBusy:
+                await asyncio.sleep(0.15)
+        else:
+            raise BrowserError("The page is still loading. Pick again then.")
+        if self._is_mine(state["text"]):
             raise BrowserError(
                 "That place also holds your own message. Pick again: "
                 "click inside the AI's "
@@ -220,7 +224,7 @@ class ChatControls:
                 try:
                     await self.driver.call(frame, "pickStop")
                 except (PageBusy, BrowserError):
-                    pass
+                    pass  # the frame is gone, and its marks with it
 
     async def _poll_pick(self, kind: str, frames: list[str]):
         for frame in ["", *await self.driver.frames()]:

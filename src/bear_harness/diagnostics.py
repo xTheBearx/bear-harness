@@ -53,7 +53,7 @@ class Diagnostics:
         try:
             lines = self._file.read_text(encoding="utf-8").splitlines()
         except (OSError, UnicodeError):
-            return ""
+            return ""  # there is no log yet, or none that tells anything
         words = lines[-1].split(" ", 2)[-1] if lines else END
         if words == END:
             return ""
@@ -85,7 +85,7 @@ class Diagnostics:
                 with file.open("a", encoding="utf-8") as out:
                     out.write(f"{when} {kind} {facts}".rstrip()[:1500] + "\n")
             except OSError:
-                self._file = None
+                self._file = None  # a full disk must not stop the program
 
 
 diagnostics = Diagnostics()

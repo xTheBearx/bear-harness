@@ -39,7 +39,7 @@ def load_schedules() -> tuple[list[Schedule], str]:
         data = json.loads(path.read_text(encoding="utf-8"))
         return [_read(one) for one in data["schedules"]], ""
     except FileNotFoundError:
-        return [], ""
+        return [], ""  # nothing was saved yet
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         aside = path.with_name("schedules-unreadable.json")
         try:

@@ -40,7 +40,7 @@ def package_version() -> str:
     try:
         return installed("bear-harness")
     except PackageNotFoundError:
-        return "(not installed)"
+        return "(not installed)"  # run from a folder with the source
 
 
 def version() -> str:

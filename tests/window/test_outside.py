@@ -27,7 +27,7 @@ def alive(number):
     try:
         os.kill(number, 0)
     except OSError:
-        return False
+        return False  # no process has this number any more
     state = open(f"/proc/{number}/stat").read().rsplit(")")[1].split()[0]
     return state != "Z"
 

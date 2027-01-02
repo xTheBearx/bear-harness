@@ -88,8 +88,10 @@ class OutsideSetup:
         """The command, split as a terminal does it. Raises SiteError."""
         try:
             parts = shlex.split(self.command, posix=os.name != "nt")
-        except ValueError:
-            parts = []
+        except ValueError as e:
+            raise SiteError(
+                f"The command that starts the agent cannot be read: {e}."
+            ) from e
         if not parts:
             raise SiteError("Enter the command that starts the agent.")
         return [part.strip('"') for part in parts]

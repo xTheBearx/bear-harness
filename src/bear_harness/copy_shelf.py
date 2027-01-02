@@ -142,12 +142,24 @@ class Shelf:
     # --- files that Git ignores -----------------------------------------------
 
     def chosen(self) -> list[str]:
-        """Ignored files that the user wants in every copy."""
+        """Ignored files that the user wants in every copy. Raises ToolError
+        if they cannot be read, as a copy without them may not work."""
+        path = self.folder / CHOSEN
         try:
-            text = (self.folder / CHOSEN).read_text(encoding="utf-8")
-            return [str(name) for name in json.loads(text)]
-        except (OSError, ValueError, TypeError):
-            return []
+            names = json.loads(path.read_text(encoding="utf-8"))
+            return [str(name) for name in names]
+        except FileNotFoundError:
+            return []  # the user has chosen none
+        except (OSError, ValueError, TypeError) as e:
+            aside = path.with_name("ignored-files-unreadable.json")
+            try:
+                path.replace(aside)  # or it would be in the way each time
+            except OSError:
+                aside = path
+            raise ToolError(
+                "The ignored files that go into every copy could not be read "
+                f"from {aside}: {e}. Choose them again."
+            ) from e
 
     def choose(self, names: list[str]) -> None:
         """Put these files into the copies that are there, and into new ones.

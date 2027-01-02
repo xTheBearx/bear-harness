@@ -195,7 +195,7 @@ class AgentTools:
         try:
             return await self.hdl.look(names) if names else None
         except (ToolError, OSError):
-            return None
+            return None  # the check after the edit then lists old errors too
 
     def _changed_paths(self, calls: list[Call]) -> list[str]:
         names = []

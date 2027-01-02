@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from test_bear_interfaces import Page, pump
 
 from bear_harness import chat as chat_module
+from bear_harness import chat_controls
 from bear_harness.chat import Chat, Reply
 from bear_harness.driver import BrowserError, Driver, PageBusy
 from bear_harness.sites import Site
@@ -95,6 +96,40 @@ async def test_side_panel_restarts_timer_and_supplies_tool_blocks(chat):
     assert await chat.wait_reply() == Reply("Here", [tool])
     assert chat._state.await_count == 3
     chat.driver.call.assert_not_awaited()
+
+
+@pytest.mark.parametrize("text", ["Here", ""])
+async def test_a_call_is_not_lost_while_the_page_moves(chat, text):
+    """Looking for calls elsewhere fails once, just as the answer is ready."""
+    chat._message = "Read a file"
+    chat._state = AsyncMock(side_effect=[state(text, empty=not text)] * 9)
+    chat._read = AsyncMock(return_value={"text": text, "blocks": []})
+    tool = "@@tool read_file\n{}\n@@end"
+    found = {"text": "", "calls": [tool], "selector": ".different"}
+    chat.driver.call.side_effect = [PageBusy(), found]
+    assert await chat.wait_reply() == Reply(tool, [tool])
+
+
+async def test_later_answers_are_seen_if_the_page_moved_at_the_end(chat):
+    chat.driver.call.side_effect = [PageBusy(), PageBusy(), "Done"]
+    chat._state = AsyncMock(return_value=None)
+    await chat.rest()
+    assert await chat.later() is None and chat._resting is None
+    assert await chat.later() is None and chat._resting == "Done"
+
+
+@pytest.mark.parametrize("busy", [3, 99])
+async def test_a_picked_reply_is_checked_once_the_page_is_there(
+    chat, monkeypatch, busy
+):
+    """The place must not hold the user's own message."""
+    monkeypatch.setattr(chat_controls.asyncio, "sleep", AsyncMock())
+    chat._message = "Please read the whole file"
+    mine = {"text": chat._message}
+    chat.driver.call.side_effect = [PageBusy()] * busy + [mine]
+    why = "your own message" if busy == 3 else "still loading"
+    with pytest.raises(BrowserError, match=why):
+        await chat._check_reply("", ".picked")
 
 
 async def test_empty_answer_retries_navigation_and_recovers_a_call(chat):

@@ -48,7 +48,7 @@ def _remote_url(url: str) -> None:
         if re.fullmatch(r"[\w.-]+@[\w.-]+:[^\s?#]+", url):
             return
     except ValueError:
-        pass
+        pass  # it is no address, which is refused as well
     raise ToolError("Use a credential-free HTTPS or SSH remote URL.")
 
 

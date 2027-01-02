@@ -97,7 +97,7 @@ class SettingsMixin:
         try:
             return self.known.get(agent.site) or load_site(agent.site)
         except SiteError:
-            return None
+            return None  # opening the agent says what is wrong with it
 
     # --- saving ---------------------------------------------------------------
 
