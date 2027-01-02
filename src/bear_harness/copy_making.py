@@ -78,9 +78,9 @@ class Source:
             return "".join(f"{name}/\n" for name in names)
         path = _line(self.git("rev-parse", "--git-path", "info/exclude"))
         try:
-            return (self.root / path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return ""
+            return (self.root / path).read_text("utf-8", "surrogateescape")
+        except FileNotFoundError:
+            return ""  # Git works without this file
 
 
 def _line(result: Result) -> str:
@@ -199,7 +199,7 @@ def _copy_history(source: Source, files: Path) -> None:
         file.write(CONFIG.format(path=config.replace('"', '\\"')))
     (store / "info").mkdir(exist_ok=True)
     exclude = store / "info" / "exclude"
-    exclude.write_text(source.ignored(), encoding="utf-8")
+    exclude.write_text(source.ignored(), "utf-8", "surrogateescape")
     source.git("update-ref", "-d", "refs/stash", folder=files)
     _same_branch(source, files)
 

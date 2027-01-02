@@ -189,7 +189,7 @@ class Index:
                     text = decode(full.read_bytes())[0]
                     read[name] = (stamp, read_source(name, text))
             except OSError:
-                continue
+                continue  # deleted or locked just now: read at the next look
         self.fill({name: source for name, (_, source) in read.items()})
         self._read = read
 

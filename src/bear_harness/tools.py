@@ -113,7 +113,7 @@ class ProjectTools:
         try:
             after = full.read_bytes() if full.exists() else None
         except OSError:
-            return
+            return  # the chat lists the edit, only without what it changed
         name = full.relative_to(self.root).as_posix()
         change = Change(full, name, before, after, [])
         self.changes.setdefault(full, change).after = after
@@ -441,5 +441,5 @@ async def kill_tree(proc: asyncio.subprocess.Process) -> None:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
-            pass
+            pass  # it has ended already
     await proc.wait()

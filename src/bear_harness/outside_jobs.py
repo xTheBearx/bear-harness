@@ -85,7 +85,7 @@ async def _try_claude(setup: OutsideSetup) -> str:
         text = await _output([*setup.parts(), "auth", "status"])
         state = json.loads(text)
     except ValueError:
-        state = None
+        state = None  # refused below, like any other answer
     if not isinstance(state, dict) or not version[:1].isdigit():
         raise OutsideError(
             "This is not a Claude Code that Bear Harness can use. Update it "

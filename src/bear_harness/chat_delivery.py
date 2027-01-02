@@ -68,7 +68,7 @@ class MessageDelivery:
 
     async def send(self, text: str) -> None:
         """Check the field contents before requesting submission."""
-        self._resting = None
+        self._resting, self._rest_due = None, False
         state = await self.ready()
         if self._waiting:
             # Let the interrupted reply settle before watching for another.
@@ -149,7 +149,7 @@ class MessageDelivery:
                     )
                     return
             except PageBusy:
-                pass
+                pass  # pressed again only if the box still holds the message
             await asyncio.sleep(0.2)
         raise PartMissing(
             "send",

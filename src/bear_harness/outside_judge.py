@@ -53,7 +53,7 @@ def text_of(path: Path) -> str | None:
             return None
         return path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
-        return None
+        return None  # the request then shows the changes alone
 
 
 def whole_change(path: Path, diffs: list[Diff]) -> tuple[str, str] | None:

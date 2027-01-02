@@ -263,9 +263,9 @@ class Backend(BackendBridge):
                         driver=runner.driver,
                     )
             except PageBusy:
-                pass
+                pass  # it is loading, and is looked at again in a second
             except TabClosed:
-                return
+                return  # there is no page left to watch
             except BrowserError as e:
                 self.fail(str(e), driver=runner.driver)
                 self.surveyed.emit(chat.driver, {"closed": True})

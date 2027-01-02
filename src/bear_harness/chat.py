@@ -45,6 +45,7 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         self._message = ""
         self._sent: list[str] = []  # Start of each message in this chat.
         self._resting: str | None = None  # Last reply once the turn ends.
+        self._rest_due = False  # The page was loading when the turn ended.
         self._late: tuple[dict, float] | None = None  # Later reply and time.
         self._as_is = False  # Accept the current reply even if cut off.
         self._told = False  # Asked the user to request a continuation.
@@ -115,7 +116,7 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         try:
             return await self._call("learn", self._selectors, self._message)
         except PageBusy:
-            return None
+            return None  # it is loading, and the caller asks again
 
     def _consider_place(self, now, state, idle, saw_busy):
         # A repeated copy of our message is not a reply.
@@ -210,17 +211,18 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
         now = progress.last
         if now == progress.cut and (self._told or idle < 20):
             return None  # still waiting for the rest
-        if self._has_text(now):
-            if idle >= self._pause(state, now[1], saw_busy=progress.saw_busy):
-                return await self._read_ready(state, progress)
-        elif self._empty(state, progress, idle):
-            return await self._empty_reply()
-        elif self._look_again(progress, idle):
-            try:
+        try:
+            if self._has_text(now):
+                pause = self._pause(state, now[1], saw_busy=progress.saw_busy)
+                if idle >= pause:
+                    return await self._read_ready(state, progress)
+            elif self._empty(state, progress, idle):
+                return await self._empty_reply()
+            elif self._look_again(progress, idle):
                 if reply := await self._look_elsewhere(state, progress):
                     return reply
-            except PageBusy:
-                return None
+        except PageBusy:
+            return None  # half an answer is none, so all of it is read again
         self._check_timeout(progress, idle)
         return None
 
@@ -264,10 +266,7 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
 
     async def _empty_reply(self) -> Reply | None:
         """A buttons-only answer may put its content in a separate panel."""
-        try:
-            data = await self._read()
-        except PageBusy:
-            return None
+        data = await self._read()
         if missed := await self._missed():
             return missed
         self._waiting = False
@@ -278,16 +277,13 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
     ) -> Reply | None:
         """Collect a stable answer, requesting a continuation when offered."""
         now = progress.last
-        try:
-            if state["writing"]:
-                await self._call("ignoreSigns")
-            if self._can_continue(state, progress):
-                if await self._continued(state, progress.heads):
-                    progress.cut, progress.since = now, time.monotonic()
-                    return None
-            data = self._joined(now[0], await self._read(), progress.heads)
-        except PageBusy:
-            return None
+        if state["writing"]:
+            await self._call("ignoreSigns")
+        if self._can_continue(state, progress):
+            if await self._continued(state, progress.heads):
+                progress.cut, progress.since = now, time.monotonic()
+                return None
+        data = self._joined(now[0], await self._read(), progress.heads)
         if self._is_mine(data["text"]):
             return await self._retry_selector(progress.again)
         if "@@tool" not in data["text"]:
@@ -307,10 +303,7 @@ class Chat(ChatControls, MessageDelivery, ReplyReader):
 
     async def _retry_selector(self, again: bool) -> Reply | None:
         """Try one different selector if the current one includes our text."""
-        try:
-            found = not again and await self._find_place()
-        except PageBusy:
-            return None
+        found = not again and await self._find_place()
         if again or not (found or self._message):
             raise PartMissing(
                 "reply",

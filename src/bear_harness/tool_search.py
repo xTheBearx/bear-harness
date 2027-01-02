@@ -118,7 +118,7 @@ def _contents(project, rel):
             return None
         return project._load(real, real_rel).splitlines()
     except (ToolError, OSError):
-        return None
+        return None  # one such file must not end the whole search
 
 
 def find_matches(project, request: SearchRequest) -> str:

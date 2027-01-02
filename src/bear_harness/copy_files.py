@@ -48,7 +48,7 @@ def _tidy(path: Path, top: Path) -> None:
         try:
             folder.rmdir()
         except OSError:
-            return
+            return  # something else is in it
 
 
 def _may_run(path: Path, wanted: bool) -> None:

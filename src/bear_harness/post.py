@@ -238,7 +238,7 @@ class Post(Letters, WorkBrief, TurnEnds, LeadPost):
             try:
                 await self.backend._survey(chat=chat)
             except PageBusy:
-                pass
+                pass  # it is loading, and is looked at again
             await asyncio.sleep(0.5)
 
     def moved(self, driver, state: str) -> None:

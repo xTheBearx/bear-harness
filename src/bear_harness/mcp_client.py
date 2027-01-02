@@ -46,7 +46,7 @@ def _coerce_arguments(tool, args: dict) -> None:
             try:
                 args[key] = json.loads(args[key])
             except json.JSONDecodeError:
-                pass
+                pass  # the server says what is wrong with the text
 
 
 def _call_result(result) -> str:

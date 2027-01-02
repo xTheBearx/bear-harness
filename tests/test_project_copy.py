@@ -9,7 +9,7 @@ import pytest
 from bear_harness import copy_making, tools
 from bear_harness.copy_files import shown_size
 from bear_harness.copy_merge import CLASH, MERGED, ODD, READY, Answer
-from bear_harness.copy_shelf import Shelf, new_id
+from bear_harness.copy_shelf import CHOSEN, Shelf, new_id
 from bear_harness.git_process import GitError
 from bear_harness.sites import copies_home, home
 from bear_harness.tools import ToolError
@@ -429,6 +429,27 @@ def test_ignored_files_that_the_copies_need(repo, shelf, copy):
     assert (other.root / "build/out.o").exists()
     assert not (other.root / ".env").exists()
     assert copy.review() == [] and other.review() == []
+
+
+def test_a_damaged_choice_of_ignored_files_is_told(shelf):
+    shelf.choose([".env"])
+    write(shelf.folder / CHOSEN, '[".env"')
+    with pytest.raises(ToolError, match="Choose them again"):
+        shelf.get("coder-1", "coder")
+    aside = shelf.folder / "ignored-files-unreadable.json"
+    assert aside.read_text() == '[".env"'
+    assert shelf.get("coder-1", "coder").root.is_dir()
+
+
+def test_excluded_files_stay_out_whatever_the_encoding(repo, shelf):
+    """Older tools write this file in the encoding of the computer."""
+    write(repo / ".git/info/exclude", b"# gepr\xfcft\nsecret.txt\n")
+    write(repo / "secret.txt", "mine alone\n")
+    copy = shelf.get("coder-1", "coder")
+    assert not (copy.root / "secret.txt").exists()
+    exclude = copy.files / ".git/info/exclude"
+    assert exclude.read_bytes().splitlines()[1] == b"secret.txt"
+    assert copy.review() == []
 
 
 def test_a_copy_is_thrown_away(shelf, copy):

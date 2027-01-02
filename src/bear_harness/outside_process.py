@@ -145,9 +145,9 @@ class Program:
                 self.proc.send_signal(sign)
                 await asyncio.wait_for(self.proc.wait(), seconds)
             except TimeoutError:
-                continue
+                continue  # the next one is stronger
             except ProcessLookupError:
-                pass
+                pass  # it has just ended
             return True
         return False
 
@@ -160,7 +160,7 @@ class Program:
                 self.proc.stdin.close()
                 await asyncio.wait_for(self.proc.wait(), seconds)
             except (OSError, RuntimeError, TimeoutError):
-                pass
+                pass  # it is killed below
         if os.name != "nt" or self.running:
             await kill_tree(self.proc)
         if self._listening:

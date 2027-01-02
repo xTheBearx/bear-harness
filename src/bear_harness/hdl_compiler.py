@@ -94,7 +94,7 @@ def has_server(path: str) -> bool:
     try:
         return _ask(path, "mcp", "--help").returncode == 0
     except (OSError, subprocess.SubprocessError):
-        return False
+        return False  # one that does not answer cannot serve either
 
 
 async def _collect(proc, take) -> None:
@@ -157,7 +157,7 @@ class Compiler:
             await asyncio.wait_for(_collect(proc, take), timeout)
             code = proc.returncode
         except TimeoutError:
-            late = True
+            late = True  # the callers tell of it
         finally:
             if proc.returncode is None:
                 await kill_tree(proc)
@@ -242,7 +242,7 @@ class Compiler:
         try:
             return self._text(name).split("\n")[line - 1]
         except (OSError, IndexError):
-            return ""
+            return ""  # the file has changed since it was compiled
 
     async def _lines_run(self, record: str) -> dict[tuple[str, int], int]:
         """How often each line with a statement ran."""

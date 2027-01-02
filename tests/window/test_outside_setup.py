@@ -91,7 +91,7 @@ def test_a_check_can_be_stopped(make, stage, how):
         try:
             os.kill(number, 0)
         except OSError:
-            return True
+            return True  # no process has this number any more
         return open(f"/proc/{number}/stat").read().split()[2] == "Z"
 
     until(gone, 8)
