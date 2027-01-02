@@ -33,6 +33,7 @@ from .window_layout import WindowLayoutMixin
 from .window_leads import LeadsMixin
 from .window_mail import MailMixin
 from .window_memory import MemoryMixin
+from .window_outside import OutsideMixin
 from .window_pick import PickMixin
 from .window_settings import SettingsMixin
 from .window_setup import SetupMixin
@@ -49,6 +50,7 @@ class MainWindow(
     SiteTabsMixin,
     AgentsMixin,
     ApiMixin,
+    OutsideMixin,
     MailMixin,
     LeadsMixin,
     TeamMixin,

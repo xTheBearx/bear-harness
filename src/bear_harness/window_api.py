@@ -7,10 +7,13 @@ from .api_service import ApiSetup, api_site
 from .api_setup import ApiWindow
 from .spending import rename_spender, set_limit
 from .team import AgentProfile, name_problem, save_team
+from .window_outside import outside_cost
 
 
 def cost_today(agent: AgentProfile, today: dict) -> str:
     """What an agent spent, for the list. A website does not say."""
+    if agent.outside:
+        return outside_cost(agent, today)
     if not agent.api:
         return "not measured"
     if agent.api.local:
@@ -43,9 +46,9 @@ class ApiMixin:
     def agent_problem(self, name: str) -> str:
         return name_problem(name, self._names())
 
-    def add_api_agent(self, agent: AgentProfile) -> None:
-        """Add an agent and talk to it. Raises OSError."""
-        site = api_site(agent.api)
+    def add_agent(self, agent: AgentProfile) -> None:
+        """Add one without a website, and talk to it. Raises OSError."""
+        site = agent.open_site()
         agent.site = site.name
         page = self._open(site, agent=agent)
         self.use_page(page)

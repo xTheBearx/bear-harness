@@ -22,6 +22,7 @@ from .agent_place import PlaceFacts
 from .agent_roles import RoleField
 from .api_about import ApiFacts
 from .copy_facts import CopyFacts
+from .outside_about import OutsideFacts
 from .send_switch import SendSwitch, send_note
 from .sites import PLACES, Site, site_names
 from .team import AgentProfile
@@ -79,7 +80,7 @@ class AboutAgent(QScrollArea):
         self.place = elided()
         self.sender = SendSwitch()
         self.note = wrapped()
-        self.api = ApiFacts()
+        self.api, self.outside = ApiFacts(), OutsideFacts()
         self.stands, self.copy = PlaceFacts(), CopyFacts()
         self.problem = wrapped(dim=False)
         refresh_state(self.problem, "fail")
@@ -118,7 +119,7 @@ class AboutAgent(QScrollArea):
         self.web += [self.note, self.page]
         for part in self.web[:-1]:
             column.addWidget(part)
-        for part in (self.api, self.stands, self.copy):
+        for part in (self.api, self.outside, self.stands, self.copy):
             column.addWidget(part)
         column.addLayout(row(self.page, self.remove, None))
         column.addStretch(1)
@@ -137,19 +138,20 @@ class AboutAgent(QScrollArea):
             self._list_sites(agent)
             self._edited()
         for field in (self.site, self.place):
-            self.form.setRowVisible(field, not agent.api)
+            self.form.setRowVisible(field, not agent.pageless)
         for part in self.web:
-            part.setVisible(not agent.api)
+            part.setVisible(not agent.pageless)
         self.api.setVisible(bool(agent.api))
-        self.page.setVisible(is_open and not agent.api)
+        self.outside.setVisible(bool(agent.outside))
+        self.page.setVisible(is_open and not agent.pageless)
         self.remove.setVisible(agent.kept)
-        if not agent.api:
+        if not agent.pageless:
             self._show_site(site)
 
     def _list_sites(self, agent: AgentProfile) -> None:
         blocker = QSignalBlocker(self.site)
         self.site.clear()
-        if not agent.api:
+        if not agent.pageless:
             self.site.addItems(site_names())
         self.site.setCurrentIndex(self.site.findText(agent.site))
         blocker.unblock()

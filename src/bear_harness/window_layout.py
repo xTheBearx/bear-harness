@@ -138,6 +138,7 @@ class WindowLayoutMixin:
     def _connect_agents(self, view, about) -> None:
         view.created.connect(self.new_agent)
         view.api_created.connect(lambda: self.new_api_agent())
+        view.outside_created.connect(lambda: self.new_outside_agent())
         view.page_wanted.connect(lambda: self.show_page())
         view.need.attended.connect(self.attend)
         view.table.chosen.connect(self.choose_agent)

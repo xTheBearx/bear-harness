@@ -118,6 +118,25 @@ decision or operation with its own tests. Keep the public entry points stable.
   [made](src/bear_harness/copy_making.py) and removed under another name, so
   a crash leaves nothing that looks whole.
   [The desk](src/bear_harness/copy_desk.py) is the way in from both threads.
+- [An outside agent](src/bear_harness/outside_chat.py) is a chat like the one
+  of a website, so messages, leads and hand-overs know nothing of it. Its
+  files and commands are its own (`own_tools`), and it gets only the tools of
+  Bear Harness that it lacks. [Claude Code](src/bear_harness/outside_claude.py)
+  is the user's own unchanged program in its mode for scripts, one run for
+  each message, because that is the way its terms leave open for a plan. What
+  it wants to do comes to [the ask server](src/bear_harness/ask_server.py),
+  which listens on loopback with a secret for each run. Rules that ask win
+  over every rule that allows, which is why all its tools are in `ASKS`. Add
+  new tools there. [All others](src/bear_harness/outside_acp.py) speak the
+  Agent Client Protocol, version 1. Answer only `allow_once` or
+  `reject_once`, never one that counts for good.
+  [The judge](src/bear_harness/outside_judge.py) turns what they ask for into
+  the same kinds of `Ask`, with `user` for all that it cannot read. Never read
+  or ask for their sign-in, and say in `CONTROL` what cannot be stopped.
+- Show work in the button that started it with
+  [a work button](src/bear_harness/work_button.py). It turns ◐, says how the
+  work ended for two seconds and keeps its width. Name groups in a dialog with
+  `group_heading`, and use `fit_words` for the height of a window.
 - Who decides a request is worked out in
   [hierarchy](src/bear_harness/hierarchy.py), which knows nothing of windows
   or chats, from the kind that [approvals](src/bear_harness/approvals.py) gives
@@ -129,6 +148,10 @@ decision or operation with its own tests. Keep the public entry points stable.
   no tool may. `tests/test_leads.py` has what must never work.
 - Tests use [a stand-in](tests/fake_api.py) for all providers and a key store
   in memory. No test may ask a real provider or touch real keys.
+  [Another stand-in](tests/fake_agents.py) plays the outside agents as a
+  program of its own, as Claude Code or with the Agent Client Protocol. It
+  behaves like the real ones did in January 2027: Codex ends its turn when
+  something is declined, and Claude Code goes on.
 - [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,
   search and file operations. [Opening files](src/bear_harness/editor_open.py)
   checks each pending read against the active disk snapshot.

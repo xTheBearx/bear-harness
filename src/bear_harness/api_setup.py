@@ -109,7 +109,9 @@ class ApiWindow(Framed):
         self.key.edited.connect(self._edited)
         self.model.chosen.connect(self._show_state)
         for changed in (self.duty.edited, self.lead.list.currentIndexChanged):
-            changed.connect(lambda *_: QTimer.singleShot(0, self, self._fit))
+            changed.connect(
+                lambda *_: QTimer.singleShot(0, self, self.fit_height)
+            )
         self.jobs.store.connect(self.key.show_store)
         self.jobs.checked.connect(self._checked)
         self.jobs.kept.connect(self._kept)
@@ -190,20 +192,7 @@ class ApiWindow(Framed):
             self.reads.setText("")
         known = not setup or not setup.model or listed(setup)
         self.model.ask_price(self.state == "ok" and not known)
-        QTimer.singleShot(0, self, self._fit)
-
-    def _fit(self) -> None:
-        """Make room for what is shown now."""
-        self.layout().activate()
-        whole = self.layout()
-        # The form gives some rows the height of their narrower size, so the
-        # others need that room as well.
-        wanted = max(
-            whole.totalHeightForWidth(self.width()),
-            whole.totalSizeHint().height(),
-        )
-        if wanted > self.height():
-            self.resize(self.width(), wanted)
+        QTimer.singleShot(0, self, self.fit_height)
 
     # --- check and add ------------------------------------------------------
 
@@ -271,7 +260,7 @@ class ApiWindow(Framed):
             else:
                 agent = AgentProfile(name, "", task, api=setup)
                 agent.duty = self.duty.role()
-                self.host.add_api_agent(agent)
+                self.host.add_agent(agent)
                 self.host.begin_under(name, self.lead.lead())
                 self.host.begin_copy(name, self.copy.isChecked())
         except (OSError, ValueError) as e:

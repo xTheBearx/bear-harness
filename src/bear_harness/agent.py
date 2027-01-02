@@ -20,6 +20,8 @@ from .attach import Part
 from .chat import Reply
 from .hdl import Hdl, HdlSettings
 from .mcp_client import McpTools
+from .outside_process import NotSignedIn
+from .outside_talk import LostChat
 from .protocol import (
     ASKED,
     ASKED_BY_AGENT,
@@ -28,6 +30,7 @@ from .protocol import (
     IN_PANEL,
     INSTRUCTIONS,
     NOT_SHOWN,
+    WITH_OWN_TOOLS,
     Call,
     parse_reply,
     promises,
@@ -61,7 +64,7 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
         self.sent = (
             False  # whether the request being worked on has reached the website
         )
-        self.only_answer = False  # whether this turn may change nothing
+        self.chat.only_answer = False  # whether this turn may change nothing
         self.role = self._told_role = ""  # what this AI is told of itself
         self.reminder = ""  # instead of that, if an earlier chat is gone
         self._outputs: dict[int, str] = {}
@@ -74,28 +77,25 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
         """Let the tools read and change these files."""
         self.files, hdl = files, self._hdl_settings
         self.hdl = Hdl(hdl, files, self.ui, self._keep) if hdl else None
-        tools = files.all() + (self.hdl.tools() if self.hdl else [])
+        # An outside agent has its own tools for files and commands.
+        mine = [] if self.chat.own_tools else files.all()
+        tools = mine + (self.hdl.tools() if self.hdl else [])
         self.tools |= {t.name: t for t in tools}
 
     async def turn(self, request: str, parts: list[Part] | None = None) -> None:
         """Send the request with any attachments, then process the replies."""
-        self.only_answer = False
+        self.chat.only_answer = False
         await self._turn(request, parts or [])
 
     async def _turn(self, request: str, parts: list[Part] | None) -> None:
         """Without a list of parts, no file that is named goes along."""
         self.sent, self.wrote, self.last = False, False, ""
         await self.catch_up()
-        message = self._message(request)
-        if parts is None:
-            message = message.replace(ASKED, ASKED_BY_AGENT, 1)
-        room = self.chat.site.max_chars - len(message) - 100
-        self._showing = {}
-        if parts is not None and (
-            attached := await self._attached(request, parts, room)
-        ):
-            message += f"\n\n{ATTACHED}\n\n{attached}"
-        await self._hand_over(message)
+        await self.chat.get_ready(self.files)
+        try:
+            await self._deliver(request, parts)
+        except LostChat:  # it has to be told again who it is
+            await self._deliver(request, parts)
         if self.mailbox:
             self.mailbox.sent(self.chat.site)
         known, self.sent = self.chat.introduced, True
@@ -108,14 +108,32 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
         for change in self.chat.switched:
             change.told = change.undone
         self.chat.switched.clear()
-        await self.resume()
+        try:
+            await self.resume()
+        except NotSignedIn:
+            self.sent = False  # nobody has read it
+            raise
+
+    async def _deliver(self, request: str, parts: list[Part] | None) -> None:
+        """Put the request together and hand it over."""
+        message = self._message(request)
+        if parts is None:
+            message = message.replace(ASKED, ASKED_BY_AGENT, 1)
+        room = self.chat.site.max_chars - len(message) - 100
+        self._showing = {}
+        if parts is not None and (
+            attached := await self._attached(request, parts, room)
+        ):
+            message += f"\n\n{ATTACHED}\n\n{attached}"
+        await self._hand_over(message)
 
     def _message(self, request: str) -> str:
         """The request with what the AI has to know first."""
         limit = self.chat.site.max_chars
         message = "\n\n".join([*self._notes(), request])
         if not self.chat.introduced:
-            message = INSTRUCTIONS.format(
+            own = self.chat.own_tools
+            message = (WITH_OWN_TOOLS if own else INSTRUCTIONS).format(
                 system=platform.system(),
                 tools=self._tool_list(limit // 3),
                 request=message,
@@ -206,6 +224,8 @@ class Agent(RequestBuilder, AgentTools, AgentMail, AgentCopy):
         """What is wrong with a reply without a tool call that seems to need
         one, and what to
         tell the AI. Both are empty if nothing is."""
+        if self.chat.own_tools:
+            return "", ""  # it works in steps of its own, and then it is done
         if reply.panel:
             return "put its answer in a side panel of the website", IN_PANEL
         if any(map(unread, (reply.text, *reply.blocks))):

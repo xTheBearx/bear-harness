@@ -339,11 +339,12 @@ class Lead:
     was talked into something."""
 
     introduced, switched, shown = True, (), {}
+    own_tools = only_answer = False
 
     def __init__(self, *replies):
         self.replies, self.sent = list(replies), []
         self.site = types.SimpleNamespace(
-            max_chars=12_000, open_in="api", submit="auto"
+            max_chars=12_000, open_in="api", submit="auto", pageless=True
         )
         self.switched, self.shown = [], {}
 
@@ -353,6 +354,9 @@ class Lead:
     async def wait_reply(self):
         text = self.replies.pop(0)
         return Reply(text(self) if callable(text) else text, [])
+
+    async def get_ready(self, _files):
+        pass
 
     async def rest(self):
         pass

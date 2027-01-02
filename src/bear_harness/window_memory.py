@@ -15,6 +15,14 @@ from .theme import wrapped
 NOTE = "forgot"  # the card in the conversation that says so
 
 
+def goes_on_note(name: str) -> str:
+    return (
+        f"{name} can go on with its own conversation from before. It does so "
+        "with your next request. If it no longer finds it, it is told again "
+        "who it is and how to work here. New chat starts without it."
+    )
+
+
 def forgot_note(name: str) -> str:
     return (
         f"{name} worked here before, but its AI no longer knows that "
@@ -38,12 +46,15 @@ class MemoryMixin:
         self.tell_seat(agent)
         if agent.role or agent.reminder:
             self.tell_role(page)
-        if agent.forgot:
-            talk.put_card(NOTE, wrapped(forgot_note(agent.name)))
+        if agent.forgot or agent.remembers:
+            words = goes_on_note if agent.remembers else forgot_note
+            talk.put_card(NOTE, wrapped(words(agent.name)))
 
     def forgotten(self, agent: AgentProfile) -> bool:
         """Whether it has to be reminded before it knows its work."""
         here = any(p.agent is agent for p in self.browser.pages())
+        if agent.remembers:
+            return False
         return agent.forgot if here else agent.used
 
     def _met(self, driver: Driver) -> None:

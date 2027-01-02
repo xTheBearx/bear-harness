@@ -63,6 +63,7 @@ class BackendBridge(QObject):
     )  # the user must copy the reply, or no longer has to
     site_changed = Signal(object)  # a Site with newly found parts
     spent = Signal()  # an API agent used up some money or tokens
+    session_kept = Signal(object)  # an outside agent has a new chat of its own
     servers = Signal(str)
     listed = Signal(object)  # the project's files, for the @ suggestions
     changed = Signal(
@@ -83,6 +84,7 @@ class BackendBridge(QObject):
         except Exception as e:
             note("error", f"Shutdown could not finish: {type(e).__name__}")
         finally:
+            self.asks.close()
             remaining = asyncio.all_tasks(self.loop)
             for task in remaining:
                 task.cancel()

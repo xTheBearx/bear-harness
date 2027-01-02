@@ -22,9 +22,10 @@ from .api_chat import ApiDriver
 from .chat import LABELS
 from .driver import ExtensionDriver, WindowDriver
 from .menus import icon
+from .outside_chat import OutsideDriver
 from .paste import PasteDriver
 from .send_switch import SendSwitch
-from .sites import PLACES, Site
+from .sites import PLACES, PROGRAM, Site
 from .tabs import Tabs
 from .theme import Combo, Dot, S, button, changed, label, row
 from .webview import Profiles, WebTab
@@ -57,6 +58,10 @@ ELSEWHERE = {
     "api": "This agent works through an API, so it has no page.\n\n"
     "Type your request in the Assistant panel. Its model, key and cost are "
     "on the About page there.",
+    PROGRAM: "This agent is a program of its own on this computer, so it has "
+    "no page.\n\n"
+    "Type your request in the Assistant panel. How it is started and what it "
+    "may do is on the About page there.",
 }
 
 DRIVERS = {
@@ -64,6 +69,7 @@ DRIVERS = {
     "extension": ExtensionDriver,
     "copy": PasteDriver,
     "api": ApiDriver,
+    PROGRAM: OutsideDriver,
 }
 
 

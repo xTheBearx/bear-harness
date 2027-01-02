@@ -228,7 +228,11 @@ class Post(Letters, WorkBrief, TurnEnds, LeadPost):
         front is looked at all the time."""
         chat = runner.chat
         for _ in range(10):
-            known = chat.site.input or chat.site.open_in in ("copy", "api")
+            known = (
+                chat.site.input
+                or chat.site.pageless
+                or chat.site.open_in == "copy"
+            )
             if known or runner is self.backend.current:
                 return
             try:

@@ -14,7 +14,7 @@ from .decision_card import DecisionCard
 from .driver import Driver
 from .hierarchy import STARTED, Tree
 from .mail_store import Decision
-from .sites import SiteError
+from .sites import PAGELESS, SiteError
 from .team import AgentProfile, name_problem, save_team
 
 
@@ -299,9 +299,9 @@ class LeadsMixin:
         if problem := name_problem(name, self._names()):
             raise ValueError(problem)
         site = boss.open_site()
-        if site.open_in not in ("api", "app"):
+        if site.open_in not in (*PAGELESS, "app"):
             raise ValueError(f"{site.name} has room for one agent only.")
-        agent = AgentProfile(name, site.name, task, api=boss.api)
+        agent = boss.another(name, task)
         agent.lead, agent.started = lead, True
         page = self._open(site, agent=agent)
         self.backend.open_behind(site, page.driver)

@@ -104,6 +104,21 @@ class ProjectTools:
         changes, self.changes = self.changes, {}
         return [c for c in changes.values() if c.before != c.after]
 
+    def noticed(self, path: str, before: bytes | None) -> None:
+        """An agent changed this file with tools of its own. Raises nothing,
+        as it is done already."""
+        full = (self.root / path).resolve()
+        if not full.is_relative_to(self.root):
+            return
+        try:
+            after = full.read_bytes() if full.exists() else None
+        except OSError:
+            return
+        name = full.relative_to(self.root).as_posix()
+        change = Change(full, name, before, after, [])
+        self.changes.setdefault(full, change).after = after
+        self.saved.append(name)
+
     def all(self) -> list[Tool]:
         return project_tools(self)
 
@@ -379,7 +394,7 @@ async def run_shell(command: str, cwd: Path, timeout: float) -> str:
         # On POSIX a child can keep the output pipe open after its shell exits.
         # Stop that group too, but never target a completed Windows process.
         if not completed and (os.name != "nt" or proc.returncode is None):
-            await _kill_tree(proc)
+            await kill_tree(proc)
     return f"Exit code {proc.returncode}\n" + _printed(out)
 
 
@@ -415,7 +430,7 @@ def tidy(text: str) -> str:
     return "\n".join(lines)
 
 
-async def _kill_tree(proc: asyncio.subprocess.Process) -> None:
+async def kill_tree(proc: asyncio.subprocess.Process) -> None:
     if sys.platform == "win32":
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(proc.pid)],

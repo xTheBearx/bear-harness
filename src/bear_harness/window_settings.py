@@ -28,6 +28,7 @@ class SettingsMixin:
         )
         about.removed.connect(lambda: self.remove_agent(about.agent))
         about.api.changed.connect(lambda: self.change_api(about.agent))
+        about.outside.changed.connect(lambda: self.change_outside(about.agent))
         about.api.limited.connect(self.set_spending_limit)
         about.stands.moved.connect(
             lambda lead: self.put_under(about.agent.name, lead)
@@ -80,14 +81,17 @@ class SettingsMixin:
         page, now = self._page_of(agent), spending()
         site = self.site_of(page) if page else self._saved_site(agent)
         about.show_agent(agent, site, bool(page))
-        about.api.show_agent(agent, cost_today(agent, now.agents), now)
+        cost = cost_today(agent, now.agents)
+        about.api.show_agent(agent, cost, now)
+        about.outside.show_agent(agent, cost)
         about.stands.show_place(agent.name, self.agent_tree())
-        about.copy.setEnabled(bool(agent.site or agent.api))
+        about.copy.setEnabled(bool(agent.site or agent.pageless))
         busy = bool(page and page.conversation.busy)
+        about.outside.show_busy(busy)
         about.copy.show_copy(agent, self.copies.get(agent.copy_id), busy)
 
     def _saved_site(self, agent: AgentProfile) -> Site | None:
-        if agent.api:
+        if agent.pageless:
             return None
         try:
             return self.known.get(agent.site) or load_site(agent.site)
@@ -139,7 +143,7 @@ class SettingsMixin:
     def _target(self, agent: AgentProfile, name: str) -> Site | None:
         """The website that an agent is to move to, if it is another one.
         Raises ValueError or SiteError if it cannot go there."""
-        if agent.api or not agent.kept or name == agent.site:
+        if agent.pageless or not agent.kept or name == agent.site:
             return None
         page = self._page_of(agent)
         site = self.known.get(name) or load_site(name)

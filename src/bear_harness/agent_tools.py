@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .agent_request import shares, shorten
+from .chat_delivery import ONLY_ANSWER
 from .hdl import Look
 from .protocol import CLOSING, Call, is_sample
 from .record import first_sentence, note
@@ -238,11 +239,8 @@ class AgentTools:
 
     def _check_turn(self, call: Call) -> None:
         others = ("start_agent", "stop_agent", "hand_over")
-        if self.only_answer and call.name in (*ACTS, *others):
-            raise ToolError(
-                "Nothing was done. Only answer the question for now: I ask "
-                "several agents and then go on with one answer."
-            )
+        if self.chat.only_answer and call.name in (*ACTS, *others):
+            raise ToolError(ONLY_ANSWER)
 
     async def _run(self, call: Call) -> str:
         try:

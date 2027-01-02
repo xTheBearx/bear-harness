@@ -10,13 +10,23 @@ from pathlib import Path
 
 from .api_service import ApiSetup, api_site
 from .hierarchy import Place, Rights, Tree
+from .outside_service import OutsideSetup, outside_site
 from .protocol import NAMED, REMINDER, TASK, TASK_BY_LEAD
 from .roles import told_role
 from .sites import Site, SiteError, home, load_site
 
 NAME_LENGTH = 24
 # Settings that are only saved if there is something in them.
-LEFT_OUT = ("api", "duty", "lead", "standin", "started", "own_copy", "copy_id")
+LEFT_OUT = (
+    "outside",
+    "api",
+    "duty",
+    "lead",
+    "standin",
+    "started",
+    "own_copy",
+    "copy_id",
+)
 
 
 @dataclass
@@ -37,13 +47,26 @@ class AgentProfile:
     used: bool = False  # it has had a request, now or before
     own_copy: bool = False  # works in a copy of the project of its own
     copy_id: str = ""  # the name of that copy, once it had one
+    outside: OutsideSetup | None = None  # for a program on this computer
     # Its chat is new, so the AI knows nothing of what was said before. Never
     # saved, as no chat outlives the program.
     forgot: bool = field(default=False, compare=False)
 
     def open_site(self) -> Site:
         """Where it works. Raises SiteError."""
+        if self.outside:
+            return outside_site(self.outside)
         return api_site(self.api) if self.api else load_site(self.site)
+
+    @property
+    def pageless(self) -> bool:
+        """Whether it works without a website."""
+        return bool(self.api or self.outside)
+
+    @property
+    def remembers(self) -> bool:
+        """Whether it can go on with its own conversation after a restart."""
+        return bool(self.outside and self.outside.session)
 
     @property
     def role(self) -> str:
@@ -61,14 +84,20 @@ class AgentProfile:
     def reminder(self) -> str:
         """What the AI is told first in a new chat, if it worked before. It
         says who it is and gives no right."""
-        if not (self.kept and self.forgot):
+        before = self.used and (self.forgot or self.remembers)
+        if not (self.kept and before):
             return ""
         who = self.role or NAMED.format(name=self.name)
         return REMINDER.format(who=who)
 
+    def another(self, name: str, task: str) -> AgentProfile:
+        """A new agent that works in the same way."""
+        mine = self.outside.fresh() if self.outside else None
+        return AgentProfile(name, self.site, task, api=self.api, outside=mine)
+
     def begin_again(self) -> None:
         """It gets a new chat."""
-        self.forgot = self.kept and self.used
+        self.forgot = self.kept and self.used and not self.remembers
 
     @property
     def seat(self) -> str:
@@ -77,7 +106,7 @@ class AgentProfile:
 
     @property
     def place(self) -> Place:
-        return Place(self.lead, self.standin, self.rights, not self.api)
+        return Place(self.lead, self.standin, self.rights, not self.pageless)
 
 
 def team_file() -> Path:
@@ -103,6 +132,7 @@ def load_team() -> tuple[list[AgentProfile], str]:
 
 def _read(one: dict) -> AgentProfile:
     api = ApiSetup(**one["api"]) if one.get("api") else None
+    outside = one.get("outside")
     return AgentProfile(
         str(one["name"]),
         str(one["site"]),
@@ -117,6 +147,7 @@ def _read(one: dict) -> AgentProfile:
         one.get("used") is not False,  # older files do not say
         one.get("own_copy") is True,
         str(one.get("copy_id", "")),
+        OutsideSetup(**outside) if outside else None,
     )
 
 

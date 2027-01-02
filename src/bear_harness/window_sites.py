@@ -86,7 +86,7 @@ class SiteTabsMixin:
         page = self.browser.open(site, self.close_chat, after)
         page.agent = agent or self._new_agent(site)
         page.conversation = self.assistant.open_conversation()
-        if page.agent.api:
+        if page.agent.pageless:
             page.driver.owner = page.agent
             page.conversation.again = "Go on"
         self._look_back(page)
@@ -105,14 +105,14 @@ class SiteTabsMixin:
         site = self.site
         self.browser.show_page(page, site.open_in if site else "")
         self.assistant.show_conversation(page.conversation)
-        if site and not page.agent.api:
+        if site and not page.agent.pageless:
             self.saved.setValue("site", site.name)
         self.backend.set_site(site, page.driver)
         self._check()
         self._resume_view()
 
     def _load(self, name: str) -> Site | None:
-        if (known := self.known.get(name)) and known.open_in == "api":
+        if (known := self.known.get(name)) and known.pageless:
             return known
         try:
             return load_site(name)
@@ -207,6 +207,8 @@ class SiteTabsMixin:
                 self.assistant.open_conversation(),
             )
             away.conversation.again = old.again
+            if away.agent.outside:
+                away.agent.outside.begin_again()
             self._look_back(away)
             self.begin_chat(away)
             self.assistant.close_conversation(old)

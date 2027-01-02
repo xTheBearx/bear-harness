@@ -16,7 +16,7 @@ from .hdl_diagnostics import Problem, count
 from .hdl_index import Index, Together
 from .record import note
 from .sites import home
-from .tools import ToolError, _kill_tree, decode, tidy
+from .tools import ToolError, decode, kill_tree, tidy
 
 STANDARDS = {
     "93": "VHDL-93",
@@ -160,7 +160,7 @@ class Compiler:
             late = True
         finally:
             if proc.returncode is None:
-                await _kill_tree(proc)
+                await kill_tree(proc)
         return code, late
 
     @staticmethod

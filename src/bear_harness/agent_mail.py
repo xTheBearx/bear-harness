@@ -40,9 +40,7 @@ class Mailbox:
 
     def sent(self, site) -> None:
         """A request went out. Where the user presses send, the page tells."""
-        if site.open_in == "api" or (
-            site.submit == "auto" and site.open_in != "copy"
-        ):
+        if site.pageless or (site.submit == "auto" and site.open_in != "copy"):
             self.post.moved(self.driver, "sent")
 
     def met(self) -> None:
@@ -241,7 +239,7 @@ class AgentMail(AgentLead, AgentRoom):
 
     async def consider(self, brief: str) -> None:
         """Decide a request of an agent under this one."""
-        self.only_answer = False
+        self.chat.only_answer = False
         await self._turn(brief, None)
 
     async def receive(self, messages: list[Message]) -> None:
@@ -253,5 +251,5 @@ class AgentMail(AgentLead, AgentRoom):
         text = quote(
             messages, room, post.tree.above(self.mailbox.name), post.asker
         )
-        self.only_answer = any(m.kind == ASK for m in messages)
+        self.chat.only_answer = any(m.kind == ASK for m in messages)
         await self._turn(text, None)

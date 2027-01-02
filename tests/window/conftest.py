@@ -8,6 +8,7 @@ from bear_harness.sites import Site
 from bear_harness.theme import apply
 from bear_harness.window import MainWindow
 
+from .outside import Stage
 from .support import allow, edit, idle, spin, until
 from .test_api_agents import add
 
@@ -76,3 +77,10 @@ def changed(coder, api):
     idle(w)
     until(lambda: w.copy_news(page.agent))
     return w, page
+
+
+@pytest.fixture
+def stage(tmp_path, monkeypatch):
+    stage = Stage(tmp_path / "stage")
+    monkeypatch.setenv("FAKE_AGENT", str(stage.folder))
+    return stage
