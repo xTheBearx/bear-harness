@@ -16,16 +16,16 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QDialog,
-    QInputDialog,
-    QLineEdit,
     QMessageBox,
     QVBoxLayout,
 )
 from shiboken6 import delete
 
 from .driver import Driver, PageBusy, TabClosed, script, unpack
+from .frames import Notice, Prompt, dress
 from .record import log
 from .sites import home
+from .ui import clean
 
 WORLD = (
     QWebEngineScript.ScriptWorldId.ApplicationWorld.value
@@ -109,19 +109,9 @@ class Page(QWebEnginePage):
 
     def createWindow(self, _kind) -> QWebEnginePage:
         """Sign-in pages often open a second window; show it as a dialog."""
-        dialog = QDialog(self.view.window(), objectName="popup")
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.resize(720, 720)
-        view = QWebEngineView(dialog)
-        page = Page(self.profile(), view)
-        view.setPage(page)
-        page.titleChanged.connect(dialog.setWindowTitle)
-        page.windowCloseRequested.connect(dialog.close)
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(view)
-        dialog.show()
-        return page
+        popup = Popup(self)
+        popup.show()
+        return popup.page
 
     def _certificate(self, selection) -> None:
         choices = dict(sign_in_choices(selection.certificates()))
@@ -133,20 +123,15 @@ class Page(QWebEnginePage):
             "If you cancel, press Retry card on the browser tab to be "
             "asked again."
         )
-        name, ok = QInputDialog.getItem(
-            self.view,
-            "Sign in with a certificate",
-            text,
-            list(choices),
-            0,
-            False,
-        )
+        name = Prompt(
+            self.view, "Sign in with a certificate", text, "Use this one"
+        ).choice(list(choices))
         log.note(
             "sign-in",
             f"{len(choices)} certificates offered, "
-            f"{'one' if ok else 'none'} chosen",
+            f"{'one' if name else 'none'} chosen",
         )
-        if ok and name:
+        if name:
             selection.select(choices[name])
         else:
             selection.selectNone()
@@ -165,15 +150,11 @@ class Page(QWebEnginePage):
             box, self._key_box = self._key_box, None
             box.done(0)
         if state == states.SelectAccount:
-            name, ok = QInputDialog.getItem(
-                self.view,
-                "Sign in",
-                f"Account for {site}:",
-                request.userNames(),
-                0,
-                False,
+            ask = Prompt(
+                self.view, "Sign in", f"Account for {site}:", "Sign in"
             )
-            request.setSelectedAccount(name) if ok else request.cancel()
+            name = ask.choice(request.userNames())
+            request.setSelectedAccount(name) if name else request.cancel()
         elif state == states.CollectPin:
             self._prompt_pin(request, site)
         elif state in (states.FinishTokenCollection, states.RequestFailed):
@@ -191,10 +172,10 @@ class Page(QWebEnginePage):
                 f"\nThat PIN was not accepted. Attempts left: "
                 f"{info.remainingAttempts}"
             )
-        pin, ok = QInputDialog.getText(
-            self.view, site, prompt + ":", QLineEdit.EchoMode.Password
+        pin = Prompt(self.view, site, prompt + ":", "Use this PIN").text(
+            hidden=True
         )
-        request.setPin(pin) if ok else request.cancel()
+        request.cancel() if pin is None else request.setPin(pin)
 
     def _prompt_key(self, request, site: str, failed: bool) -> None:
         text = (
@@ -205,10 +186,7 @@ class Page(QWebEnginePage):
             else f"Touch your security key to sign in to {site}."
         )
         buttons = QMessageBox.StandardButton
-        self._key_box = box = QMessageBox(self.view)
-        box.setWindowTitle("Security key")
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText(text)
+        self._key_box = box = Notice(self.view, "Security key", text)
         box.setStandardButtons(
             buttons.Retry | buttons.Cancel if failed else buttons.Cancel
         )
@@ -221,6 +199,36 @@ class Page(QWebEnginePage):
 
         box.finished.connect(done)
         box.open()
+
+
+class Popup(QDialog):
+    """A page that a website opened. It has to be gone before the profile."""
+
+    def __init__(self, opener: Page) -> None:
+        super().__init__(
+            opener.view.window(),
+            Qt.WindowType.FramelessWindowHint,
+            objectName="popup",
+        )
+        self.setSizeGripEnabled(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(720, 720)
+        view = QWebEngineView(self)
+        self.page = Page(opener.profile(), view)
+        view.setPage(self.page)
+        self.page.titleChanged.connect(self._name)
+        self.page.urlChanged.connect(self._name)
+        self.page.windowCloseRequested.connect(self.close)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(view)
+        dress(self)
+
+    def _name(self, _news) -> None:
+        """Whose page it is comes first, as it has the frame of the program."""
+        host = self.page.url().host() or "An empty page"
+        words = f"{host}: {self.page.title()}".rstrip(": ")
+        self.setWindowTitle(clean(words))
 
 
 class WebTab(QWebEngineView):

@@ -27,7 +27,7 @@ from .paste import PasteDriver
 from .send_switch import SendSwitch
 from .sites import PLACES, PROGRAM, Site
 from .tabs import Tabs
-from .theme import Combo, Dot, S, button, changed, label, row
+from .theme import Combo, Dot, S, allow, button, changed, explain, label, row
 from .webview import Profiles, WebTab
 
 STATES = {
@@ -364,10 +364,11 @@ class BrowserPane(QWidget):
         self.strip.setVisible(place not in ("copy", "api", ""))
         self.retry.setVisible(place not in ("copy", "api", ""))
         self.retry.setText("Retry card" if here else "Reopen")
-        self.retry.setToolTip(
+        explain(
+            self.retry,
             "Ask for your smart card or certificate again"
             if here
-            else "Connect to it again"
+            else "Connect to it again",
         )
         for widget in (self.back, self.reload, self.address):
             widget.setVisible(here)
@@ -401,6 +402,11 @@ class BrowserPane(QWidget):
         )
         self.address.setCursorPosition(0)
 
+    def close_popups(self) -> None:
+        """Their pages use the profile of their website."""
+        for popup in self.window().findChildren(QDialog, "popup"):
+            delete(popup)
+
     def retry_card(self, site: Site) -> None:
         """Open the site's tabs again so that the browser asks for a certificate
         again."""
@@ -415,8 +421,7 @@ class BrowserPane(QWidget):
             else site.url
             for t in tabs
         ]
-        for popup in self.window().findChildren(QDialog, "popup"):
-            delete(popup)
+        self.close_popups()
         for tab in tabs:
             tab.drop_page()
         profile = self.profiles.renew(site.name)
@@ -436,5 +441,9 @@ class BrowserPane(QWidget):
         for part, (_, _, pick) in self.parts.items():
             pick.setChecked(part == picking)
             pick.setText("Cancel (Esc)" if part == picking else "Pick")
-            pick.setEnabled(not picking or part == picking)
+            allow(
+                pick,
+                not picking or part == picking,
+                "Finish the pick that is open, or press Esc.",
+            )
         self.strip.arrange(self.width())

@@ -11,8 +11,8 @@ from .sites import Site, SiteError
 ANTHROPIC = "https://api.anthropic.com"
 PROVIDERS = {
     "anthropic": "Anthropic",
-    "openai": "An address with the OpenAI format",
-    "local": "This computer: Ollama, llama.cpp",
+    "openai": "OpenAI format",
+    "local": "This computer",
 }
 ADDRESSES = {
     "anthropic": ANTHROPIC,

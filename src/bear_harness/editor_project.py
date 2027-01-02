@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QFileSystemModel,
-    QInputDialog,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -26,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from .attach import Part
 from .editor_views import FileEditor
+from .frames import Notice, Prompt
 from .highlight import language_for
 from .recovery import Draft, Recovery
 from .theme import Combo, S, badge, button, code_font, label, panel, row
@@ -199,10 +199,11 @@ class ProjectFilesMixin:
             self.recovery = None
 
     def _ask_recovery(self, drafts: list[Draft]) -> str:
-        box = QMessageBox(self)
-        box.setWindowTitle("Bear Harness")
-        box.setTextFormat(Qt.TextFormat.PlainText)
-        box.setText("Restore unsaved edits from the previous session?")
+        box = Notice(
+            self,
+            "Unsaved edits",
+            "Restore unsaved edits from the previous session?",
+        )
         box.setInformativeText("Files on disk stay unchanged until you save.")
         box.setDetailedText(
             "\n".join(clean(str(d.path.relative_to(self.root))) for d in drafts)
@@ -296,9 +297,9 @@ class ProjectFilesMixin:
 
     def _ask_name(self, title: str, folder: Path) -> Path | None:
         where = "the project folder" if folder == self.root else folder.name
-        name, ok = QInputDialog.getText(self, title, f"Name, in {where}:")
-        name = name.strip()
-        if not ok or not name:
+        ask = Prompt(self, title, f"Name, in {where}:", "Create")
+        name = (ask.text() or "").strip()
+        if not name:
             return None
         path = folder / name
         if path.name != name or path.exists():

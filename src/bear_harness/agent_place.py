@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QFormLayout, QVBoxLayout, QWidget
 
 from .agent_roles import LeadField
 from .hierarchy import Place, Tree
-from .theme import S, button, elided, label, row, wrapped
+from .theme import S, allow, button, elided, group_heading, row, wrapped
 
 
 def powers(place: Place) -> str:
@@ -44,7 +44,7 @@ class PlaceFacts(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(S["gap"])
-        column.addWidget(label("Place among the agents", strong=True))
+        column.addWidget(group_heading("Place among the agents"))
         column.addLayout(self.form)
         column.addWidget(self.may)
         column.addLayout(row(self.arrange, self.back, None))
@@ -54,7 +54,7 @@ class PlaceFacts(QWidget):
         led = tree.led_by(name)
         others = [n for n in tree.places if not tree.circle(name, n)]
         self.lead.offer(others, next(iter(tree.above(name)), ""))
-        self.lead.setEnabled(name in tree.places)
+        allow(self.lead, name in tree.places, "Save this agent first.")
         self.led.setText(", ".join(led))
         self.form.setRowVisible(self.led, bool(led))
         self.may.setText(powers(place))

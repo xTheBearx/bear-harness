@@ -196,6 +196,29 @@ def test_debug_does_not_block_on_git_and_clear_works_with_selection(
     pane.close()
 
 
+def test_debug_log_follows_without_looking_all_the_time(monkeypatch):
+    monkeypatch.setattr(debug, "version", lambda: "test version")
+    pane = debug.DebugPane(lambda: [])
+    pane.start()
+    wait_for(lambda: "test version" in pane.view.toPlainText())
+    wait_for(lambda: not pane._timer.isActive())
+    QTest.qWait(700)
+    assert not pane._timer.isActive()  # nothing happens, so nothing runs
+    threading.Thread(target=log.note, args=("test", "late one")).start()
+    wait_for(lambda: "late one" in pane.view.toPlainText())
+    pane.view.selectAll()
+    log.note("test", "while selected")
+    QTest.qWait(700)
+    assert "while selected" not in pane.view.toPlainText()
+    pane.view.moveCursor(pane.view.textCursor().MoveOperation.End)
+    wait_for(lambda: "while selected" in pane.view.toPlainText())
+    pane.stop()
+    log.note("test", "after it was closed")
+    QTest.qWait(700)
+    assert "after it was closed" not in pane.view.toPlainText()
+    pane.close()
+
+
 def test_send_state_switches_from_waiting_to_approval_and_back():
     panel = AssistantPanel()
     panel.open_conversation()

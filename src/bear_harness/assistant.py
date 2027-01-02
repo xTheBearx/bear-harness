@@ -32,11 +32,11 @@ from .theme import (
     elided,
     label,
     panel,
-    refresh_state,
     row,
 )
 from .tools import Change
 from .ui import clean
+from .work_button import WorkButton
 
 
 class AssistantPanel(PromptsMixin, QFrame):
@@ -63,6 +63,7 @@ class AssistantPanel(PromptsMixin, QFrame):
         self.conversations = QStackedWidget()
 
         self.reset = button("New chat", self.new_chat.emit)
+        self.reset.setToolTip("Start a new chat")
         self.notice = label(dim=True)
         self.notice.setWordWrap(True)
         self.ask = AskBox(objectName="ask")
@@ -71,7 +72,10 @@ class AssistantPanel(PromptsMixin, QFrame):
         self._attachment_area()
         self.servers = elided("MCP not connected", dim=True)
         self.stop_button = button("Stop", self.stop.emit)
-        self.send_button = button("Send", self._submit, primary=True)
+        self.sending = WorkButton(
+            "Send", self._submit, "Waiting…", primary=True
+        )
+        self.send_button = self.sending.press
         for control in (self.reset, self.stop_button, self.send_button):
             control.setSizePolicy(
                 QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
@@ -99,7 +103,7 @@ class AssistantPanel(PromptsMixin, QFrame):
         layout.addWidget(self.notice)
         layout.addWidget(self.attachments)
         layout.addWidget(self.ask)
-        layout.addLayout(row(self.servers, self.stop_button, self.send_button))
+        layout.addLayout(row(self.servers, self.stop_button, self.sending))
         self.setMinimumWidth(S["side-panel-media"] - S["rail"])
 
     def _attachment_area(self):
@@ -262,10 +266,10 @@ class AssistantPanel(PromptsMixin, QFrame):
         )
 
     def _send_state(self, answering, waiting):
+        self.sending.show(waiting, "Send")
         self.send_button.setEnabled(
             answering or not (self._busy or self._problem)
         )
-        self.send_button.setText("◐ Waiting…" if waiting else "Send")
         self.send_button.setToolTip(
             "Wait for a reply or press Stop."
             if waiting
@@ -273,7 +277,6 @@ class AssistantPanel(PromptsMixin, QFrame):
             if answering
             else self._problem or "Send the request [Enter]"
         )
-        refresh_state(self.send_button, "busy" if waiting else "")
 
     def add_part(self, part: Part) -> None:
         if part not in self.parts:

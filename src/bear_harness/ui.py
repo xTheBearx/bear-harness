@@ -2,6 +2,9 @@
 
 import re
 
+# Why something cannot be done to an agent now.
+AT_WORK = "It is at work. Press Stop first."
+
 # Control characters and direction overrides could disguise what the user is
 # approving.
 _UNSAFE = re.compile(

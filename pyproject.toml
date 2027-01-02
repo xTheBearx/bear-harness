@@ -38,6 +38,9 @@ Issues = "https://github.com/xTheBearx/bear-harness/issues"
 bear-harness = "bear_harness.app:main"
 bear-harness-mcp = "bear_harness.git_mcp:main"
 
+[tool.hatch.build.targets.wheel.force-include]
+"docs/HELP.md" = "bear_harness/HELP.md"
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

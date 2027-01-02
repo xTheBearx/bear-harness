@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QApplication,
-    QMessageBox,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -26,6 +25,7 @@ from .editor_views import CodeView as CodeView
 from .editor_views import DiffView as DiffView
 from .editor_views import FileEditor as FileEditor
 from .editor_views import Gutter as Gutter
+from .frames import Notice
 from .menus import EditBar
 from .preferences import settings
 from .recovery import Recovery
@@ -135,10 +135,8 @@ class EditorPane(
         self.changed.emit()
 
     def warn(self, text: str) -> None:
-        box = QMessageBox(
-            QMessageBox.Icon.Warning, "Bear Harness", text, parent=self
-        )
-        box.setTextFormat(Qt.TextFormat.PlainText)
+        box = Notice(self, "Bear Harness", f"⚠ {text}")
+        box.addButton(box.StandardButton.Close)
         box.exec()
 
     # --- proposed changes

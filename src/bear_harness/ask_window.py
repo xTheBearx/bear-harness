@@ -15,13 +15,14 @@ from PySide6.QtWidgets import (
 )
 
 from .conversation import TextBlock
+from .frames import Framed
 from .letters import CHOSEN
 from .mail_store import ASK, Message
 from .message_card import SIGNS, clock, reason, receipt
-from .page_window import Framed
 from .theme import (
     Combo,
     S,
+    allow,
     button,
     elided,
     label,
@@ -231,7 +232,8 @@ class AskSeveral(Framed):
             self.note.setText(f"{there} of {len(one.parts)} answered")
             return
         text, count = self.text.toPlainText().strip(), len(self.names())
-        self.ask.setEnabled(bool(text and count))
+        why = "Write your question first." if count else "Choose who to ask."
+        allow(self.ask, bool(text and count), why)
         self.note.setText(
             "Choose who to ask"
             if not count

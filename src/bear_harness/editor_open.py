@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 from .editor_io import Source
 from .editor_project import RECENT_LIMIT, Blank
 from .editor_views import CodeView, FileEditor
+from .frames import FileList
 from .theme import badge
 
 
@@ -99,10 +100,8 @@ class OpenFilesMixin:
     def open_file(self) -> None:
         if not self.root:
             return
-        dialog = QFileDialog(self, "Open file", str(self.root))
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog = FileList(self, "Open file", str(self.root))
         dialog.setFileMode(QFileDialog.FileMode.ExistingFiles)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
         dialog.filesSelected.connect(self._open_files)
         dialog.open()
 

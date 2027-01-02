@@ -12,6 +12,7 @@ from .agent_table import Row
 from .arrange_window import ArrangeWindow
 from .decision_card import DecisionCard
 from .driver import Driver
+from .frames import Notice
 from .hierarchy import STARTED, Tree
 from .mail_store import Decision
 from .sites import PAGELESS, SiteError
@@ -173,10 +174,12 @@ class LeadsMixin:
 
     def _ask_to_move(self, name: str, lead: str) -> None:
         old = next(iter(self.agent_tree().above(name)), "")
-        box = QMessageBox(QApplication.activeWindow() or self)
-        box.setWindowTitle("Move an agent at work")
         where = f"Move it to {lead}?" if lead else "Let it report to you?"
-        box.setText(f"{name} is at work. {where}")
+        box = Notice(
+            QApplication.activeWindow() or self,
+            "Move an agent at work",
+            f"{name} is at work. {where}",
+        )
         box.setInformativeText(while_at_work(old, lead))
         move = box.addButton("Move it", QMessageBox.ButtonRole.AcceptRole)
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)

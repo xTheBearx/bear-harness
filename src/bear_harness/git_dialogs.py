@@ -8,15 +8,15 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFormLayout,
     QLineEdit,
     QPlainTextEdit,
-    QVBoxLayout,
+    QWidget,
 )
 
+from .frames import Framed
 from .git_actions import TITLES
-from .theme import Elided, S, button, code_font, label, row
+from .theme import Elided, S, TypedCombo, button, code_font, label
 from .ui import clean
 
 
@@ -54,8 +54,7 @@ def _text_field(choices):
     if choices is None:
         widget = QLineEdit()
         return widget, widget
-    widget = QComboBox()
-    widget.setEditable(True)
+    widget = TypedCombo()
     widget.setMaxVisibleItems(20)
     widget.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
     policy = QComboBox.SizeAdjustPolicy
@@ -64,19 +63,16 @@ def _text_field(choices):
     return widget, widget.lineEdit()
 
 
-class GitDialog(QDialog):
+class GitDialog(Framed):
     """Collect all inputs before a background operation starts."""
 
     def __init__(self, parent, title: str, detail: str, *, destructive=False):
-        super().__init__(parent)
-        self.setWindowTitle(title)
+        super().__init__(parent, title)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(S["side-panel"] + S["card-min"])
         self.fields = {}
         self.required = []
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(*[S["dialog-margin"]] * 4)
-        layout.setSpacing(S["gap"])
+        layout = self.lines()
         if detail:
             why = label(clean(detail))
             why.setWordWrap(True)
@@ -85,13 +81,13 @@ class GitDialog(QDialog):
         self.form.setSpacing(S["gap"])
         layout.addLayout(self.form)
         self.apply = button(title, self.accept, primary=not destructive)
-        cancel = button("Cancel", self.reject)
+        self.cancel = cancel = button("Cancel", self.reject)
         if destructive:
             cancel.setDefault(True)
             cancel.setFocus()
         else:
             self.apply.setDefault(True)
-        layout.addLayout(row(None, self.apply, cancel))
+        self.add_buttons(None, self.apply, cancel)
 
     def field(self, key, title, value="", options: Input = Input()):
         if isinstance(value, bool):
@@ -105,11 +101,17 @@ class GitDialog(QDialog):
             if not options.optional:
                 self.required.append(text)
                 text.textChanged.connect(self._validate)
-            self.form.addRow(label(title, dim=True), widget)
+            self.form.addRow(title, widget)
         widget.setAccessibleName(title)
         self.fields[key] = widget
+        self._before_buttons(widget)
         self._validate()
         return self
+
+    def _before_buttons(self, widget):
+        """Tab goes through what is filled in first."""
+        QWidget.setTabOrder(widget, self.apply)
+        QWidget.setTabOrder(self.apply, self.cancel)
 
     def _validate(self):
         valid = all(
@@ -284,7 +286,7 @@ def _network_fields(d, action, context):
 
 def _destination(d, action, lists, remote):
     address = Elided()
-    d.form.addRow(label("Destination", dim=True), address)
+    d.form.addRow("Destination", address)
 
     def show_destination(name):
         key = "push_url" if action == "push" else "url"
@@ -322,17 +324,13 @@ def prompt(parent, action, context: DialogContext, submit):
 
 
 def show_output(parent, message: str):
-    dialog = QDialog(parent)
-    dialog.setWindowTitle("Git output")
+    dialog = Framed(parent, "Git output")
     dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     dialog.resize(S["overlay-min"], S["side-panel"])
     output = QPlainTextEdit(readOnly=True)
     output.setFont(code_font())
     output.setAccessibleName("Git output")
     output.setPlainText(message)
-    layout = QVBoxLayout(dialog)
-    layout.setContentsMargins(*[S["dialog-margin"]] * 4)
-    layout.setSpacing(S["gap"])
-    layout.addWidget(output)
-    layout.addLayout(row(None, button("Close", dialog.accept)))
+    dialog.lines().addWidget(output)
+    dialog.add_buttons(None, button("Close", dialog.accept))
     dialog.open()

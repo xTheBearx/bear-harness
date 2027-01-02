@@ -11,6 +11,7 @@ from .api_client import Call
 from .api_formats import ApiError, Model
 from .api_keys import KeyProblem, find_key, save_key, store_problem
 from .api_service import ApiSetup
+from .latest import Latest
 
 
 @dataclass
@@ -26,12 +27,14 @@ class ApiJobs(QObject):
     """Answers come back as signals, as the key store may ask the user."""
 
     store = Signal(str)  # why there is no key store, or ""
-    checked = Signal(object)  # a Check
+    checked = Signal(object, object)  # the ApiSetup and a Check
     kept = Signal(str)  # a key is in place; what to tell the user, or ""
 
     def __init__(self, backend) -> None:
         super().__init__()
         self.backend = backend
+        self._latest = Latest(backend)
+        self.stop = self._latest.stop  # nobody waits for the check any more
 
     def look_for_store(self) -> None:
         async def work() -> None:
@@ -41,25 +44,26 @@ class ApiJobs(QObject):
 
     def check(self, setup: ApiSetup, typed: str) -> None:
         """Ask for the models, with a key that is not saved yet."""
-        self.backend.submit(self._check(setup, typed))
+        self._latest.start(
+            self._check(setup, typed),
+            lambda found: self.checked.emit(setup, found),
+        )
 
-    async def _check(self, setup: ApiSetup, typed: str) -> None:
+    async def _check(self, setup: ApiSetup, typed: str) -> Check:
         try:
             key = typed or await asyncio.to_thread(find_key, setup)
             models = await Call(setup, key).models()
         except KeyProblem as e:
-            self.checked.emit(Check(False, str(e)))
+            return Check(False, str(e))
         except ApiError as e:
             if e.status in (404, 405) and setup.provider != "anthropic":
                 text = (
                     f"{setup.host} answers, but does not list its models. "
                     "Enter the name of one."
                 )
-                self.checked.emit(Check(True, text))
-            else:
-                self.checked.emit(Check(False, str(e)))
-        else:
-            self.checked.emit(self._found(setup, models))
+                return Check(True, text)
+            return Check(False, str(e))
+        return self._found(setup, models)
 
     @staticmethod
     def _found(setup: ApiSetup, models: list[Model]) -> Check:

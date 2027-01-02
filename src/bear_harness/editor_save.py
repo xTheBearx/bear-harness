@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 from .editor_io import Reader, Source, Writer, read_bytes
 from .editor_project import RECENT_LIMIT, Blank
 from .editor_views import FileEditor
+from .frames import Notice
 from .theme import M, refresh_state
 
 
@@ -145,10 +146,7 @@ class SaveFilesMixin:
         return all(self.save(e) for e in self.editors() if e.dirty)
 
     def confirm(self, text: str, yes: str) -> bool:
-        box = QMessageBox(
-            QMessageBox.Icon.Question, "Bear Harness", text, parent=self
-        )
-        box.setTextFormat(Qt.TextFormat.PlainText)
+        box = Notice(self, yes, text)
         accept = box.addButton(yes, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -164,13 +162,7 @@ class SaveFilesMixin:
         if not dirty:
             return True
         names = ", ".join(e.path.name for e in dirty)
-        box = QMessageBox(
-            QMessageBox.Icon.Question,
-            "Bear Harness",
-            f"Save changes to {names}?",
-            parent=self,
-        )
-        box.setTextFormat(Qt.TextFormat.PlainText)
+        box = Notice(self, "Save changes", f"Save changes to {names}?")
         box.setInformativeText(why)
         kinds = QMessageBox.StandardButton
         box.setStandardButtons(kinds.Save | kinds.Discard | kinds.Cancel)

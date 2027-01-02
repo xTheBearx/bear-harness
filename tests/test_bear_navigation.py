@@ -5,11 +5,12 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 from bear_harness import window as gui
 from bear_harness.backend import Approval
 from bear_harness.driver import find_browser
+from bear_harness.frames import Notice
 from bear_harness.preferences import settings, theme_mode
 from bear_harness.sites import Site, home
 from bear_harness.theme import S, app_icon, apply
@@ -168,7 +169,7 @@ def test_close_reopen_and_middle_click(window):
     assert w.editor.current().path.name == "b.vhd"
 
 
-class Discard(QMessageBox):
+class Discard(Notice):
     def exec(self):
         self.button = next(
             b
@@ -185,7 +186,7 @@ def test_approval_only_replaces_the_revision_actually_approved(
     window, monkeypatch, outcome
 ):
 
-    monkeypatch.setattr(gui, "QMessageBox", Discard)
+    monkeypatch.setattr(gui, "Notice", Discard)
     w = window
     file = w.project / "a.vhd"
     w.editor.open(file)

@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QFormLayout, QVBoxLayout, QWidget
 from .api_fields import LimitField
 from .api_keys import key_place
 from .spending import Spending
-from .theme import S, button, elided, label, row, wrapped
+from .theme import S, allow, button, elided, group_heading, row, wrapped
+from .ui import AT_WORK
 
 
 class ApiFacts(QWidget):
@@ -48,7 +49,7 @@ class ApiFacts(QWidget):
         column = QVBoxLayout(self.shared)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(S["gap"])
-        column.addWidget(label("All API agents", strong=True))
+        column.addWidget(group_heading("All API agents"))
         column.addLayout(shared)
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
@@ -56,6 +57,9 @@ class ApiFacts(QWidget):
         whole.addLayout(self.form)
         whole.addWidget(self.note)
         whole.addWidget(self.shared)
+
+    def show_busy(self, busy: bool) -> None:
+        allow(self.change, not busy, AT_WORK)
 
     def show_agent(self, agent, cost: str, now: Spending) -> None:
         """``agent`` is an AgentProfile. Nothing shows for a website agent."""

@@ -6,105 +6,14 @@ there, where it keeps working behind what the user looks at.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import (
-    QDialog,
     QFrame,
-    QLabel,
-    QSizeGrip,
     QVBoxLayout,
 )
 
-from .theme import S, button, close_button, elided, label, row
-
-
-class TitleBar(QFrame):
-    """The title and the × of a window without a frame from the system."""
-
-    def __init__(self, window: QDialog) -> None:
-        super().__init__(objectName="dialogTitle")
-        self.setFixedHeight(S["dialog-title"])
-        self.words = elided(window.windowTitle())
-        self.words.setObjectName("dialogName")
-        window.windowTitleChanged.connect(self.words.setText)
-        self.close_ = close_button(window.reject, "Close (Esc)")
-        self.setLayout(
-            row(
-                self.words,
-                self.close_,
-                margins=(S["dialog-margin"], 0, S["gap"], 0),
-            )
-        )
-
-    def mousePressEvent(self, event) -> None:
-        handle = self.window().windowHandle()
-        if event.button() == Qt.MouseButton.LeftButton and handle:
-            handle.startSystemMove()
-        super().mousePressEvent(event)
-
-    def mouseDoubleClickEvent(self, _event) -> None:
-        window = self.window()
-        window.showNormal() if window.isMaximized() else window.showMaximized()
-
-
-class Framed(QDialog):
-    """A window with the frame that Bear Design gives every dialog."""
-
-    def __init__(self, parent, title: str) -> None:
-        super().__init__(parent, Qt.WindowType.FramelessWindowHint)
-        self.setObjectName("framed")
-        self.setWindowTitle(title)
-        self.body = QVBoxLayout()
-        self.body.setContentsMargins(0, 0, 0, 0)
-        self.body.setSpacing(0)
-        whole = QVBoxLayout(self)
-        whole.setContentsMargins(*([S["mark-line"]] * 4))
-        whole.setSpacing(0)
-        whole.addWidget(TitleBar(self))
-        whole.addLayout(self.body, 1)
-
-    def fit_height(self) -> None:
-        """Make room for what is shown now."""
-        whole = self.layout()
-        whole.activate()
-        # The form gives some rows the height of their narrower size, so the
-        # others need that room as well.
-        wanted = max(
-            whole.totalHeightForWidth(self.width()),
-            whole.totalSizeHint().height(),
-        )
-        if wanted > self.height():
-            self.resize(self.width(), wanted)
-
-    def fit_words(self) -> None:
-        """Just enough room for all its words, without space left over. It
-        never takes away what the user gave it."""
-        whole = self.layout()
-        whole.activate()
-        wanted = whole.totalHeightForWidth(self.width())
-        self.resize(self.width(), max(wanted, self.height()))
-        whole.activate()
-        # A row of a form can still be lower than the words in it need.
-        short = sum(
-            max(words.heightForWidth(words.width()) - words.height(), 0)
-            for words in self.findChildren(QLabel)
-            if words.wordWrap() and words.isVisible()
-        )
-        self.resize(self.width(), self.height() + short)
-
-    def add_buttons(self, *items) -> None:
-        """The row at the bottom, with a corner to drag the size by."""
-        margin = S["dialog-margin"]
-        line = row(*items, QSizeGrip(self), margins=(margin, S["gap"], 0, 0))
-        line.setAlignment(
-            line.itemAt(line.count() - 1).widget(),
-            Qt.AlignmentFlag.AlignBottom,
-        )
-        line.setContentsMargins(margin, S["gap"], S["gap-tight"], S["gap"])
-        line.setStretch(0, 1)
-        bar = QFrame(objectName="dialogButtons")
-        bar.setLayout(line)
-        self.body.addWidget(bar)
+from .frames import Framed
+from .theme import S, button, elided, label, row
 
 
 class PageWindow(Framed):

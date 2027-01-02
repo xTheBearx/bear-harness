@@ -5,12 +5,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
-    QDialog,
-    QDialogButtonBox,
     QFormLayout,
     QLabel,
     QLineEdit,
@@ -21,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .background import Task
+from .frames import Framed
 from .hdl import STANDARDS, HdlSettings, program_version
 from .preferences import set_theme_mode, theme_mode
 from .settings_pages import (
@@ -31,7 +30,8 @@ from .settings_pages import (
     _wrapped,
 )
 from .sites import Site, SiteError, home, site_names
-from .theme import M, S, label, refresh_state, row
+from .theme import S, button, row, wrapped
+from .work_button import WorkButton
 
 
 @dataclass(frozen=True)
@@ -68,55 +68,42 @@ class _Update:
             path.write_text(self.servers, encoding="utf-8")
 
 
-class _Dialog(QDialog):
+class _Dialog(Framed):
     applied = Signal()
 
     def __init__(self, parent, title: str, width: int) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(title)
+        super().__init__(parent, title)
         self.setMinimumWidth(width)
-        self.problem = label()
+        self.problem = wrapped(dim=False)
         self.problem.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
-        self.problem.setWordWrap(True)
         self.problem.setProperty("state", "fail")
         self.problem.hide()
-        self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(*([S["dialog-margin"]] * 4))
-        self.body.setSpacing(S["gap"])
+        self.page = self.lines()
         self._pending: _Update | None = None
         self._writing = False
-        self._timeout = QTimer(self, singleShot=True, interval=M["outcome-ms"])
-        self._timeout.timeout.connect(self._restore)
 
     def finish(self, accept: str, *, offer_apply=False) -> None:
-        kinds = QDialogButtonBox.StandardButton
-        self.buttons = QDialogButtonBox(kinds.Ok | kinds.Cancel)
-        self._accept = accept
-        self.ok = self.buttons.button(kinds.Ok)
+        self.okay = WorkButton(accept, self._begin, "Checking…", primary=True)
+        self.ok = self.okay.press
         self.ok.setDefault(True)
-        self.ok.setText(accept)
-        self.ok.setProperty("primary", True)
-        self.other = (
-            self.buttons.addButton(kinds.Apply) if offer_apply else None
-        )
-        if self.other:
-            self.other.clicked.connect(lambda: self._begin(close=False))
-        self.buttons.accepted.connect(self._begin)
-        self.buttons.rejected.connect(self.reject)
-        self.body.addWidget(self.problem)
-        self.body.addWidget(self.buttons)
+        self.cancel = button("Cancel", self.reject)
+        self.applying = self.other = None
+        if offer_apply:
+            self.applying = WorkButton("Apply", self._apply, "Checking…")
+            self.other = self.applying.press
+        self.page.addWidget(self.problem)
+        works = [self.okay, self.cancel, self.applying]
+        self.add_buttons(None, *(one for one in works if one))
 
     def _update(self) -> _Update:
         raise NotImplementedError
 
     def _restore(self) -> None:
-        self.ok.setText(self._accept)
-        refresh_state(self.ok, "")
-        if self.other:
-            self.other.setText("Apply")
-            refresh_state(self.other, "")
+        self.okay.rest()
+        if self.applying:
+            self.applying.rest()
 
     def _error(self, message: str) -> None:
         self.problem.setText(f"✕ {message}")
@@ -145,10 +132,12 @@ class _Dialog(QDialog):
         else:
             self.accept()
 
+    def _apply(self) -> None:
+        self._begin(close=False)
+
     def _begin(self, close: bool = True) -> None:
         if self._pending:
             return
-        self._timeout.stop()
         self._restore()
         self.problem.hide()
         try:
@@ -159,10 +148,9 @@ class _Dialog(QDialog):
 
         self._pending = update
         self._close = close
-        self._action = self.ok if close else self.other
-        self._action.setText("◐ Checking…")
-        refresh_state(self._action, "busy")
+        self._action = self.okay if close else self.applying
         self._enable(False)
+        self._action.start("Checking…")
         Task().start(update.check, self._checked)
 
     def reject(self) -> None:
@@ -178,31 +166,24 @@ class _Dialog(QDialog):
             self._finished(None, error)
             return
         self._writing = True
-        self._action.setText("◐ Saving…")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setEnabled(
-            False
-        )
+        self._action.start("Saving…")
+        self.cancel.setEnabled(False)
         Task().start(self._pending.write, self._finished)
 
     def _finished(self, _result, error: str) -> None:
         self._writing = False
         update, self._pending = self._pending, None
         self._enable(True)
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setEnabled(
-            True
-        )
+        self.cancel.setEnabled(True)
         if error:
-            self._action.setText("✕ Not saved")
-            refresh_state(self._action, "fail")
+            self._action.end(False, failed="✕ Not saved")
             self._error(error)
         else:
             self._saved(update)
             if self._close:
                 self.accept()
                 return
-            self._action.setText("✓ Done")
-            refresh_state(self._action, "pass")
-        self._timeout.start()
+            self._action.end(True)
 
     def _saved(self, update: _Update) -> None:
         self.site = update.site
@@ -225,8 +206,8 @@ class AddSite(_Dialog):
         )
         self.work.setToolTip("The website then opens in its own Edge window")
         form.addRow("", self.work)
-        self.body.addWidget(self.content)
-        self.body.addWidget(
+        self.page.addWidget(self.content)
+        self.page.addWidget(
             _wrapped(
                 "Check that the website and your employer allow this use. "
                 "Project files the AI reads are sent to the website."
@@ -279,12 +260,11 @@ class Settings(SettingsPagesMixin, _Dialog):
         self.content.setLayout(
             row(side, self.stack, self.empty, spacing=S["gap-group"])
         )
-        self.body.addWidget(self.content)
+        self.page.addWidget(self.content)
         self.finish("OK", offer_apply=True)
         if load_async:
             self._enable(False)
-            self.ok.setText("◐ Loading…")
-            refresh_state(self.ok, "busy")
+            self.okay.start("Loading…")
             Task().start(_read_settings, self._loaded)
         else:
             self._loaded(_read_settings(), "")

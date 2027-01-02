@@ -10,6 +10,7 @@ from PySide6.QtGui import QGuiApplication
 
 from .assistant import Conversation
 from .driver import Driver
+from .theme import allow
 
 
 class ChatsMixin:
@@ -57,12 +58,7 @@ class ChatsMixin:
             (browser.place, not same_site),
             (browser.retry, not same_site),
         ):
-            widget.setEnabled(free)
-        self.assistant.reset.setToolTip(
-            "Start a new chat"
-            if self.assistant.reset.isEnabled()
-            else "Wait for a reply or press Stop."
-        )
+            allow(widget, free, "Wait for a reply or press Stop.")
         self._mark_tabs(busy)
         browser.keep_running(busy)
         self._keep_awake()

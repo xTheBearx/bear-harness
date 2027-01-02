@@ -8,16 +8,15 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
     QLineEdit,
-    QVBoxLayout,
     QWidget,
 )
 
 from .agent_about import TaskBox
 from .agent_roles import LeadField, RoleField
 from .copy_facts import OWN, OWN_COPY
+from .frames import Framed
 from .outside_jobs import Found
 from .outside_service import CONTROL, KINDS, OutsideSetup
-from .page_window import Framed
 from .roles import role_problem
 from .sites import SiteError
 from .team import AgentProfile
@@ -125,15 +124,12 @@ class OutsideWindow(Framed):
             ("", self.copy),
         ):
             self.form.addRow(title, field)
-        column = QVBoxLayout()
-        column.setContentsMargins(*([S["dialog-margin"]] * 4))
-        column.setSpacing(S["gap-group"])
+        column = self.lines("gap-group")
         column.addLayout(self.form)
         column.addWidget(group_heading("What you can stop"))
         for part in (self.control, self.terms, self.problem, self.fix):
             column.addWidget(part)
         column.addStretch(1)
-        self.body.addLayout(column, 1)
 
     def _buttons(self) -> None:
         self.add = button("", self._add, primary=True)

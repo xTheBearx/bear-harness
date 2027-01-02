@@ -141,9 +141,7 @@ def _check_view_commands(pane, project, monkeypatch, enabled):
         editor.lineWrapMode() == editor.LineWrapMode.WidgetWidth
         and pane.bar.right_click_menu()
     )
-    monkeypatch.setattr(
-        "PySide6.QtWidgets.QInputDialog.getInt", lambda *a: (3, True)
-    )
+    monkeypatch.setattr("bear_harness.frames.Prompt.number", lambda *a: 3)
     actions["goto"].trigger()
     assert editor.textCursor().blockNumber() == 2
     pane.show_diff(project / "a.vhd", "a\n", "b\n")
@@ -294,11 +292,11 @@ def test_unsaved_file_blocks_allow_until_confirmed(
     until(lambda: w.assistant.approval)
     w.editor.editors()[0].insertPlainText("mine ")
 
-    class Cancelled(window_module.QMessageBox):
+    class Cancelled(window_module.Notice):
         def exec(self):
             return 0
 
-    monkeypatch.setattr(window_module, "QMessageBox", Cancelled)
+    monkeypatch.setattr(window_module, "Notice", Cancelled)
     w.assistant.allow_button.click()
     spin(0.5)
     assert (

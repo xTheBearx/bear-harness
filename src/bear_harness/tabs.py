@@ -10,7 +10,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QTabBar, QWidget
 
 from .theme import S, close_button
-from .ui import clean
+from .ui import AT_WORK, clean
 
 MARKS = {
     "◐": ", at work",
@@ -87,7 +87,7 @@ class Tabs(QTabBar):
         self.setAccessibleTabName(index, name + state)
         if close := self.closer(page):
             close.setAccessibleName(f"Close {name}")
-            close.setToolTip(f"Close {html.escape(name)} (Ctrl+W)")
+            self._show_close(close)
 
     def mark(self, page: QWidget, sign: str) -> None:
         """Show the state of a page before its name."""
@@ -141,12 +141,21 @@ class Tabs(QTabBar):
         self._marks.pop(page, None)
         self.updated.emit()
 
+    @staticmethod
+    def _show_close(close: QWidget) -> None:
+        close.setToolTip(
+            f"{html.escape(close.accessibleName())} (Ctrl+W)"
+            if close.isEnabled()
+            else AT_WORK
+        )
+
     def keep_open(self, locked: Iterable[QWidget]) -> None:
         """Keep these pages from being closed, and only these."""
         locked = list(locked)
         for page in self.pages():
             if close := self.closer(page):
                 close.setEnabled(page not in locked)
+                self._show_close(close)
         self.updated.emit()
 
     def _changed(self, _index: int) -> None:
