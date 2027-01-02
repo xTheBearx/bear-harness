@@ -18,6 +18,7 @@ class PickMixin:
 
     def _start_picks(self) -> None:
         self._mending = None  # a page, the part it lacks and the problem
+        self._opened = False  # whether its window is there only for the pick
         self.pick_words = ""  # what to click now
         self.backend.picking.connect(self._picking_changed)
         self.backend.picked.connect(self._picked)
@@ -67,6 +68,7 @@ class PickMixin:
             return
         page = self._chat
         self._mending = (page, part, problem)
+        self._opened = page not in self.page_windows
         if not isinstance(page, AwayTab):
             self.show_page(page)
         self.backend.pick(part)
@@ -79,7 +81,8 @@ class PickMixin:
         page = self._chat
         if not mending or mending[:2] != (page, part):
             return
-        self._take_page_back(page)
+        if self._opened:
+            self._take_page_back(page)
         self._say(f"{LABELS[part]} found.")
         self._go_on(part, mending[2])
 

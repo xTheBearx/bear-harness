@@ -13,7 +13,6 @@ class CloserLook:
     def _look_closer(self) -> None:
         """Check the page and test it, after the message box was not found or
         because the user wants to."""
-        self.timer.stop()
         self.careful, self.test, self.step = True, "", 2
         self._show_step()
 

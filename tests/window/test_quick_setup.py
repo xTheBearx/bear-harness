@@ -2,6 +2,8 @@
 missing later is picked where it was needed."""
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 from bear_harness.chat_delivery import MessageDelivery
 from bear_harness.sites import Site, load_site
@@ -39,14 +41,22 @@ def test_agent_is_ready_without_a_test(w, server):
     page = setup.page
     until(lambda: setup.ready)
     assert "reviewer is ready" in setup.site.words.text()
-    until(lambda: w.setup is None)  # by itself
+    assert "Press Finish" in setup.site.words.text()
+    assert setup.go.text() == "Finish" and setup.cancel.isHidden()
     assert not server.received  # nothing was typed or sent
     assert page in w.browser.pages() and page.agent.kept
     assert load_team()[0] == [page.agent]
     assert rows(w)["reviewer"].state == "Ready"
     server.replies.append("It looks right.")
-    w.send("Look at it")
+    w.send("Look at it")  # with the window still there
+    until(lambda: w._busy)
+    assert setup.go.isEnabled() and not setup.more.isEnabled()
     until(lambda: "It looks right." in words(page) and not w._busy)
+    spin(5)
+    assert setup.isVisible() and w.setup is setup and page.window() is setup
+    assert setup.more.isEnabled()
+    setup.go.click()
+    assert w.setup is None and page.window() is w
     site = load_site("other")
     assert site.send and site.reply  # found with the first request
 
@@ -56,7 +66,7 @@ def test_check_and_test_are_there_for_who_wants_them(w, server):
     page = setup.page
     until(lambda: setup.ready)
     setup.more.click()
-    assert setup.step == 2 and not setup.ready and not setup.timer.isActive()
+    assert setup.step == 2 and not setup.ready
     assert not setup.signs.signs[3].isHidden() and setup.back.isHidden()
     setup.go.click()
     server.replies.append("ready")
@@ -77,6 +87,52 @@ def test_closing_in_the_check_keeps_an_agent_that_is_ready(w, server):
     setup.cancel.click()
     assert w.setup is None and page in w.browser.pages()
     assert load_team()[0] == [page.agent]
+
+
+@pytest.mark.parametrize("how", ["finish", "escape"])
+def test_only_the_user_closes_a_window_that_is_done(w, server, how):
+    setup = begin(w, server)
+    page = setup.page
+    until(lambda: setup.ready)
+    w.show_agents()
+    w.use_page(w.browser.pages()[0])  # look at another agent meanwhile
+    w.show_chat()
+    spin(5)
+    assert setup.isVisible()
+    if how == "finish":
+        setup.go.click()
+    else:
+        QTest.keyClick(setup, Qt.Key.Key_Escape)
+    assert w.setup is None and page in w.browser.pages() and page.agent.kept
+
+
+def test_next_agent_can_be_added_from_a_window_that_is_done(w, server):
+    first = begin(w, server)
+    page = first.page
+    until(lambda: first.ready)
+    w.new_agent()
+    assert w.setup is not first and w.setup.step == 0
+    assert page.agent.kept and page.window() is w
+    w.new_agent()  # not done, so it only comes to the front
+    assert w.setup.step == 0
+    w.setup.reject()
+
+
+def test_pick_for_a_request_leaves_the_setup_window(w, server, monkeypatch):
+    quick_look(monkeypatch)
+    setup = begin(w, server, send="#gone")
+    page = setup.page
+    until(lambda: setup.ready)
+    server.replies.append("It is done.")
+    w.send("Do it")
+    until(lambda: not w._busy, 30)
+    spin()
+    press(page.conversation, "Pick the send button")
+    until(lambda: w._picking == "send")
+    spin(0.5)
+    _click_element(w, "[type=submit]")
+    until(lambda: "It is done." in words(page) and not w._busy)
+    assert setup.isVisible() and w.setup is setup
 
 
 def test_signed_out_page_is_told_apart(w, server):

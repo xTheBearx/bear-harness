@@ -175,8 +175,9 @@ see its conversation in the Assistant panel and to write to it. **Enter** goes t
 
 Press **New website agent…** or Ctrl+Shift+N. Choose a website or add another, give the agent a name
 and a task, and choose [who presses send](#who-presses-send). Then sign in on the page, if the
-website asks for it. As soon as the message box is there, the agent is ready and the window closes to
-the background, where the page keeps working. Nothing is typed or sent for that.
+website asks for it. As soon as the message box is there, the window says that the agent is ready.
+Nothing is typed or sent for that. Press **Finish** to close the window. It never closes by itself,
+and the page keeps working in the background.
 
 If the message box is not found, press **Pick the message box** and click it on the page. You then
 see which parts were found, and Bear Harness writes "Reply with the word ready." and reads the
@@ -188,8 +189,7 @@ your first request. If it cannot find one, it says so in the conversation. Press
 button** or **Pick the reply text** there and click it on the page. Your request then goes out, or
 the reply is read, by itself.
 
-Tick **Keep this window open** to close the window yourself. **Cancel** closes the page again. A
-website you added stays.
+**Cancel** closes the page again. A website you added stays.
 
 **Show page** brings the page of an agent back in a window, over any view. When you press send
 yourself and are in Agents, that window opens when a message is ready, and closes once you sent it.

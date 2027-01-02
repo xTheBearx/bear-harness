@@ -1,15 +1,14 @@
 """Set up a website agent: choose the site, and sign in if it asks.
 
-Once the message box is there, the agent is trusted to work and the window
-closes to the background by itself. Checking the page and sending a test are
-for a page where the box was not found, and for who wants them.
+Once the message box is there, the agent is trusted to work. Checking the page
+and sending a test are for a page where the box was not found, and for who
+wants them. Only the user closes the window.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QCheckBox,
     QFrame,
     QStackedWidget,
     QVBoxLayout,
@@ -54,13 +53,10 @@ class SetupWindow(CloserLook, PageWindow):
         self.report: dict = {}
         self.first = first
         super().__init__(host, None, "New website agent")
-        self.timer = QTimer(self, singleShot=True, interval=2 * M["outcome-ms"])
-        self.timer.timeout.connect(self.reject)
         self.patience = QTimer(
             self, singleShot=True, interval=3 * M["outcome-ms"]
         )
         self.patience.timeout.connect(lambda: self.site.show_late(self.report))
-        self.keep.toggled.connect(self._keep_open)
         self.site.picked.connect(host.pick_part)
         self.parts.picked.connect(host.pick_part)
         self._show_step()
@@ -107,8 +103,6 @@ class SetupWindow(CloserLook, PageWindow):
         return side
 
     def _buttons(self) -> None:
-        self.keep = QCheckBox("Keep this window open")
-        self.keep.setToolTip("Do not close it once the agent is ready")
         self.more = button("Check and test…", self._look_closer)
         self.more.setToolTip(
             "See which parts of the page were found, and send a short message"
@@ -123,7 +117,6 @@ class SetupWindow(CloserLook, PageWindow):
             "Close the page again (Esc). A new website stays in your list"
         )
         self.add_buttons(
-            self.keep,
             None,
             self.more,
             self.skip,
@@ -139,12 +132,18 @@ class SetupWindow(CloserLook, PageWindow):
         """Whether nothing is left to do here."""
         return self.test == "ok"
 
+    @property
+    def at_work(self) -> bool:
+        """Whether the agent does something else than the test."""
+        busy = self.page and self.page.conversation.busy
+        return bool(busy) and self.test != "run"
+
     def _show_step(self) -> None:
         self.signs.show_step(self.step, self.ready, self.careful)
         self.forms.setCurrentIndex(self.step)
         running, last = self.test == "run", self.step == len(STEPS) - 1
-        self.keep.setVisible(self.step > 0)
         self.more.setVisible(self.ready and self.step == 1)
+        self.more.setEnabled(not self.at_work)
         self.skip.setVisible(last and not self.ready)
         self.back.setVisible(self.step > 2 * self.saved and not self.ready)
         self.cancel.setVisible(not self.ready)
@@ -153,19 +152,22 @@ class SetupWindow(CloserLook, PageWindow):
             control.setEnabled(not running)
         self._show_go(running, last)
 
-    def _show_go(self, running: bool, last: bool) -> None:
-        text = "Next"
+    def _go_text(self, running: bool, last: bool) -> str:
         if self.ready:
-            text = "Close to background"
-        elif last:
-            text = "◐ Waiting…" if running else "Send the test"
-            if self.test == "bad":
-                text = "Send it again"
-        self.go.setText(text)
+            return "Finish"
+        if not last:
+            return "Next"
+        if self.test == "bad":
+            return "Send it again"
+        return "◐ Waiting…" if running else "Send the test"
+
+    def _show_go(self, running: bool, last: bool) -> None:
+        self.go.setText(self._go_text(running, last))
         refresh_state(self.go, "busy" if running else "")
         found = self.report.get("input") == "found"
         waits = self.step > 0 and not found and not self.ready
-        self.go.setEnabled(not running and not waits)
+        at_work = self.at_work and not self.ready
+        self.go.setEnabled(not (running or waits or at_work))
         tip = "This goes on once the message box is there." if waits else ""
         self.go.setToolTip(tip)
 
@@ -238,25 +240,13 @@ class SetupWindow(CloserLook, PageWindow):
             self.host.keep_agent(self.page)
         except OSError as e:
             self.show_problem(f"{name} is ready, but could not be saved: {e}")
-            self.keep.setChecked(True)
-        self._keep_open(self.keep.isChecked())
-        self._show_step()
-
-    def _keep_open(self, keep: bool) -> None:
-        if not self.ready:
-            return
-        name = self.page.agent.name
         words = self.trial.words if self.step > 1 else self.site.words
         words.setText(
-            f"✓ {name} is ready. "
-            + (
-                "This window stays open until you close it."
-                if keep
-                else "This window closes to the background now. The page "
-                "keeps working there."
-            )
+            f"✓ {name} is ready. Write to it in the Assistant panel at any "
+            "time.\n\nPress Finish to close this window. The page keeps "
+            "working in the background."
         )
-        self.timer.stop() if keep else self.timer.start()
+        self._show_step()
 
     # --- what the window hears ----------------------------------------------
 
@@ -283,6 +273,7 @@ class SetupWindow(CloserLook, PageWindow):
 
     def refresh(self) -> None:
         super().refresh()
+        self._show_step()
         if self.leaving and self.page and not self.page.conversation.busy:
             self.reject()
 
