@@ -34,13 +34,14 @@ def found(w):
     return until(lambda: w.report.get("input") == "found")
 
 
-def start_setup(w, name="reviewer", task="Reviews my changes", submit="You"):
+def start_setup(w, name="reviewer", submit="You", careful=True):
     w.show_agents()
     w.agents.new.click()
     setup = w.setup
     setup.form.name.setText(name)
-    setup.form.task.setPlainText(task)
+    setup.form.task.setPlainText("Reviews my changes")
     setup.form.sender.setCurrentText(submit)
+    setup.form.careful.setChecked(careful)
     return setup
 
 

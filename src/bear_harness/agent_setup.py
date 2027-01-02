@@ -1,6 +1,8 @@
-"""Set up a website agent: choose the site, sign in, check it, test it.
+"""Set up a website agent: choose the site, and sign in if it asks.
 
-Once the test has passed, the window closes to the background by itself.
+Once the message box is there, the agent is trusted to work and the window
+closes to the background by itself. Checking the page and sending a test are
+for a page where the box was not found, and for who wants them.
 """
 
 from __future__ import annotations
@@ -14,7 +16,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .agent_steps import PartsForm, SignInForm, TrialForm, WebsiteForm
+from .agent_check import CloserLook
+from .agent_steps import (
+    STEPS,
+    PartsForm,
+    SignInForm,
+    StepList,
+    TrialForm,
+    WebsiteForm,
+)
 from .page_window import PageWindow
 from .sites import SiteError
 from .theme import (
@@ -22,29 +32,34 @@ from .theme import (
     S,
     button,
     elided,
-    label,
     panel,
     refresh_state,
     row,
     wrapped,
 )
-from .ui import clean
 
-STEPS = ("Website", "Sign in", "Check the page", "Test message")
+SURE = 2  # times in a row that the box has to be there, as pages can move on
 
 
-class SetupWindow(PageWindow):
-    """Four steps at the left, the page of the agent at the right."""
+class SetupWindow(CloserLook, PageWindow):
+    """The steps at the left, the page of the agent at the right."""
 
     def __init__(self, host, first: str) -> None:
         self.step = 0
         self.test = ""  # "run", "ok" or "bad"
         self.leaving = False
+        self.saved = False  # whether the agent is there to stay
+        self.careful = False  # whether the page is checked and tested too
+        self.seen = 0  # how often the message box was there in a row
         self.report: dict = {}
         self.first = first
         super().__init__(host, None, "New website agent")
         self.timer = QTimer(self, singleShot=True, interval=2 * M["outcome-ms"])
         self.timer.timeout.connect(self.reject)
+        self.patience = QTimer(
+            self, singleShot=True, interval=3 * M["outcome-ms"]
+        )
+        self.patience.timeout.connect(lambda: self.site.show_late(self.report))
         self.keep.toggled.connect(self._keep_open)
         self.site.picked.connect(host.pick_part)
         self.parts.picked.connect(host.pick_part)
@@ -73,9 +88,8 @@ class SetupWindow(PageWindow):
         column = QVBoxLayout()
         column.setContentsMargins(*([S["dialog-margin"]] * 4))
         column.setSpacing(S["gap"])
-        self.signs = [label() for _ in STEPS]
-        for sign in self.signs:
-            column.addWidget(sign)
+        self.signs = StepList()
+        column.addWidget(self.signs)
         self.form = WebsiteForm(self.first)
         self.site, self.parts = SignInForm(), PartsForm()
         self.trial = TrialForm()
@@ -94,7 +108,11 @@ class SetupWindow(PageWindow):
 
     def _buttons(self) -> None:
         self.keep = QCheckBox("Keep this window open")
-        self.keep.setToolTip("Do not close it after the test")
+        self.keep.setToolTip("Do not close it once the agent is ready")
+        self.more = button("Check and test…", self._look_closer)
+        self.more.setToolTip(
+            "See which parts of the page were found, and send a short message"
+        )
         self.skip = button("Skip the test", self._finish)
         self.skip.setToolTip("Use this agent without trying it first")
         self.back = button("Back", self._go_back)
@@ -105,33 +123,32 @@ class SetupWindow(PageWindow):
             "Close the page again (Esc). A new website stays in your list"
         )
         self.add_buttons(
-            self.keep, None, self.skip, self.back, self.go, self.cancel
+            self.keep,
+            None,
+            self.more,
+            self.skip,
+            self.back,
+            self.go,
+            self.cancel,
         )
 
     # --- steps --------------------------------------------------------------
 
     @property
     def ready(self) -> bool:
-        """Whether the agent is set up."""
+        """Whether nothing is left to do here."""
         return self.test == "ok"
 
     def _show_step(self) -> None:
-        for index, (sign, title) in enumerate(
-            zip(self.signs, STEPS, strict=True)
-        ):
-            done = index < self.step or self.ready
-            mark = "✓" if done else "▸" if index == self.step else "·"
-            sign.setText(f"{mark}  {title}")
-            sign.setProperty("strong", index == self.step)
-            sign.setProperty("dim", index > self.step and not done)
-            refresh_state(sign, "pass" if done else "")
-            sign.style().polish(sign)
+        self.signs.show_step(self.step, self.ready, self.careful)
         self.forms.setCurrentIndex(self.step)
         running, last = self.test == "run", self.step == len(STEPS) - 1
-        self.keep.setVisible(last)
+        self.keep.setVisible(self.step > 0)
+        self.more.setVisible(self.ready and self.step == 1)
         self.skip.setVisible(last and not self.ready)
-        self.back.setVisible(self.step > 0 and not self.ready)
+        self.back.setVisible(self.step > 2 * self.saved and not self.ready)
         self.cancel.setVisible(not self.ready)
+        self.cancel.setText("Close" if self.saved else "Cancel")
         for control in (self.skip, self.back):
             control.setEnabled(not running)
         self._show_go(running, last)
@@ -149,11 +166,12 @@ class SetupWindow(PageWindow):
         found = self.report.get("input") == "found"
         waits = self.step > 0 and not found and not self.ready
         self.go.setEnabled(not running and not waits)
-        self.go.setToolTip("Sign in on the page first." if waits else "")
+        tip = "This goes on once the message box is there." if waits else ""
+        self.go.setToolTip(tip)
 
     def _go_back(self) -> None:
         self.step -= 1
-        self.test = ""
+        self.test, self.seen = "", 0
         self._show_step()
 
     def _go_on(self) -> None:
@@ -185,7 +203,9 @@ class SetupWindow(PageWindow):
             self.step = len(STEPS) - 1  # there is no page to check
             self._finish()
         else:
-            self.step = 1
+            self.step, self.seen = 1, 0
+            self.careful = self.form.careful.isChecked()
+            self.patience.start()
             self._show_step()
 
     def _change_page(self, page) -> None:
@@ -198,46 +218,26 @@ class SetupWindow(PageWindow):
         self.host.use_page(page)
         self.show_report({})
 
-    # --- test ---------------------------------------------------------------
-
-    def _tell_test(self) -> None:
-        sender = self.page.agent and self.host.site_of(self.page).submit
-        self.trial.words.setText(
-            "Bear Harness writes “Reply with the word ready.” on the page and "
-            "reads the answer."
-            + (" You press send there." if sender == "manual" else "")
-        )
-        self.trial.result.setText("")
-
-    def _send_test(self) -> None:
-        self.test = "run"
-        self.trial.result.setText("◐ Waiting for the answer…")
-        refresh_state(self.trial.result, "")
-        self._show_step()
-        self.host.test_agent(self.page)
-
-    def tested(self, text: str, ok: bool) -> None:
-        """The test is over: what the AI answered, or what went wrong."""
-        if self.leaving or self.test != "run":
+    def _trust(self) -> None:
+        """Go on by itself once the message box is there to stay."""
+        found = self.report.get("input") == "found"
+        self.seen = self.seen + 1 if found else 0
+        if self.step != 1 or self.careful or self.ready or self.leaving:
             return
-        short = clean(text).strip()[:200]
-        if ok and short:
-            self.trial.result.setText(f"✓ The answer was read: “{short}”")
-            refresh_state(self.trial.result, "pass")
+        if self.seen >= SURE and not self.host.pick_words:
             self._finish()
-            return
-        self.test = "bad"
-        self.trial.result.setText(f"✕ {short or 'The answer was empty.'}")
-        refresh_state(self.trial.result, "fail")
-        self._show_step()
+
+    # --- the end ------------------------------------------------------------
 
     def _finish(self) -> None:
         self.test = "ok"
+        self.saved = True
+        self.patience.stop()
         name = self.page.agent.name
         try:
             self.host.keep_agent(self.page)
         except OSError as e:
-            self.show_problem(f"{name} works, but could not be saved: {e}")
+            self.show_problem(f"{name} is ready, but could not be saved: {e}")
             self.keep.setChecked(True)
         self._keep_open(self.keep.isChecked())
         self._show_step()
@@ -246,8 +246,9 @@ class SetupWindow(PageWindow):
         if not self.ready:
             return
         name = self.page.agent.name
-        self.trial.words.setText(
-            f"{name} is ready. "
+        words = self.trial.words if self.step > 1 else self.site.words
+        words.setText(
+            f"✓ {name} is ready. "
             + (
                 "This window stays open until you close it."
                 if keep
@@ -268,8 +269,10 @@ class SetupWindow(PageWindow):
         if report.get("loading"):
             return
         self.report = {} if report.get("closed") else report
-        self.site.show_report(self.report)
         self.parts.show_report(self.report)
+        if not self.ready:
+            self.site.show_report(self.report)
+            self._trust()
         self._show_step()
 
     def show_picking(self, part: str) -> None:
@@ -290,12 +293,12 @@ class SetupWindow(PageWindow):
     def reject(self) -> None:
         """Close. What is not ready yet goes away with its page."""
         page = self.page
-        if page and not self.ready and page.conversation.busy:
+        if page and self.test == "run" and page.conversation.busy:
             self.leaving = True
             self.hide()
             self.host.backend.stop(page.driver)
             return
         self.host.setup = None
         super().reject()
-        if page and not self.ready:
+        if page and not self.saved:
             self.host.close_chat(page)

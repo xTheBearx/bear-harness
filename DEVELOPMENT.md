@@ -61,6 +61,9 @@ decision or operation with its own tests. Keep the public entry points stable.
   them. A [page window](src/bear_harness/page_window.py) borrows the page from
   its tab and gives it back, so a page is never loaded twice. The
   [setup window](src/bear_harness/agent_setup.py) is one with steps beside it.
+  It trusts a page once the message box is there. A part that is missing
+  later raises `PartMissing`, and `window_pick.py` lets the user pick it and
+  goes on. Raise that only where nothing was sent, or for the reply.
   Change who presses send only through `set_submit` in `window_agents.py`. It
   also reaches chats at work and keeps late news of a page from undoing it.
 - An API agent stands on the same footing as a website agent. Its

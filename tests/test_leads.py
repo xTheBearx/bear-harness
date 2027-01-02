@@ -429,7 +429,8 @@ async def test_a_change_of_place_is_told(team, tmp_path):
     chat = Lead("Fine.", "Fine.", "Fine.", "Fine.")
     agent = lead_agent(team, "helper", chat, tmp_path)
     await agent.turn("Hi")
-    assert "lead" not in chat.sent[0]
+    assert "Your lead" not in chat.sent[0]
+    assert "You lead" not in chat.sent[0]
     team.arrange(builder=Place("helper"))
     await agent.turn("Hi")
     assert "You lead these agents: builder" in chat.sent[1]

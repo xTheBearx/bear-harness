@@ -101,7 +101,9 @@ class TurnMixin:
         if (talk := self._talk(driver)) and talk.busy:
             talk.hint = text
             self._show_work()
-        if self._in_front(driver):
+        if self._picking:
+            self.say_pick(text)
+        elif self._in_front(driver):
             self._say(text)
 
     def _did(self, text: str, result: str, ok: bool, driver=None) -> None:

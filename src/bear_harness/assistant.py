@@ -7,6 +7,7 @@ import html
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -18,6 +19,7 @@ from .agent_about import AboutAgent
 from .assistant_prompts import PromptsMixin
 from .attach import Part
 from .backend import Approval
+from .chat_controls import LABELS
 from .conversation import AskBox as AskBox
 from .conversation import ChangesCard as ChangesCard
 from .conversation import Conversation as Conversation
@@ -42,6 +44,7 @@ class AssistantPanel(PromptsMixin, QFrame):
     stop = Signal()
     new_chat = Signal()
     read_again = Signal()
+    mend = Signal(str, str)  # a part to pick, and the problem without it
     allow = Signal(object)
     always = Signal(object)
     decline = Signal(object, str)
@@ -185,16 +188,35 @@ class AssistantPanel(PromptsMixin, QFrame):
         mark.setAlignment(Qt.AlignmentFlag.AlignTop)
         return mark
 
+    def _read_button(self, to) -> QPushButton:
+        again = (to or self.conversation).again
+        return button(again, self.read_again.emit)
+
     def add_problem(self, text: str, can_read: bool, to=None) -> None:
+        self._add_problem(text, [self._read_button(to)] * can_read, to)
+
+    def _add_problem(self, text: str, controls: list, to) -> None:
         line = QWidget()
         layout = QVBoxLayout(line)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(S["gap"])
         layout.addLayout(row(self._result(False), TextBlock(text)))
-        if can_read:
-            again = (to or self.conversation).again
-            layout.addLayout(row(button(again, self.read_again.emit), None))
+        for control in controls:
+            layout.addLayout(row(control, None))
         self._add(line, to)
+
+    def add_missing(self, part: str, text: str, to=None) -> None:
+        """A part of the page was not found, and the user can pick it."""
+        pick = button(
+            f"Pick the {LABELS[part].lower()}",
+            lambda: self.mend.emit(part, text),
+            primary=True,
+        )
+        pick.setToolTip("Opens the page. Click it there, and the work goes on")
+        controls = [pick]
+        if part == "reply":
+            controls.append(self._read_button(to))
+        self._add_problem(text, controls, to)
 
     def add_changes(self, changes: list[Change], to=None) -> None:
         card = ChangesCard(changes)

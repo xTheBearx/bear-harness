@@ -7,7 +7,7 @@ import time
 
 from . import pace
 from .chat_answers import letters
-from .driver import BrowserError, PageBusy
+from .driver import BrowserError, PageBusy, PartMissing
 
 
 def _message_text(text: str) -> str:
@@ -18,10 +18,10 @@ def _message_text(text: str) -> str:
 def _check_message(text: str, typed: str) -> None:
     if _message_text(typed) != _message_text(text):
         if not typed.strip():
-            raise BrowserError(
-                "No text arrived in the message box. On the browser tab, "
-                "press Pick next to "
-                "Message box and click where you would type."
+            raise PartMissing(
+                "input",
+                "No text arrived in the message box, so nothing was sent. "
+                "Pick the message box on the page, and it goes out.",
             )
         if typed.split() == text.split():
             raise BrowserError(
@@ -139,8 +139,10 @@ class MessageDelivery:
             except PageBusy:
                 pass
             await asyncio.sleep(0.2)
-        raise BrowserError(
-            "The send button could not be pressed. Pick it again on the page."
+        raise PartMissing(
+            "send",
+            "The send button was not found or could not be pressed, so nothing "
+            "was sent. Pick it on the page, and your message goes out.",
         )
 
     async def _send_ready(self, attempt: int) -> bool:

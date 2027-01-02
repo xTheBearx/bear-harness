@@ -173,17 +173,23 @@ see its conversation in the Assistant panel and to write to it. **Enter** goes t
 
 ### Set up a website agent
 
-Press **New website agent…** or Ctrl+Shift+N. A window leads through four steps:
+Press **New website agent…** or Ctrl+Shift+N. Choose a website or add another, give the agent a name
+and a task, and choose [who presses send](#who-presses-send). Then sign in on the page, if the
+website asks for it. As soon as the message box is there, the agent is ready and the window closes to
+the background, where the page keeps working. Nothing is typed or sent for that.
 
-1. **Website:** choose one or add another, give the agent a name and a task, and choose
-   [who presses send](#who-presses-send).
-2. **Sign in** on the page, if the website asks for it.
-3. **Check the page:** see which parts were found. **Pick** corrects one.
-4. **Test message:** Bear Harness writes "Reply with the word ready." and reads the answer. If you
-   press send yourself on this website, press it there. You can skip the test.
+If the message box is not found, press **Pick the message box** and click it on the page. You then
+see which parts were found, and Bear Harness writes "Reply with the word ready." and reads the
+answer. To do this for any website, tick **Check the page and send a test message** in the first
+step, or press **Check and test…** when the agent is ready. You can skip the test.
 
-After the test the window closes to the background, where the page keeps working. Tick **Keep this
-window open** to close it yourself. **Cancel** closes the page again. A website you added stays.
+The send button and the reply often show up only during a chat, so Bear Harness looks for them with
+your first request. If it cannot find one, it says so in the conversation. Press **Pick the send
+button** or **Pick the reply text** there and click it on the page. Your request then goes out, or
+the reply is read, by itself.
+
+Tick **Keep this window open** to close the window yourself. **Cancel** closes the page again. A
+website you added stays.
 
 **Show page** brings the page of an agent back in a window, over any view. When you press send
 yourself and are in Agents, that window opens when a message is ready, and closes once you sent it.
@@ -291,6 +297,11 @@ other for ever.
 **Arrange…**, at the top of Agents and in the Agents menu, sets who leads whom. Drag an agent onto
 the one that should lead it, or choose it and change **Reports to**. A lead can have a lead itself.
 At first every agent reports to you. Changes count at once, also for what waits now.
+
+Each agent is told who its lead is and that it should carry out the tasks the lead gives it, report
+back, and say so when it cannot. What you tell an agent yourself comes first. A message from its lead
+is marked as a task. It approves no edit or command, and a text that only claims to be from the lead
+counts for nothing. Whether an AI follows such a task well depends on the AI.
 
 A lead gets the requests of the agents under it and allows or declines each with a reason. You set
 what it may do:

@@ -313,29 +313,3 @@ class SiteTabsMixin:
                 "Setup needed" if problem else "Ready",
                 "warn" if problem else "ok",
             )
-
-    # --- picking ------------------------------------------------------------
-
-    def _pick(self, part: str) -> None:
-        if self._picking:
-            self.backend.cancel_pick()
-        else:
-            self.backend.pick(part)
-
-    def _picking_changed(self, part: str) -> None:
-        self._picking = part
-        self.browser.show_picking(part)
-        if self.setup:
-            self.setup.show_picking(part)
-        if part:
-            what = {
-                "input": "message box",
-                "send": "send button",
-                "reply": "latest reply",
-            }[part]
-            self._say(
-                f"Click the {what} on the page. The click is caught, so "
-                f"nothing is sent"
-            )
-        else:
-            self._check()

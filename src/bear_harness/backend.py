@@ -276,20 +276,20 @@ class Backend(BackendBridge):
     async def _start_pick(self, part: str) -> None:
         if self._pick or not self.chat:
             return
-        self._pick = asyncio.current_task()
+        self._pick, chat = asyncio.current_task(), self.chat
         self.picking.emit(part)
+        done = False
         try:
-            await self.chat.driver.show()
-            if await self.chat.pick(part):
-                self.chat.note(
-                    f"the user picked {part}: {getattr(self.chat.site, part)}"
-                )
-                self.site_changed.emit(copy.deepcopy(self.chat.site))
+            await chat.driver.show()
+            if done := await chat.pick(part):
+                chat.note(f"the user picked {part}: {getattr(chat.site, part)}")
+                self.site_changed.emit(copy.deepcopy(chat.site))
         except asyncio.CancelledError:
             pass
         finally:
             self._pick = None
             self.picking.emit("")
+            self.picked.emit(part if done else "", chat.driver)
 
     async def _cancel(self, task: asyncio.Task | None) -> None:
         if task and not task.done():

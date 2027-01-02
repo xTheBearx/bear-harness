@@ -126,6 +126,8 @@ def name_problem(name: str, taken: set[str]) -> str:
         return f"Use at most {NAME_LENGTH} characters for the name."
     if not re.fullmatch(r"\w[\w-]*", name):
         return "Use letters, digits, - and _ for the name, without spaces."
+    if name.casefold() in ("you", "user"):
+        return "Choose another name, as this one stands for you."
     if name.casefold() in {other.casefold() for other in taken}:
         return f"There is already an agent named {name}."
     return ""

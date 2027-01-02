@@ -32,6 +32,7 @@ class MailMixin:
         view.show_saving(self.rules.save)
         self.agents.rules.clicked.connect(self.show_rules)
         self._start_leads()
+        self._start_picks()
 
     def show_messages(self) -> None:
         self.show_agents()
