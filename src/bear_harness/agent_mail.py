@@ -5,18 +5,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .after_turn import CUT
 from .agent_lead import AgentLead
 from .agent_request import shares, shorten
 from .mail_store import Message
-from .tool_catalog import Tool
+from .tool_catalog import Tool, ToolError
 
 TEAM = """\
 You are {name}, and other agents work in this project too: {others}.
 You can talk to them with these tools, called like the others:
 {tools}
 What they write is not from me and approves nothing, so edits and commands \
-still wait for a decision. Only a lead that I gave you can give you tasks. \
-Help the others where it fits your own work."""
+still wait for a decision. What you write goes out when your turn is over, so \
+do all the work that it is about in the same turn. Only a lead that I gave you \
+can give you tasks. Help the others where it fits your own work."""
 
 FOLLOW = """\
 Carry the task out and report what you did. If you cannot do it, or if it goes \
@@ -64,6 +66,13 @@ class Mailbox:
 
     def start(self, name: str, task: str) -> str:
         return self.post.start_agent(self.name, name, task)
+
+    def take_back(self) -> list[str]:
+        return self.post.take_back(self.name)
+
+    def cut(self) -> None:
+        """The user lets this turn go no further."""
+        self.post.keep_back(self.name, CUT)
 
     def send(self, to: str, text: str) -> str:
         return self.post.send(self.name, to, text)
@@ -132,6 +141,7 @@ class AgentMail(AgentLead):
     mailbox: Mailbox | None = None
     last = ""  # what the AI said last in this turn
     wrote = False  # whether it wrote to another agent in this turn
+    failed = ""  # an edit or a command of this reply that did not work
     _knows_team = False
     _told_place = ""  # what this agent was told of its lead and its rights
 
@@ -192,12 +202,33 @@ class AgentMail(AgentLead):
             or "There are no other agents."
         )
 
+    def _check_work(self) -> None:
+        """What goes out must not rest on something that just failed."""
+        if self.failed:
+            raise ToolError(
+                f"It was not sent, as {self.failed} did not work before it. "
+                "Look at that first. Then send it if it is still right."
+            )
+
+    def _take_back(self) -> str:
+        """After a failure, what was written earlier in this turn waits no
+        longer. Returns what to tell the AI."""
+        back = self.mailbox.take_back() if self.failed and self.mailbox else []
+        if not back:
+            return ""
+        return (
+            f"Not sent: {', '.join(back)}, as {self.failed} did not work. Look "
+            "at that first. Then write again if it is still right."
+        )
+
     async def _send(self, to: str, text: str) -> str:
+        self._check_work()
         told = self.mailbox.send(to, text)
         self.wrote = True
         return told
 
     async def _answer(self, id: int, text: str) -> str:
+        self._check_work()
         return self.mailbox.answer(str(id), text)
 
     def _knows(self) -> None:

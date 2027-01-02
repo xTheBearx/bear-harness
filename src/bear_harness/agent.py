@@ -147,6 +147,8 @@ class Agent(RequestBuilder, AgentTools, AgentMail):
             may_ask, asked, reply = True, False, None
             step += 1
             if await self._stop(step):
+                if self.mailbox:
+                    self.mailbox.cut()
                 return
             await self.chat.send(await self._run_all(calls))
 

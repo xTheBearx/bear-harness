@@ -7,6 +7,7 @@ import time
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
+from .after_turn import BROKE, CUT, TURN
 from .conversation import TextBlock
 from .mail_store import KINDS_OF_LINE, STATES, Line, Message
 from .theme import S, button, elided, label, refresh_state, row, wrapped
@@ -40,9 +41,14 @@ def reason(message: Message) -> str:
             "Bear Harness stopped while this was on its way. Look on the page "
             "before you send it again."
         )
+    if message.state == "waits" and message.why == TURN:
+        return f"It goes out once {message.sender} has done its work."
     if message.state != "held":
         return message.why
+    early = f"{message.sender} stopped before its work was done."
     return {
+        BROKE: early,
+        CUT: early,
         "row": "The two wrote too many messages in a row without you.",
         "restart": "It was waiting when Bear Harness was last closed.",
         "stopped": f"You stopped {message.receiver}.",

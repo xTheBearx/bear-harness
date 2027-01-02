@@ -81,7 +81,9 @@ decision or operation with its own tests. Keep the public entry points stable.
   [The book](src/bear_harness/mail_book.py) knows who is there and saves every
   change in [the store](src/bear_harness/mail_store.py) before anything else
   happens. [The post](src/bear_harness/post.py) decides what is due, hands it
-  over as a turn and ends it. The window only starts that turn, in
+  over as a turn and ends it. What an agent writes waits for the end of its
+  own turn, see [after_turn](src/bear_harness/after_turn.py), as it may be
+  about work that is not saved yet. The window only starts that turn, in
   `window_mail.py`, when the user does not need the files. What agents read of
   each other goes through `quote` in
   [agent_mail](src/bear_harness/agent_mail.py), which marks every line, and it

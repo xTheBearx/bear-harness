@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from .after_turn import BROKE, CUT, TURN, AfterTurn
 from .agent_request import shorten
 from .mail_store import Message
 
@@ -11,7 +12,7 @@ LONGEST = 8000  # characters of one message
 USER = "You"  # who stopped an agent, if it was no other agent
 
 
-class TurnEnds:
+class TurnEnds(AfterTurn):
     """Part of the post: answers, failures and silence."""
 
     def finished(self, driver, text: str) -> None:
@@ -29,6 +30,7 @@ class TurnEnds:
                 self._answer(message, answer)
             else:
                 self.change(message, "read")
+        self.let_out(name)
         self.backend.loop.call_soon(self._safely, self.beat)
 
     def broke(self, driver, why: str, stopped: str = "") -> None:
@@ -38,15 +40,19 @@ class TurnEnds:
         if self.backend._closing or not name:
             return
         why = f"{stopped} stopped it" if stopped else why
+        self._fail_handed(name, why, stopped)
+        self.keep_back(name, CUT if stopped else BROKE)
+        if stopped == USER:
+            self._stopped.add(name)
+            self._hold(name)
+
+    def _fail_handed(self, name: str, why: str, stopped: str) -> None:
         handed = filter(None, map(self.mail.get, self._handed.get(name, [])))
         for message in [m for m in handed if m.open]:
             self.change(message, "failed", why)
             self.desk.undecided(message.id, why)
             if message.kind == "question" and not stopped:
                 self._tell(message, f"{name} could not answer: {why}")
-        if stopped == USER:
-            self._stopped.add(name)
-            self._hold(name)
 
     def _hold(self, name: str) -> None:
         for message in self.open_mail():
@@ -63,7 +69,9 @@ class TurnEnds:
             return
         late = time.monotonic() - 60 * minutes
         for m in self.open_mail():
-            if m.state != "held" and self._asked.get(m.id, late) < late:
+            if m.state == "held" or m.why == TURN:
+                continue
+            if self._asked.get(m.id, late) < late:
                 self._tell(m, f"No answer from {m.receiver} for {minutes} min.")
 
     def _tell(self, about: Message, text: str) -> None:

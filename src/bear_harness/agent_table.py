@@ -8,7 +8,7 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QPushButton, QVBoxLayout
 
-from .plain_table import PlainTable
+from .agent_drag import DragTable
 from .theme import C, S, label
 
 # A kind of state: its sign, its colour and the title of its card.
@@ -79,8 +79,9 @@ class Card(QPushButton):
         )
 
 
-class AgentTable(PlainTable):
-    """One row for each agent. The chosen one is in the Assistant panel."""
+class AgentTable(DragTable):
+    """One row for each agent. The chosen one is in the Assistant panel. Drag
+    one onto another to put it under that one."""
 
     opened = Signal(object)  # by a double click or Enter
     menu_wanted = Signal(object, QPoint)

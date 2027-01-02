@@ -254,9 +254,9 @@ class AgentsMixin:
             menu.addAction("Open", lambda: self.choose_agent(key))
         else:
             self._page_actions(menu, key)
+        menu.addSeparator()
+        self.add_leads(menu, agent.name)
         if agent.kept:
-            menu.addSeparator()
-            menu.addAction("Arrange…", lambda: self.arrange_agents(agent.name))
             menu.addAction("Remove agent…", lambda: self.remove_agent(agent))
         menu.popup(place)
 

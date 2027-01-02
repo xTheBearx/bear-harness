@@ -203,6 +203,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #dialogButtons { background: %(panel)s; border: 0; border-top: %(line)dpx solid %(border)s; }
 #setupSide { background: %(panel)s; border: 0; border-right: %(line)dpx solid %(border)s; }
 #note { background: %(chosen-bg)s; border: %(line)dpx solid %(chosen)s; }
+#out { background: %(panel)s; border: %(line)dpx dashed %(accent)s; color: %(text)s; }
 #note QLabel { color: %(on-chosen)s; }
 #figureCard {
   background: %(panel)s; border: %(line)dpx solid %(border)s; text-align: left;

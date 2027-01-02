@@ -254,9 +254,14 @@ Any agent can write to any other, whether it works on a website or through an AP
 your own words, such as "Let tester check this and fix what it finds". Each agent is told who else
 is there, with the task you gave them, so a good task helps the others to ask the right one.
 
-An agent that wrote a message does not wait for it. It ends its turn, and the answer starts its
-next one. An agent at work gets its messages when its turn is over, and one that is not open gets
-them once you open it. Where you press send yourself, you do so for these messages too.
+A message goes out when the turn of the agent that wrote it is over. So if an agent creates a file
+and asks another one to review it, the file is saved by then, whatever it did first. If an edit is
+declined or a command fails, the messages that were to go out after it are taken back, and the agent
+is told to look at that first. If the turn is stopped or breaks off, they are held back for you.
+
+An agent does not wait for an answer. It ends its turn, and the answer starts its next one. An agent
+at work gets its messages when its turn is over, and one that is not open gets them once you open
+it. Where you press send yourself, you do so for these messages too.
 
 What another agent writes never counts as your word. It is marked with its sender, it cannot pass
 for a tool call, and every edit and command that follows from it still waits for an approval. If
@@ -267,7 +272,7 @@ of it, to withdraw it while it waits, or to send it again if it failed.
 
 | Delivery | Meaning |
 | --- | --- |
-| Waiting | The other agent is at work or not open, or the sender wrote too much in a minute. |
+| Waiting | The sender is not done yet, the other agent is at work or not open, or the sender wrote too much in a minute. |
 | On its way | It is being put on the page, or sent to the provider. |
 | On the page, not sent | You press send on this website. |
 | Sent, no answer yet | The other agent works on it. |
@@ -294,8 +299,13 @@ other for ever.
 
 ### Agents that lead others
 
-**Arrange…**, at the top of Agents and in the Agents menu, sets who leads whom. Drag an agent onto
-the one that should lead it, or choose it and change **Reports to**. A lead can have a lead itself.
+In the list of agents, drag an agent onto the one that should lead it. To take it out again, drop it
+below the list. The line at the bottom says what a drop does, and a red frame marks a place that
+cannot be, such as an agent under the one you drag. Without a mouse, open the menu of an agent with
+the menu key or Shift+F10 and choose **Reports to**. A lead can have a lead itself.
+
+**Arrange…**, at the top of Agents and in the Agents menu, shows the same as a tree and sets what
+each lead may do.
 At first every agent reports to you. Changes count at once, also for what waits now.
 
 Each agent is told who its lead is and that it should carry out the tasks the lead gives it, report
