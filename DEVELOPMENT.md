@@ -52,9 +52,9 @@ decision or operation with its own tests. Keep the public entry points stable.
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
   Its `window_layout`, `window_tabs`, `window_sites`, `window_agents`,
   `window_chats`, `window_mail`, `window_leads`, `window_settings`,
-  `window_memory` and `window_turn` modules handle signal wiring, navigation,
+  `window_team`, `window_memory` and `window_turn` modules handle signal wiring, navigation,
   chat selection, agents, the state of every chat, messages between agents,
-  leads, the settings of an agent, agents that forgot their chat and in-flight
+  leads, the settings of an agent, work of several agents, agents that forgot their chat and in-flight
   requests.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
@@ -90,10 +90,20 @@ decision or operation with its own tests. Keep the public entry points stable.
   next request or tool result. Move an agent only through `put_under` in
   `window_leads.py`, which asks first if it is at work. The window only starts that turn, in
   `window_mail.py`, when the user does not need the files. What agents read of
-  each other goes through `quote` in
-  [agent_mail](src/bear_harness/agent_mail.py), which marks every line, and it
+  each other goes through [quoted](src/bear_harness/quoted.py), which marks
+  every line that is not from the user, and it
   must never attach a file or count as an approval. A message that may have
   arrived is never sent again without the user.
+  [Letters](src/bear_harness/letters.py) has who may write what and who gets
+  the answer. Ask `source` and `asker` for that, as a hand-over passes the
+  question on to another agent. Only the window makes messages of the kinds in
+  `BY_USER`, because agents read those as the user's own words.
+- Rooms have no record of their own. A room is a lead with the agents under
+  it, worked out from the hierarchy, and
+  [the view](src/bear_harness/rooms_view.py) picks the messages between them.
+  Their tasks are in [the task desk](src/bear_harness/task_desk.py). Whatever
+  ends the work of an agent has to call its `let_go`, or a task stays taken
+  for ever. The window side of all this is in `window_team.py`.
 - Who decides a request is worked out in
   [hierarchy](src/bear_harness/hierarchy.py), which knows nothing of windows
   or chats, from the kind that [approvals](src/bear_harness/approvals.py) gives

@@ -85,7 +85,7 @@ class TasksPane(QWidget):
 
     def _make_buttons(self) -> None:
         self.add = button("Add", self._add)
-        self.start = button("Start on them", self.started.emit)
+        self.start = button("Start work", self.started.emit)
         self.start.setToolTip(
             "Write to the agents of this room that they take the free tasks"
         )

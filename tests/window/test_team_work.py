@@ -188,10 +188,14 @@ def test_earlier_questions_are_kept(three, asking, server, api):
     window.which.setCurrentIndex(0)
     assert window.which.currentText() == NEW
     assert window.ask.isVisible() and not window.ask.isEnabled()
+    assert window.names() == ["one", "fake"]
+    w.rename_agent("first", "")
+    assert list(window.checks) == ["one", "two", "first"]
+    assert window.names() == ["one"]
     window.close()
     assert w.asking is None
     w.ask_several()  # the earlier question is still there
-    assert w.asking.which.count() == 2
+    assert w.asking.which.count() == 2 and w.asking.which.currentText() == NEW
     w.asking.close()
 
 

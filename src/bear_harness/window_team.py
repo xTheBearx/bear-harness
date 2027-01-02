@@ -41,6 +41,8 @@ class TeamMixin:
         self.agents.rooms.show_people({n: p for n, p in people.items() if p})
         if self.handing:
             self.handing.refresh()
+        if self.asking:
+            self.asking.show_names(list(self._known_agents()))
 
     def _show_team_mail(self) -> None:
         self.agents.rooms.show_mail(self.mail)

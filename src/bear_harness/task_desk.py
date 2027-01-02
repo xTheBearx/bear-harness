@@ -223,6 +223,21 @@ class TaskDesk(QObject):
             self._free(mine)
             self._tell()
 
+    def turn_over(self, name: str) -> None:
+        """A turn ended well. Unless the agent waits for an answer, it does
+        nothing more by itself, so what it did not finish is free again."""
+        if not any(
+            m.sender == name and m.kind == "question" and m.open
+            for m in self.post.mail.values()
+        ):
+            self.let_go(name)
+
+    def move(self, old: str, new: str) -> None:
+        """The work of an agent goes to another one, and its task with it."""
+        for task in self.of_agent(old):
+            if task.state == "taken" and task.lead in self.lists_of(new):
+                self._set(task, agent=new)
+
     def of_agent(self, name: str) -> list[Task]:
         return [t for t in self.tasks.values() if t.agent == name]
 

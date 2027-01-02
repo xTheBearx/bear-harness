@@ -133,6 +133,10 @@ class RoomsPane(QWidget):
         self.mail = dict(mail)
         self._show_mail()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._show_mail()
+
     def show_tasks(self, tasks: list[Task]) -> None:
         self.tasks = tasks
         self.list.show_tasks([t for t in tasks if t.lead == self.lead])
@@ -155,7 +159,7 @@ class RoomsPane(QWidget):
 
     def _show_mail(self) -> None:
         lead = self.lead
-        if not lead:
+        if not lead or not self.isVisible():
             return
         people = {lead, *self.people[lead]}
         if not (talk := self.talks.get(lead)):

@@ -14,6 +14,7 @@ KEPT = 10  # long results the AI can still look into
 # What changes the project, so that a message may be about it.
 ACTS = ("edit_file", "write_file", "run_command")
 NOTE = 330  # room for what is said about a cut result
+_TASK = {"take": "Take task", "done": "Finish task", "free": "Give back task"}
 
 
 def describe(call: Call) -> str:
@@ -37,7 +38,7 @@ def describe(call: Call) -> str:
         "tell_room": "Tell the room",
         "list_tasks": "Look at the task list",
         "add_task": f"Add a task: {a.get('text')}",
-        "set_task": f"Set task {a.get('id')} to {a.get('state')}",
+        "set_task": f"{_TASK.get(a.get('state'), 'Change')} {a.get('id')}",
         "answer_message": f"Answer message m{a.get('id')}",
     }.get(call.name, f"Use {call.name[:80]}")
 
@@ -233,7 +234,8 @@ class AgentTools:
         return text
 
     def _check_turn(self, call: Call) -> None:
-        if self.only_answer and call.name in ACTS:
+        others = ("start_agent", "stop_agent", "hand_over")
+        if self.only_answer and call.name in (*ACTS, *others):
             raise ToolError(
                 "Nothing was done. Only answer the question for now: I ask "
                 "several agents and then go on with one answer."

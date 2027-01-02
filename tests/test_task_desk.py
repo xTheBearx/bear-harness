@@ -93,6 +93,7 @@ def test_free_again_when_its_agent_stops(desk, who):
 
 def test_free_again_when_its_agent_is_elsewhere(desk):
     desk.set_state("builder", 1, "take", "")
+    desk.post.send("builder", "tester", "Which port?")
     desk.post.finished("builder", "I wait for an answer")
     assert now(desk)[0] == (1, "builder", "taken")
     arrange(desk.post, closed=["builder"])
@@ -100,6 +101,25 @@ def test_free_again_when_its_agent_is_elsewhere(desk):
     arrange(desk.post)
     desk.set_state("builder", 1, "take", "")
     arrange(desk.post, builder=Place())
+    assert now(desk)[0] == (1, "", "free")
+
+
+def test_free_again_when_its_agent_just_ends(desk):
+    desk.set_state("builder", 1, "take", "")
+    desk.post.finished("builder", "I did not get far")
+    assert now(desk)[0] == (1, "", "free")
+    # It may still have done it, and says so later.
+    desk.set_state("builder", 1, "done", "")
+    assert now(desk)[0] == (1, "builder", "done")
+
+
+def test_task_goes_along_with_the_work(desk):
+    desk.set_state("builder", 1, "take", "")
+    desk.post.hand_over("builder", "tester", "Yours")
+    desk.post.finished("builder", "")
+    assert now(desk)[0] == (1, "tester", "taken")
+    desk.post.hand_over("tester", "writer", "It is not in this room")
+    desk.post.finished("tester", "")
     assert now(desk)[0] == (1, "", "free")
 
 

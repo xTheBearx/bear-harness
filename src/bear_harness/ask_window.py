@@ -115,7 +115,7 @@ class AskSeveral(Framed):
         self.which = Combo()
         self.which.setAccessibleName("Question")
         self.which.currentIndexChanged.connect(self._show)
-        self.checks = {name: QCheckBox(name) for name in names}
+        self.checks: dict[str, QCheckBox] = {}
         self.text = QPlainTextEdit(
             objectName="detail", placeholderText="What do you want to know?"
         )
@@ -129,6 +129,7 @@ class AskSeveral(Framed):
         self.ask = button("Ask them", self._ask, primary=True)
         self.add_buttons(self.note, self.ask, button("Close", self.reject))
         self.resize(S["page-fit"] * 3 // 4, 2 * S["side-panel"])
+        self.show_names(names)
         self.show_mail(host.mail)
         self.text.setFocus()
 
@@ -140,18 +141,30 @@ class AskSeveral(Framed):
         self.body.addWidget(self.pages, 1)
 
     def _form(self) -> QWidget:
-        for check in self.checks.values():
-            check.toggled.connect(self._check)
-        self.text.textChanged.connect(self._check)
         form, boxes = QWidget(), QWidget(objectName="log")
-        column(boxes, *self.checks.values(), margin="gap")
-        boxes.layout().addStretch(1)
-        people = self._scrolled(boxes)
-        people.setFixedHeight(
-            min(len(self.checks), 5) * S["list-row"] + 2 * S["gap"]
-        )
-        column(form, wrapped(HELP), label("Agents"), people, self.text)
+        column(boxes, margin="gap")
+        self.boxes = boxes.layout()
+        self.people = self._scrolled(boxes)
+        column(form, wrapped(HELP), label("Agents"), self.people, self.text)
+        self.text.textChanged.connect(self._check)
         return form
+
+    def show_names(self, names: list[str]) -> None:
+        """Agents can come, go and get another name while this is open."""
+        if names == list(self.checks):
+            return
+        ticked = self.names()
+        for check in self.checks.values():
+            self.boxes.removeWidget(check)
+            check.deleteLater()
+        self.checks = {name: QCheckBox(name) for name in names}
+        for name, check in self.checks.items():
+            check.setChecked(name in ticked)
+            check.toggled.connect(self._check)
+            self.boxes.addWidget(check)
+        shown = min(len(names), 5)
+        self.people.setFixedHeight(shown * S["list-row"] + 2 * S["gap"])
+        self._check()
 
     @staticmethod
     def _scrolled(inner: QWidget) -> QScrollArea:
@@ -173,7 +186,7 @@ class AskSeveral(Framed):
     def show_mail(self, mail: dict[int, Message]) -> None:
         """Bring the questions and the one that is shown up to date."""
         asked = questions(mail)
-        if asked.keys() != self.asked.keys():
+        if not self.which.count() or asked.keys() != self.asked.keys():
             now = self.which.currentData()
             self.which.blockSignals(True)
             self.which.clear()

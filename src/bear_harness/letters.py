@@ -174,6 +174,7 @@ class Letters:
             self._handed[sender].remove(work.id)
             if work is not source:
                 self.change(work, "read")
+        self.tasks.move(sender, name)
         if message.state == "held":
             return f"{self._told(message)} End your turn."
         gets = f" {name} answers {source.sender}." if source else ""

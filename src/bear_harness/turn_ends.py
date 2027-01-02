@@ -31,6 +31,7 @@ class TurnEnds(AfterTurn):
             else:
                 self.change(message, "read")
         self.let_out(name)
+        self.tasks.turn_over(name)
         self.backend.loop.call_soon(self._safely, self.beat)
 
     def broke(self, driver, why: str, stopped: str = "") -> None:
