@@ -388,7 +388,7 @@ class Settings(SettingsPagesMixin, _Dialog):
         text = self.mcp.toPlainText()
         values = {k: f.text().strip() for k, f in self.fields.items()}
         values |= {
-            "submit": "auto" if self.auto.isChecked() else "manual",
+            "submit": self.sending.submit,
             "max_chars": self.max_chars.value(),
             "stable_seconds": self.stable.value(),
         }

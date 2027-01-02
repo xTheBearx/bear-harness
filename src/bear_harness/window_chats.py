@@ -60,7 +60,9 @@ class ChatsMixin:
         )
         self._mark_tabs(busy)
         browser.keep_running(busy)
+        self._keep_awake()
         self._show_waiting()
+        self._show_agents_state()
         self.commands.refresh()
 
     def _mark_tabs(self, busy: list) -> None:
@@ -87,26 +89,12 @@ class ChatsMixin:
 
     def go_to_waiting(self) -> None:
         """Open the chat that needs the user, and the change it asks about."""
-        if not (pages := self._waiting_pages()):
-            return
-        self.tabs.choose(pages[0])
-        self.assistant.show()
-        if self.editor.diff:
-            self.tabs.choose(self.editor.diff)
+        if pages := self._waiting_pages():
+            self.attend(pages[0])
 
     def _say_turn(self) -> None:
         """Say what the turn in front waits for."""
-        talk = self._chat.conversation
-        cards = talk.cards
-        self._say(
-            "Waiting for your approval"
-            if "approval" in cards
-            else "Waiting for you to press send on the page"
-            if "send" in cards
-            else "Waiting for you to copy the AI's reply"
-            if "copy" in cards
-            else talk.hint or "Waiting for the AI"
-        )
+        self._say(self._chat.conversation.asks or "Waiting for the AI")
 
     def _resume_view(self) -> None:
         """Show what the chat that has just come to the front waits for."""

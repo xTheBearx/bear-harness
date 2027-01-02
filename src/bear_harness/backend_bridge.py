@@ -42,6 +42,9 @@ class BackendBridge(QObject):
         bool, str, object
     )  # the user must press send, or this button, on the page or not
     working = Signal(bool, object)
+    tested = Signal(
+        str, bool, object
+    )  # the reply to a test message, or what went wrong
     surveyed = Signal(
         object, object
     )  # a Driver, and what is known of its page: Chat.survey
@@ -151,7 +154,25 @@ class BackendBridge(QObject):
 
     def update_site(self, site: Site) -> None:
         """Use changed settings without reopening the page."""
+        self._submits[site.name] = site.submit
         self.submit(self._update_site(copy.deepcopy(site)))
+
+    def set_submit(self, name: str, submit: str) -> None:
+        """Change who presses send on a website, also for chats at work."""
+        self._submits[name] = submit
+        self.submit(self._set_submit())
+
+    def set_role(self, driver: Driver, role: str) -> None:
+        """What the AI is told of itself with the next request."""
+
+        def work() -> None:
+            self.runner(driver).role = role
+
+        self._call(work)
+
+    def test(self, driver: Driver) -> None:
+        """Send a short message to see whether the reply can be read."""
+        self.submit(self._test(driver), driver=driver)
 
     def forget(self, driver: Driver) -> None:
         """A tab was closed."""

@@ -227,6 +227,7 @@ class WebTab(QWebEngineView):
     """One tab of the built-in browser, holding one chat."""
 
     conversation = None  # what the Assistant shows for this chat
+    agent = None  # who works in this chat
 
     def __init__(
         self, site_name: str, profile: QWebEngineProfile, url: str

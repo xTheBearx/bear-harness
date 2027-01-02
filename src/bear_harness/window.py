@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 
+from .agents_view import AgentsPane
 from .assistant import AssistantPanel
 from .backend import Approval, Backend
 from .browser_pane import DRIVERS as DRIVERS
@@ -24,6 +25,7 @@ from .sites import Site
 from .tabs import Tabs
 from .theme import app_icon
 from .webview import WebTab
+from .window_agents import AgentsMixin
 from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
 from .window_sites import SiteTabsMixin
@@ -36,6 +38,7 @@ class MainWindow(
     WindowLayoutMixin,
     WorkspaceMixin,
     SiteTabsMixin,
+    AgentsMixin,
     ChatsMixin,
     TurnMixin,
     QMainWindow,
@@ -62,6 +65,8 @@ class MainWindow(
         self.debug = DebugPane(self.known.values)
         self.assistant = AssistantPanel()
         self.git = GitPane(self)
+        self.agents = AgentsPane()
+        self._load_team()
         self._normal_assistant = True
         self._build()
         self._connect()
@@ -80,9 +85,13 @@ class MainWindow(
         self._fill_projects()
         self._fill_sites()
         self._open_first()
+        for problem in self._start_problems:
+            self.assistant.add_problem(problem, False)
         self._update_tabs()
         self._show_place()
-        if not self.assistant.isHidden():
+        if self.saved.value("agents/open", False, type=bool):
+            self.show_agents()
+        elif not self.assistant.isHidden():
             self.assistant.ask.setFocus()
 
     @property
@@ -166,6 +175,8 @@ class MainWindow(
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            QTimer.singleShot(0, self, self._keep_awake)
         if (
             event.type() == QEvent.Type.ActivationChange
             and self.isActiveWindow()
@@ -174,12 +185,18 @@ class MainWindow(
         ):
             self.editor.refresh_files_async()
 
+    def _keep_awake(self) -> None:
+        if self.isMinimized() and not self._closing:
+            self.browser.keep_awake(self._busy_pages())
+
     def closeEvent(self, event) -> None:
         if not self.git.may_leave_project() or not self.editor.settle_unsaved(
             "Bear Harness is about to close."
         ):
             event.ignore()
             return
+        for window in list(self.page_windows.values()):
+            window.dismiss()
         self._closing = True
         self.git.shutdown()
         self.editor.finish_recovery()
@@ -190,6 +207,7 @@ class MainWindow(
             if self.git.active
             else not self.assistant.isHidden(),
         )
+        self.saved.setValue("agents/open", self.tabs.page() is self.agents)
         self.saved.setValue("splitter", self.splitter.saveState())
         self.saved.setValue("geometry", self.saveGeometry())
         self.saved.sync()
@@ -204,6 +222,12 @@ class MainWindow(
         current = self.panes.currentWidget()
         return [
             w
-            for w in (self.editor, self.browser, self.debug, self.git)
+            for w in (
+                self.agents,
+                self.editor,
+                self.browser,
+                self.debug,
+                self.git,
+            )
             if w is not current
         ] + [p for p in self.browser.pages() if p is not self.browser.chat]

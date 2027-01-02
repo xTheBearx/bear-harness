@@ -107,19 +107,21 @@ def test_view_history_shortcuts_and_tab_positions(window):
         QTest.qWait(20)
 
     assert w.tab_row.isVisible() and w.tab_row.height() == S["tab-row"]
-    press(Qt.Key.Key_2)
+    press(Qt.Key.Key_1)
+    assert w.panes.currentWidget() is w.agents and not w.tab_row.isVisible()
+    press(Qt.Key.Key_3)
     assert (
         w.panes.currentWidget() is w.browser
         and not w.editor.bar.menus.isEnabled()
     )
     assert w.tabs.tabRect(w.tabs.currentIndex()).x() == 0
-    press(Qt.Key.Key_3)
+    press(Qt.Key.Key_4)
     assert w.panes.currentWidget() is w.debug and not w.tab_row.isVisible()
     press(Qt.Key.Key_Left, alt)
     assert w.panes.currentWidget() is w.browser
     press(Qt.Key.Key_Right, alt)
     assert w.panes.currentWidget() is w.debug
-    press(Qt.Key.Key_1)
+    press(Qt.Key.Key_2)
     _check_editor_shortcuts(press, w)
 
 

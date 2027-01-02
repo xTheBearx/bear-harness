@@ -11,6 +11,7 @@ from .browser_pane import AwayTab
 from .dialogs import AddSite, Settings
 from .driver import Driver
 from .sites import Site, SiteError, load_site, site_names
+from .team import AgentProfile, save_team
 from .webview import WebTab
 
 
@@ -75,12 +76,19 @@ class SiteTabsMixin:
             self.assistant.add_problem(problem, False)
 
     def _open(
-        self, site: Site | None, after: QWidget | None = None
+        self,
+        site: Site | None,
+        after: QWidget | None = None,
+        agent: AgentProfile | None = None,
     ) -> WebTab | AwayTab:
         if site:
             self.known[site.name] = site
         page = self.browser.open(site, self.close_chat, after)
+        page.agent = agent or self._new_agent(site)
         page.conversation = self.assistant.open_conversation()
+        self.browser.name_tab(page)
+        if page.agent.role:
+            self.backend.set_role(page.driver, page.agent.role)
         if self._chat:
             self.assistant.show_conversation(self._chat.conversation)
         return page
@@ -94,7 +102,6 @@ class SiteTabsMixin:
         site = self.site
         self.browser.show_page(page, site.open_in if site else "")
         self.assistant.show_conversation(page.conversation)
-        self.assistant.website.setText(page.site_name)
         if site:
             self.saved.setValue("site", site.name)
         self.backend.set_site(site, page.driver)
@@ -124,16 +131,29 @@ class SiteTabsMixin:
         self.backend.forget(
             old.driver
         )  # first, as two windows cannot share a profile
-        new = self._open(site, after=old)
+        new = self._open(site, after=old, agent=self._moved(old, site))
         if front:
             self.tabs.choose(new)
         elif used:
             self._use_chat(new)
         self._drop(old)
 
+    def _moved(self, old: WebTab | AwayTab, site: Site) -> AgentProfile | None:
+        """An agent with a name stays when its chat starts again."""
+        agent = old.agent
+        if not agent.kept:
+            return None
+        if agent.site != site.name:
+            agent.site = site.name
+            save_team(self.team)
+        return agent
+
     def _drop(self, page: WebTab | AwayTab) -> None:
+        if window := self.page_windows.get(page):
+            window.dismiss()
         self.assistant.close_conversation(page.conversation)
         self.browser.remove(page)
+        self._show_agents_state()
 
     def open_site(self, name: str) -> None:
         """Start a chat with a website in the browser window used last."""
@@ -256,7 +276,9 @@ class SiteTabsMixin:
             self.reopen(self.site.name)
 
     def _site_found(self, site: Site) -> None:
-        if site.name in self.known:
+        if old := self.known.get(site.name):
+            # The chat may not have heard yet who presses send now.
+            site.submit = old.submit
             self.known[site.name] = site
             site.save()
 
@@ -268,6 +290,8 @@ class SiteTabsMixin:
         elif not report.get("loading"):
             self.report = report
             self.browser.show_report(report)
+        if self.setup and self.setup.page is self._chat:
+            self.setup.show_report(report)
         self._check()
 
     def _check(self) -> None:
@@ -292,6 +316,8 @@ class SiteTabsMixin:
     def _picking_changed(self, part: str) -> None:
         self._picking = part
         self.browser.show_picking(part)
+        if self.setup:
+            self.setup.show_picking(part)
         if part:
             what = {
                 "input": "message box",

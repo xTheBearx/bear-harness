@@ -74,7 +74,7 @@ def window(tmp_path, monkeypatch):
     w.show()
     QTest.qWait(40)
     try:
-        QTest.keyClick(w, Qt.Key.Key_4, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(w, Qt.Key.Key_5, Qt.KeyboardModifier.ControlModifier)
         settle(w.git)
         assert w.git.active and w.git.stack.currentWidget() is w.git.empty
         assert w.git.actions["init"].isEnabled()

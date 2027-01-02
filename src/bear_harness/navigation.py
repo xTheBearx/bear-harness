@@ -14,12 +14,13 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
+from .agent_commands import AgentCommands
 from .menus import icon
 from .preferences import MODES, set_theme_mode, theme_mode
 from .theme import S, changed, row
 
 
-class Commands(QMenuBar):
+class Commands(AgentCommands, QMenuBar):
     """Keep File and view shortcuts active across panes."""
 
     def __init__(self, window):
@@ -36,6 +37,7 @@ class Commands(QMenuBar):
         self.current.addSeparator()
         window.git.populate_menu(self.current)
 
+        self._agents_menu()
         self._browser_menu()
         self._assistant_menu()
         self._settings_menu()
@@ -101,6 +103,7 @@ class Commands(QMenuBar):
         self.views = QActionGroup(self)
         for index, (name, text, show) in enumerate(
             (
+                ("agents", "Agents", window.show_agents),
                 ("code", "Code", window.show_code),
                 ("browser", "Browser", window.show_chat),
                 ("debug", "Debug log", window.show_debug),
@@ -282,6 +285,7 @@ class Commands(QMenuBar):
             actions[key].setEnabled(w.tabs.destination(forward) is not None)
 
     def _browser_state(self, w, actions):
+        self._agent_state(w, actions)
         actions["site"].setEnabled(True)
         actions["chat"].setEnabled(
             w.assistant.reset.isEnabled() and w.site is not None
@@ -304,6 +308,7 @@ class Commands(QMenuBar):
         for action in self.editing:
             action.setEnabled(code)
         for name, page in (
+            ("agents", w.agents),
             ("code", w.editor),
             ("browser", w.browser),
             ("debug", w.debug),
@@ -325,7 +330,8 @@ class Views(QFrame):
         self.setFixedHeight(S["views-bar"])
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.buttons = {}
-        for key in ("back", "forward", "code", "browser", "debug", "git"):
+        views = ("agents", "code", "browser", "debug", "git")
+        for key in ("back", "forward", *views):
             action = commands.commands[key]
             tool = QToolButton()
             tool.setDefaultAction(action)

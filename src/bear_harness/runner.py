@@ -12,6 +12,7 @@ from .chat import Chat
 from .driver import BrowserError, Driver, PageBusy
 from .hdl import HdlSettings
 from .mcp_client import McpTools
+from .protocol import TEST_MESSAGE, prose
 from .record import note
 from .seen_files import SeenFiles
 from .tools import ProjectTools, ToolError
@@ -56,6 +57,7 @@ class Runner:
         self.chat: Chat | None = None  # once the page is open
         self.agent: Agent | None = None  # once a request was made
         self.turn: asyncio.Task | None = None
+        self.role = ""  # what the AI is told of itself
         self._always: set[str] = set()
         self._pending: tuple[int, asyncio.Future, str] | None = None
 
@@ -64,7 +66,9 @@ class Runner:
         self.agent = None
         self._always.clear()
 
-    async def run(self, work: Callable[[], Awaitable[None]]) -> None:
+    async def run(
+        self, work: Callable[[], Awaitable[None]], needs_project: bool = True
+    ) -> None:
         """Do a turn, unless there is one."""
         if self.turn:
             return
@@ -72,7 +76,7 @@ class Runner:
         self.backend.working.emit(True, self.driver)
         problem = ""
         try:
-            await self._prepare()
+            await self._prepare(needs_project)
             await work()
         except asyncio.CancelledError:
             problem = "after Stop"
@@ -86,15 +90,34 @@ class Runner:
         finally:
             self._finish(problem)
 
-    async def _prepare(self) -> None:
+    async def _prepare(self, needs_project: bool) -> None:
         # Finish any change of tab, site or project before the turn starts.
         async with self.backend.changing:
             pass
         workspace = self.backend.workspace
-        if not workspace or not self.chat:
+        if not self.chat or (needs_project and not workspace):
             raise BrowserError("The website is not ready yet.")
-        if not self.agent:
+        if workspace and not self.agent:
             self.agent = workspace.agent(self.chat, self)
+        if self.agent:
+            self.agent.role = self.role
+
+    async def test(self) -> None:
+        """Send a message that needs no tools and read the answer."""
+        said = self.backend.tested
+        try:
+            await self.chat.send(TEST_MESSAGE)
+            reply = await self.chat.wait_reply()
+        except (BrowserError, PageBusy) as e:
+            text = str(e) or "The page is still loading. Try again in a moment."
+            said.emit(text, False, self.driver)
+        except asyncio.CancelledError:
+            said.emit("Stopped.", False, self.driver)
+            raise
+        else:
+            text = prose(reply.text)
+            self.activity("The test message was answered", text)
+            said.emit(text, True, self.driver)
 
     def _finish(self, problem: str) -> None:
         self.turn = None

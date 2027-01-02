@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from .hdl import STANDARDS
+from .send_switch import SendSwitch, send_note
 from .sites import Site
 from .theme import Options, S, button, code_font, label, refresh_state, row
 
@@ -98,16 +99,14 @@ class SettingsPagesMixin:
         page = QWidget()
         form = _layout(QFormLayout(page))
         form.addRow("Website", label(site.name))
-        self.auto = QCheckBox("Press send for me")
-        self.auto.setChecked(site.submit == "auto")
-        form.addRow("Sending", self.auto)
-        note = (
-            "Duck.ai's terms (25 December 2026) prohibit \"automated "
-            'querying". Leave this off.'
-            if site.name == "duck"
-            else "Only turn this on if the website's terms allow automated use."
+        self.sending = SendSwitch()
+        self.sending.show_site(site)
+        form.addRow("Who presses send", self.sending)
+        note = _wrapped(send_note(site))
+        self.sending.chosen.connect(
+            lambda submit: note.setText(send_note(site, submit))
         )
-        form.addRow("", _wrapped(note))
+        form.addRow("", note)
         self._selectors(site, form)
         self.max_chars = QSpinBox(
             minimum=6000, maximum=1_000_000, singleStep=1000

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .agent_about import AboutAgent
 from .assistant_prompts import PromptsMixin
 from .attach import Part
 from .backend import Approval
@@ -22,6 +23,7 @@ from .conversation import ChangesCard as ChangesCard
 from .conversation import Conversation as Conversation
 from .conversation import TextBlock as TextBlock
 from .theme import (
+    Options,
     S,
     button,
     close_button,
@@ -79,10 +81,17 @@ class AssistantPanel(PromptsMixin, QFrame):
         layout.setContentsMargins(*([S["gap-group"]] * 4))
         layout.setSpacing(S["gap"])
         self.website = elided(dim=True)
+        self.sections = Options(["Messages", "About"], name="Show")
+        self.about = AboutAgent()
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.conversations)
+        self.pages.addWidget(self.about)
+        self.sections.currentIndexChanged.connect(self.pages.setCurrentIndex)
         layout.addLayout(
             row(label("Assistant", heading=True), self.website, self.reset)
         )
-        layout.addWidget(self.conversations, 1)
+        layout.addLayout(row(self.sections, None))
+        layout.addWidget(self.pages, 1)
         layout.addWidget(self.notice)
         layout.addWidget(self.attachments)
         layout.addWidget(self.ask)

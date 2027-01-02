@@ -103,6 +103,7 @@ class WindowLayoutMixin:
         self.debug.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.panes.addWidget(self.debug)
         self.panes.addWidget(self.git)
+        self.panes.addWidget(self.agents)
         left = QWidget(objectName="centre")
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 0, 0)
@@ -129,9 +130,25 @@ class WindowLayoutMixin:
         editor.attach.connect(self.assistant.add_part)
 
         self._connect_browser(self.browser, self.backend)
+        self._connect_agents(self.agents, self.assistant.about)
         self._connect_assistant(self.backend)
         cancel = QShortcut(QKeySequence("Escape"), self)
         cancel.activated.connect(self._escape)
+
+    def _connect_agents(self, view, about) -> None:
+        view.created.connect(self.new_agent)
+        view.page_wanted.connect(lambda: self.show_page())
+        view.need.attended.connect(self.attend)
+        view.table.chosen.connect(self.choose_agent)
+        view.table.opened.connect(lambda _key: self.focus_assistant())
+        view.table.menu_wanted.connect(self._agent_menu)
+        about.saved.connect(self.rename_agent)
+        about.send_chosen.connect(self.set_submit)
+        about.page_wanted.connect(lambda: self.show_page())
+        about.removed.connect(lambda: self.remove_agent())
+        self.browser.sender.chosen.connect(self.set_submit)
+        self.browser.wanted.connect(self._take_page_back)
+        self.backend.tested.connect(self._tested)
 
     def _connect_browser(self, browser, backend) -> None:
         self.debug.describe_page.connect(backend.describe_page)

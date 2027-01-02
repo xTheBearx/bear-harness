@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 
 from .attach import Part, mentioned
+from .protocol import ROLE_OVER
 from .tools import ToolError, is_secret, numbered
 
 
@@ -184,12 +185,19 @@ class RequestBuilder:
             self._showing[name] = text
         return out
 
+    def _role_note(self) -> list[str]:
+        """What the AI is for, if that changed since it was last told."""
+        if self.role == self._told_role:
+            return []
+        return [self.role or ROLE_OVER]
+
     def _notes(self) -> list[str]:
-        """What the user did to the AI's changes since the last request."""
+        """What changed since the last request: the AI's role, and its edits
+        that the user undid."""
         news = [c for c in self.chat.switched if c.undone != c.told]
         undone = ", ".join(c.name for c in news if c.undone)
         back = ", ".join(c.name for c in news if not c.undone)
-        out = []
+        out = self._role_note()
         if undone:
             out.append(
                 f"Note: I undid your changes to {undone}, so they are as "

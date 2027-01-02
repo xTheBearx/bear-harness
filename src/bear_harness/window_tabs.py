@@ -50,10 +50,11 @@ class WorkspaceMixin:
         box.setTextFormat(Qt.TextFormat.PlainText)
         box.setText("Choose File → Open project… to start.")
         box.setInformativeText(
-            "Use Ctrl+1 for Code, Ctrl+2 for Browser, Ctrl+3 for the "
-            "debug log and Ctrl+4 for Git. "
+            "Use Ctrl+1 for Agents, Ctrl+2 for Code, Ctrl+3 for Browser, "
+            "Ctrl+4 for the debug log and Ctrl+5 for Git. "
             "Press Ctrl+O to open a file in your project.\n\n"
-            "Choose a website in Browser. Use Ctrl+Shift+L to write a request. "
+            "Choose a website in Browser, or press New website agent… in "
+            "Agents. Use Ctrl+Shift+L to write a request. "
             "Review the files attached to it before pressing Enter. "
             "The assistant sends project information to the site you choose."
         )
@@ -74,6 +75,8 @@ class WorkspaceMixin:
             self.backend.cancel_pick()
         elif self.git.active and self.git.filter.hasFocus():
             self.git.filter.clear()
+        elif self.tabs.page() is self.agents:
+            self.agents.clear_filter()
         elif self.editor.find_bar.isAncestorOf(QApplication.focusWidget()):
             self.editor.hide_find()
 
@@ -105,7 +108,7 @@ class WorkspaceMixin:
         if self._closing:
             return
         current = self.panes.currentWidget()
-        special = current in (self.debug, self.git)
+        special = current in (self.agents, self.debug, self.git)
         pages = [current] if special else current.pages()
         for i, page in enumerate(self.tabs.pages()):
             self.tabs.setTabVisible(i, page in pages)

@@ -216,11 +216,21 @@ class TurnMixin:
         if not self._in_front(driver):
             return
         if wanted:
-            self.show_chat()
+            self._show_to_press(self._chat)
             what = f'"{name}"' if name else "send"
             self._say(f"Waiting for you to press {what} on the page")
         else:
             self._say_turn()
+
+    def _show_to_press(self, page) -> None:
+        """Show the page whose send button is wanted. In the Agents view it
+        gets a window that goes away once the button is pressed."""
+        if self.browser.lent(page):
+            return
+        if self.tabs.page() is not self.agents:
+            self.show_chat()
+        elif self.browser.web:
+            self.show_page(page, passing=True)
 
     # --- copy and paste -----------------------------------------------------
 

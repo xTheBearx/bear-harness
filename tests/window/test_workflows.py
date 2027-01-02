@@ -27,7 +27,7 @@ def test_add_site_and_settings(app, harness_home):
     assert load_site("work-portal").url == "https://ai.example/chat"
 
     settings = Settings(None, load_site("work-portal"))
-    settings.auto.setChecked(True)
+    settings.sending.setCurrentText("Bear Harness")
     settings.mcp.setPlainText("{bad")
     settings._try()
     assert "line 1" in settings.problem.text()
