@@ -13,7 +13,7 @@ WHO = {"manual": "You", "auto": "Bear Harness"}
 def send_note(site: Site | None, submit: str = "") -> str:
     """What to know about sending on a website, for the line near the
     switch."""
-    if site and site.open_in == "api":
+    if site and site.pageless:
         return "An API takes each message at once, so there is no send button."
     if site and site.name == "duck":
         return (
@@ -52,7 +52,7 @@ class SendSwitch(Options):
         self.setCurrentIndex(list(WHO).index(site.submit if site else "manual"))
         self._quiet = False
         carried = bool(site) and site.open_in == "copy"
-        page = bool(site) and site.open_in not in ("copy", "api")
+        page = bool(site) and not (site.pageless or carried)
         self.setEnabled(page)
         self.setToolTip(
             "You carry the messages to this website yourself."

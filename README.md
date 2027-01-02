@@ -21,7 +21,7 @@ run commands, compile or simulate VHDL and Verilog, and use MCP servers.
   access suspended. Duck.ai's terms (checked 25 December 2026) prohibit "automated querying",
   so there the harness fills in the message box and **you press Ask**. Whether that is enough to
   satisfy the terms is for you to judge. For a work site, check your employer's policy.
-- **What the AI reads goes to the website,** or to the provider of an API agent. It can read the
+- **What the AI reads goes to the website,** or to the provider of an API or outside agent. It can read the
   project folder without asking. Files that often hold secrets (`.env`, keys, credentials) need your
   approval first.
   An agent can tell another agent what it read, so that can reach the other one's website or
@@ -162,6 +162,9 @@ press Send. In place of you, [a lead](#agents-that-lead-others) can decide some 
 "Allow all edits this session" and "Allow this tool this session" count for the chat that asked.
 They last until you change project or close the program. Commands and Git writes always ask.
 
+[Outside agents](#set-up-an-outside-agent) have tools of their own, so read there what can be
+stopped.
+
 File tools cannot leave the project folder, or the copy of the agent, or change `.git`. Commands and MCP servers you
 approve can do anything you can, so read them first.
 
@@ -208,13 +211,16 @@ agent in front.
 - **Website:** another one starts a new chat there.
 - **Who presses send** counts for all agents on that website.
 - **Model, address and key** of an API agent: another one starts a new chat.
+- **Program and model** of an outside agent: it keeps its conversation, unless you choose another
+  kind of program.
 - **Reports to** sets its lead. **Arrange…** also sets what it may decide if it leads others.
 - **Work in its own copy of the project** counts with the next request, see
   [its own copy](#give-an-agent-its-own-copy-of-the-project).
 - **Remove agent…** forgets its name and task, and deletes what was saved of its conversations and
   messages.
 
-A website agent cannot become an API agent, or the other way round. Add a new one for that.
+A website agent cannot become an API or outside agent, or the other way round. Add a new one for
+that.
 
 ### Give an agent a role and a lead
 
@@ -230,7 +236,8 @@ may approve for it. Leave it at **You** to keep the agent to yourself.
 
 ### After a restart
 
-No agent keeps its chat when you close Bear Harness or that chat: a website opens a new one, and
+An [outside agent](#set-up-an-outside-agent) goes on with its own conversation after a restart, if
+its program still has it. No other agent keeps its chat when you close Bear Harness or that chat: a website opens a new one, and
 what an API was sent is not saved. An agent that had worked before is grey in the list then, and
 its state reads "Forgot its last chat". You can use it like any other.
 
@@ -278,6 +285,58 @@ API agent and in its setup window, counts for all API agents together, and 0 tak
 At the limit nothing more is sent until tomorrow. A request that is already on its way can go a
 little over it, and agents whose price is not known are not counted. The figures are an estimate,
 so the bill of the provider is what counts. Most providers let you set a limit there too.
+
+### Set up an outside agent
+
+An outside agent is another AI program on your computer that works along with your agents: Claude
+Code, Codex, or any program that speaks the [Agent Client Protocol](https://agentclientprotocol.com)
+(ACP). Press **New outside agent…** in Agents:
+
+1. **Program:** Claude Code, Codex or another agent, for which you enter the command that starts it,
+   like `opencode acp`.
+2. **Check** looks whether it is installed and signed in. Nothing is sent for that. If something is
+   missing, the window shows the command to run in a terminal.
+3. Give the agent a name, a role and a task, choose who it reports to, and press **Add agent**.
+
+It uses the sign-in that the program already has. Bear Harness never asks for it, reads it or saves
+it. From then on it is an agent like the others: it writes to them, takes over work, answers in
+rooms, leads others or has a lead, and has the HDL tools and your MCP servers.
+
+It works in [its own copy of the project](#give-an-agent-its-own-copy-of-the-project) unless you
+untick that, so you see all its changes before they reach your files. That matters here, because it
+edits files and runs commands with tools of its own.
+
+#### What can be stopped
+
+| Program | What comes to you or its lead first | What does not |
+| --- | --- | --- |
+| Claude Code | Every edit, command and web page, and files outside its folder or with secrets, also where its own settings allow them | Reading and searching in its folder |
+| Codex | Every edit, and every command that has to leave its sandbox | Commands in its sandbox, which can read everything on your computer that you can, but change nothing. Rules in its own settings can let more through |
+| Another agent | What that program asks for | What it does not ask for |
+
+What an agent did without asking is marked "without asking" in the conversation, as far as its
+program tells. An edit that was allowed can be undone like any other.
+
+For this, Claude Code leaves out its hooks, its MCP servers and the settings in the project folder
+when it is started here. Your own settings count. It is told to read `CLAUDE.md` by itself. Codex is
+started in its mode `read-only`.
+
+**Stop** ends what the agent is doing, with every command it started. When you close Bear Harness,
+nothing of it keeps running.
+
+#### Plans, keys and cost
+
+- **Claude Code:** your own, unchanged Claude Code is started in the mode it has for scripts. It can
+  be signed in with a Claude plan, a Console account or an API key. Anthropic lets you sign in to
+  Claude Code with your plan, and says that `claude -p` counts for the limits of that plan. It does
+  not let other programs offer a Claude sign-in of their own, and Bear Harness has none. This is
+  from [its terms](https://code.claude.com/docs/en/legal-and-compliance) as read on 1 January 2027.
+  They may change, so check them. An API key is the route Anthropic names for programs.
+- **Codex** needs Codex and `codex-acp`, a small program that lets others talk to it. It uses a
+  ChatGPT plan or an API key, as you signed in. OpenAI recommends an API key for automated work.
+- **Cost** shows only if the program tells it. Claude Code tells an estimate for API keys, which
+  counts for the [limit a day](#what-api-agents-cost). With a plan, Agents shows "on its plan". Codex
+  does not tell a cost, so Agents shows "not told" and no limit here can count it.
 
 ### Who presses send
 
@@ -492,7 +551,8 @@ Conversations and messages are saved for 30 days in `messages.db`, in the `.bear
 your home folder. On Linux and macOS, other users of the computer cannot open that file. It is not
 encrypted. It holds what you and the agents wrote, the tasks of each room, one line for each thing an agent did, and each
 request that was decided, with the lines an edit changes. It does not hold the contents of files that
-an agent only read, and never the keys of API agents. A password you type into a chat is
+an agent only read, and never the keys of API agents or the sign-in of outside agents. What an
+outside agent saves itself is up to its program. A password you type into a chat is
 saved as you typed it.
 
 When an agent starts a new chat, **Show what was said earlier** brings back its last conversation
@@ -790,6 +850,9 @@ are in it with their number and state, without their text.
   The harness scrolls through it to read all of it. If a part cannot be read for certain, the call
   is not run and the AI is asked to send it in smaller parts. Monaco shows tabs as spaces, so an
   edit to a file with tabs can fail there.
+
+- Outside agents were tried with the real Claude Code 2.1.355 and Codex on Linux, with a stand-in
+  for their AI. On Windows, stopping one ends its programs by force.
 
 ## Fonts
 

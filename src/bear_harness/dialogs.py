@@ -399,7 +399,7 @@ class Settings(SettingsPagesMixin, _Dialog):
         )
 
     def _changed_site(self) -> Site:
-        if self.site.open_in == "api":
+        if self.site.pageless:
             return self.site  # its page has nothing to fill in
         values = {k: f.text().strip() for k, f in self.fields.items()}
         values |= {

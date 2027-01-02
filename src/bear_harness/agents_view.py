@@ -60,6 +60,7 @@ class AgentsPane(QWidget):
 
     created = Signal()
     api_created = Signal()
+    outside_created = Signal()
     page_wanted = Signal()
 
     def __init__(self) -> None:
@@ -90,6 +91,12 @@ class AgentsPane(QWidget):
             "Set up an agent that works with a key, or with a model on this "
             "computer"
         )
+        self.new_outside = button(
+            "New outside agent…", self.outside_created.emit
+        )
+        self.new_outside.setToolTip(
+            "Set up Claude Code, Codex or another agent on this computer"
+        )
         self.page = button("Show page", self.page_wanted.emit)
         self.page.setToolTip("Show the page of the chosen agent in a window")
         self._more_controls()
@@ -100,7 +107,7 @@ class AgentsPane(QWidget):
         return PageBar(
             [
                 row(self.sections, None),
-                row(new, self.new_api, self.page, None),
+                row(new, self.new_api, self.new_outside, self.page, None),
                 row(*self.all, None, self.filter),
             ],
             1,

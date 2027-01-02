@@ -174,6 +174,8 @@ def test_chosen_lines_are_found_after_an_edit():
 
 
 class FakeChat:
+    own_tools = only_answer = False
+
     def __init__(self, replies, **settings):
         self.site = Site(name="x", url="https://x.example", **settings)
         self.replies, self.sent = list(replies), []
@@ -185,6 +187,9 @@ class FakeChat:
 
     async def rest(self):
         self.rested = True
+
+    async def get_ready(self, _files):
+        """It always is."""
 
     async def wait_reply(self):
         from bear_harness.chat import Reply

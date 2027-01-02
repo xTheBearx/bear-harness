@@ -31,6 +31,15 @@ STAYS = (
 )
 
 
+def _stays(agent: AgentProfile) -> str:
+    """What is still there once an agent is removed."""
+    if agent.api:
+        return "Its key stays in the key store."
+    if agent.outside:
+        return f"{agent.outside.title} itself and its sign-in stay."
+    return "The website and its sign-in stay."
+
+
 class AgentsMixin:
     """Every open chat is an agent. Those with a name are kept."""
 
@@ -39,6 +48,7 @@ class AgentsMixin:
         self.settings_windows: list[AgentSettings] = []
         self.setup: SetupWindow | None = None
         self._start_api()
+        self._start_outside()
         # Problems are told once there is a chat to show them in.
         self.team, problem = load_team()
         self._start_problems = [problem] if problem else []
@@ -118,7 +128,7 @@ class AgentsMixin:
         self._tell_team()
         self.agents.show_rows(self._agent_rows(), self._chat)
         site = self.site
-        self.agents.page.setEnabled(bool(site) and site.open_in != "api")
+        self.agents.page.setEnabled(bool(site) and not site.pageless)
         self.browser.sender.show_site(site)
         agent, where = self._chat.agent, self._chat.site_name
         self._show_leads()
@@ -146,7 +156,7 @@ class AgentsMixin:
         except SiteError as e:
             self.assistant.add_problem(str(e), False)
             return None
-        if site.open_in == "api":
+        if site.pageless:
             return self._open(site, agent=agent)
         if (away := self._away(site.name)) and site.open_in != "copy":
             self._say(
@@ -179,7 +189,7 @@ class AgentsMixin:
     def set_submit(self, submit: str, name: str = "") -> None:
         """Change who presses send on a website, for all its chats."""
         site = (self.known.get(name) or self._load(name)) if name else self.site
-        if not site or site.submit == submit or site.open_in == "api":
+        if not site or site.submit == submit or site.pageless:
             return
         site.submit = submit
         try:
@@ -208,11 +218,7 @@ class AgentsMixin:
         box.setInformativeText(
             "Its name, its task and what was saved of its conversations and "
             "messages are lost. "
-            + (
-                "Its key stays in the key store."
-                if agent.api
-                else "The website and its sign-in stay."
-            )
+            + _stays(agent)
             + (STAYS if agent.copy_id in self.copies else "")
         )
         remove = box.addButton("Remove", QMessageBox.ButtonRole.AcceptRole)
@@ -250,7 +256,7 @@ class AgentsMixin:
         menu.addSeparator()
         menu.addAction("Settings…", lambda: self.show_settings(agent))
         self.add_leads(menu, agent.name)
-        if agent.site or agent.api:
+        if agent.site or agent.pageless:
             menu.addAction(
                 "Hand over its work…", lambda: self.hand_over(agent.name)
             )
@@ -265,11 +271,11 @@ class AgentsMixin:
     def _page_actions(self, menu: QMenu, page: Page) -> None:
         busy, site = page.conversation.busy, self.site_of(page)
         show = menu.addAction("Show page", lambda: self.show_page(page))
-        show.setVisible(not page.agent.api)
+        show.setVisible(not page.agent.pageless)
         show.setEnabled(site is not None)
         stop = menu.addAction("Stop", lambda: self.backend.stop(page.driver))
         stop.setEnabled(busy)
-        if site and site.open_in not in ("copy", "api"):
+        if site and not site.pageless and site.open_in != "copy":
             menu.addSeparator()
             for submit, who in WHO.items():
                 one = menu.addAction(
@@ -288,7 +294,7 @@ class AgentsMixin:
     def show_page(self, page: Page | None = None, passing=False) -> None:
         """Show the page of an agent in a window, over any view."""
         page = page or self._chat
-        if not self.site_of(page) or page.agent.api:
+        if not self.site_of(page) or page.agent.pageless:
             return
         self.use_page(page)
         window = self.page_windows.get(page)

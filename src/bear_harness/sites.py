@@ -34,6 +34,9 @@ PLACES = {
     "extension": "My everyday Edge",
     "copy": "Copy and paste",
 }
+PROGRAM = "program"
+# What stands where a website does, but has no page to show.
+PAGELESS = ("api", PROGRAM)
 
 
 @dataclass
@@ -85,6 +88,10 @@ class Site:
                 f"instructions"
             )
         self.hosts = self.hosts or [parts.hostname]
+
+    @property
+    def pageless(self) -> bool:
+        return self.open_in in PAGELESS
 
     def save(self) -> Path:
         path = home() / "sites" / f"{self.name}.toml"

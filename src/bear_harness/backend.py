@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from .api_chat import ApiChat, ApiDriver
+from .ask_server import AskServer
 from .backend_bridge import BackendBridge
 from .chat import Chat
 from .copy_desk import CopyDesk
@@ -24,6 +25,7 @@ from .driver import (
 )
 from .hdl import HdlSettings, has_server, program_version
 from .mcp_client import McpTools
+from .outside_chat import OutsideChat, OutsideDriver
 from .paste import PasteChat, PasteDriver
 from .post import Post
 from .record import note
@@ -31,6 +33,12 @@ from .runner import Approval as Approval
 from .runner import Runner, Workspace
 from .sites import Site, home
 from .tools import ToolError
+
+CHATS = {
+    ApiDriver: ApiChat,
+    OutsideDriver: OutsideChat,
+    PasteDriver: PasteChat,
+}
 
 
 class Backend(BackendBridge):
@@ -58,6 +66,7 @@ class Backend(BackendBridge):
         self.loop = asyncio.new_event_loop()
         self.post = Post(self)
         self.copies = CopyDesk(self)
+        self.asks = AskServer(self.loop)  # for programs that ask here
         self.loop.call_soon(self._start_post)
         self._thread = threading.Thread(
             target=self._run, name="harness", daemon=True
@@ -199,8 +208,7 @@ class Backend(BackendBridge):
             await driver.start()
         finally:
             self._opening = None
-        kinds = {ApiDriver: ApiChat, PasteDriver: PasteChat}
-        runner.chat = kinds.get(type(driver), Chat)(site, driver, runner)
+        runner.chat = CHATS.get(type(driver), Chat)(site, driver, runner)
 
     async def _forget(self, driver: Driver) -> None:
         if self._opening and self._opening[1] is driver:

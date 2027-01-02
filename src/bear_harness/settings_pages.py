@@ -96,7 +96,7 @@ class SettingsPagesMixin:
         return page
 
     def _website(self, site: Site) -> QWidget:
-        if site.open_in == "api":
+        if site.pageless:
             return _wrapped(
                 "The agent in front works through an API. Its model, key and "
                 "cost are on the About page of the Assistant panel. Choose a "

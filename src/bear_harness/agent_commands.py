@@ -22,6 +22,12 @@ class AgentCommands:
                 "Ctrl+Shift+A",
                 lambda: window.new_api_agent(),
             ),
+            (
+                "new-outside-agent",
+                "New outside agent…",
+                "",
+                lambda: window.new_outside_agent(),
+            ),
             *self._about_one(window),
             *self._about_all(window),
             ("agent-close", "Close chat", "", self._close_chat),
@@ -74,7 +80,9 @@ class AgentCommands:
         api = bool(agent and agent.api)
         actions["agent-settings"].setEnabled(bool(agent))
         actions["agent-hand"].setEnabled(bool(agent and w.site))
-        actions["agent-page"].setEnabled(w.site is not None and not api)
+        actions["agent-page"].setEnabled(
+            w.site is not None and not w.site.pageless
+        )
         actions["agent-api"].setEnabled(api and not w._busy)
         actions["agent-close"].setEnabled(not w._busy)
         actions["agent-remove"].setEnabled(bool(agent and agent.kept))

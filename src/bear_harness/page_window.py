@@ -62,6 +62,19 @@ class Framed(QDialog):
         whole.addWidget(TitleBar(self))
         whole.addLayout(self.body, 1)
 
+    def fit_height(self) -> None:
+        """Make room for what is shown now."""
+        whole = self.layout()
+        whole.activate()
+        # The form gives some rows the height of their narrower size, so the
+        # others need that room as well.
+        wanted = max(
+            whole.totalHeightForWidth(self.width()),
+            whole.totalSizeHint().height(),
+        )
+        if wanted > self.height():
+            self.resize(self.width(), wanted)
+
     def add_buttons(self, *items) -> None:
         """The row at the bottom, with a corner to drag the size by."""
         margin = S["dialog-margin"]

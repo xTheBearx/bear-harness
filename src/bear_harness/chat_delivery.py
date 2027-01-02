@@ -36,8 +36,20 @@ def _check_message(text: str, typed: str) -> None:
         )
 
 
+ONLY_ANSWER = (
+    "Nothing was done. Only answer the question for now: I ask several agents "
+    "and then go on with one answer."
+)
+
+
 class MessageDelivery:
     """Prepare the input and send only after checking the field contents."""
+
+    own_tools = False  # whether the agent edits and runs things by itself
+    only_answer = False  # whether this turn may change nothing
+
+    async def get_ready(self, files) -> None:
+        """Before a request to an agent with these files is written."""
 
     async def ready(self) -> dict:
         """Wait for the message box while the user signs in."""

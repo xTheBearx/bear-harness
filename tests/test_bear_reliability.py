@@ -87,7 +87,7 @@ async def test_stop_still_cleans_up_when_shell_exited_and_output_is_open(
     monkeypatch.setattr(
         asyncio, "create_subprocess_shell", AsyncMock(return_value=proc)
     )
-    monkeypatch.setattr(tools, "_kill_tree", stop)
+    monkeypatch.setattr(tools, "kill_tree", stop)
     if cancel:
         running = asyncio.create_task(
             tools.run_shell("test", tmp_path, timeout=10)
