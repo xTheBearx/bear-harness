@@ -132,11 +132,10 @@ class WorkspaceMixin:
         )
         self.kinds.addSeparator()
         for name in site_names():
-            action = self.kinds.addAction(
+            self.kinds.addAction(
                 f"Browser window: {name}",
                 lambda name=name: self.add_browser(name),
             )
-            action.setEnabled(not self._busy)
         self.kinds.addSeparator()
         self.kinds.addAction("Debug log", self.show_debug)
 
@@ -227,10 +226,10 @@ class WorkspaceMixin:
         dialog.open()
 
     def switch_project(self, folder: Path) -> None:
-        if self._busy or not folder.is_dir():
+        if self.agents_busy or not folder.is_dir():
             self._say(
                 "Wait for the assistant."
-                if self._busy
+                if self.agents_busy
                 else "Choose an existing folder."
             )
             return

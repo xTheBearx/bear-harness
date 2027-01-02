@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from . import pace
 from .driver import BrowserError, PageBusy
 from .protocol import OWN_TEXT, incomplete, parse, unread
 from .sites import BUILTIN
@@ -152,11 +153,9 @@ class ReplyReader:
         # A bare "Continue" can also mean that the user agrees to something.
         clear = " " in state["more"] or incomplete(state["text"])
         if self.site.submit == "auto" and clear:
-            await self._sleep(
-                max(0, self._last_send + self.site.min_delay - self._now())
-            )
+            await self._sleep(pace.reserve(self.site))
             if await self._call("pressMore", self._selectors, self.site.hosts):
-                self._last_send = self._now()
+                pace.sent(self.site)
                 self.note(
                     f'the answer was cut off, so "{state["more"]}" was pressed'
                 )

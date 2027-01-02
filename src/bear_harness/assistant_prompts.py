@@ -6,23 +6,29 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QPlainTextEdit
 
 from .backend import Approval
-from .conversation import TextBlock
+from .conversation import Conversation, TextBlock
 from .theme import S, button, code_font, label, row
 from .ui import clean
 
 
 class PromptsMixin:
-    """Keep action cards attached to the conversation awaiting input."""
+    """Keep action cards attached to the conversation awaiting input.
 
-    def show_approval(self, approval: Approval, summary: str) -> None:
-        self.close_approval()
-        self.approval = approval
+    Each method is about the conversation in front unless told otherwise.
+    """
+
+    def show_approval(
+        self,
+        approval: Approval,
+        summary: str,
+        to: Conversation | None = None,
+    ) -> None:
+        to = to or self.conversation
+        to.approval = approval
         items = self._approval_items(approval, summary)
-        self.allow_button = button(
-            "Allow", lambda: self.allow.emit(approval), primary=True
-        )
+        allow = button("Allow", lambda: self.allow.emit(approval), primary=True)
         refuse = button("Decline", lambda: self.decline.emit(approval, ""))
-        items.append(row(self.allow_button, refuse, None))
+        items.append(row(allow, refuse, None))
         if approval.can_always:
             what = "all edits" if approval.change else "this tool"
             items.append(
@@ -31,7 +37,9 @@ class PromptsMixin:
                     lambda: self.always.emit(approval),
                 )
             )
-        self._card = self._add(self._boxed("card", *items))
+        card = self._boxed("card", *items)
+        card.action = allow
+        to.put_card("approval", card)
         self._refresh()
 
     def _approval_items(self, approval, summary):
@@ -56,19 +64,18 @@ class PromptsMixin:
             items.append(detail)
         return items
 
-    def close_approval(self) -> None:
-        self.approval = None
-        if self._card:
-            self._card.deleteLater()
-            self._card = None
+    def close_approval(self, to: Conversation | None = None) -> None:
+        to = to or self.conversation
+        to.approval = None
+        to.put_card("approval", None)
         self._refresh()
 
-    def show_press_send(self, wanted: bool, name: str = "") -> None:
+    def show_press_send(
+        self, wanted: bool, name: str = "", to: Conversation | None = None
+    ) -> None:
         """Ask the user to press send on the page, or the button for the rest of
         an answer."""
-        if self._send_card:
-            self._send_card.deleteLater()
-            self._send_card = None
+        card = None
         if wanted:
             title = (
                 "The answer was cut off"
@@ -85,12 +92,11 @@ class PromptsMixin:
             )
             text.setWordWrap(True)
             title = label(title, strong=True)
-            self._send_card = self._add(self._boxed("card", title, text))
+            card = self._boxed("card", title, text)
+        (to or self.conversation).put_card("send", card)
 
-    def show_copied(self, wanted: bool) -> None:
-        if self._copy_card:
-            self._copy_card.deleteLater()
-            self._copy_card = None
+    def show_copied(self, wanted: bool, to: Conversation | None = None) -> None:
+        card = None
         if wanted:
             text = label(
                 "Paste it into the AI's chat and send it. When the AI has "
@@ -99,17 +105,13 @@ class PromptsMixin:
                 dim=True,
             )
             text.setWordWrap(True)
-            self.use_button = button(
+            use = button(
                 "Use the copied reply", self.use_copied.emit, primary=True
             )
             again = button("Copy message again", self.copy_again.emit)
             title = label("Message copied", strong=True)
-            self._copy_card = self._add(
-                self._boxed(
-                    "card",
-                    title,
-                    text,
-                    row(self.use_button, None),
-                    row(again, None),
-                )
+            card = self._boxed(
+                "card", title, text, row(use, None), row(again, None)
             )
+            card.action = use
+        (to or self.conversation).put_card("copy", card)

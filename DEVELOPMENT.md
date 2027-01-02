@@ -50,8 +50,9 @@ decision or operation with its own tests. Keep the public entry points stable.
 ### Where to make changes
 
 - [MainWindow](src/bear_harness/window.py) owns the widgets and focus order.
-  Its `window_layout`, `window_tabs`, `window_sites` and `window_turn` modules
-  handle signal wiring, navigation, chat selection and in-flight requests.
+  Its `window_layout`, `window_tabs`, `window_sites`, `window_chats` and
+  `window_turn` modules handle signal wiring, navigation, chat selection,
+  the state of every chat and in-flight requests.
   The [browser pane](src/bear_harness/browser_pane.py) arranges page controls.
   Keep covered panes rendering while skipping them during keyboard navigation.
 - [EditorPane](src/bear_harness/editor.py) connects project recovery, tabs,
@@ -68,6 +69,13 @@ decision or operation with its own tests. Keep the public entry points stable.
   Keep [marker parsing](src/bear_harness/git_markers.py) independent of the
   [conflict editor](src/bear_harness/git_conflicts.py) and check stage snapshots
   before applying a resolution.
+- [Backend](src/bear_harness/backend.py) keeps one
+  [runner](src/bear_harness/runner.py) for each browser tab. A runner has its
+  own chat, agent, turn and approvals, and turns run at the same time. It is
+  the `ui` object of its chat and tools, so every signal ends with the driver
+  of the chat it is about. Let only the chat in front change the view.
+  Agents share [what they wrote](src/bear_harness/seen_files.py) and the
+  [pause for each website](src/bear_harness/pace.py).
 - [Chat](src/bear_harness/chat.py) owns polling and continuation state.
   [The browser driver](src/bear_harness/driver.py) assembles the editor,
   selector, answer and input helpers with `page.js` in one guarded scope.

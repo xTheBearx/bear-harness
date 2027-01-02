@@ -77,7 +77,7 @@ def test_the_rest_of_a_cut_off_answer_is_fetched(make, server, project):
     assert (project / "long.vhd").read_text() == LONG + "\n" and js(
         w, "window.pressed"
     ) == 3
-    assert not w.assistant._send_card
+    assert not w.assistant.conversation.cards.get("send")
 
 
 def test_a_cut_off_answer_that_goes_on_in_a_new_reply(make, server, project):
@@ -104,12 +104,15 @@ def test_a_cut_off_answer_that_goes_on_in_a_new_reply(make, server, project):
 def _ask_for_partial_reply(w, settings, text):
     w.send(text)
     if settings:
-        until(lambda: w.assistant._send_card)
+        until(lambda: w.assistant.conversation.cards.get("send"))
         js(w, "document.querySelector('[type=submit]').click()")
     until(
         lambda: (
-            "cut off" in w.assistant._send_card.findChildren(QLabel)[0].text()
-            if w.assistant._send_card
+            "cut off"
+            in w.assistant.conversation.cards["send"]
+            .findChildren(QLabel)[0]
+            .text()
+            if w.assistant.conversation.cards.get("send")
             else False
         )
     )
@@ -134,7 +137,7 @@ def test_the_user_presses_continue_where_the_harness_may_not(
         "=== 'Continue').click()",
     )
     until(lambda: "First part, second part." in log_text(w) and not w._busy)
-    assert not w.assistant._send_card
+    assert not w.assistant.conversation.cards.get("send")
     server.replies += ["Half an~~MORE~~ answer."]
     _ask_for_partial_reply(w, settings, "more")
     w.assistant.stop_button.click()
@@ -180,7 +183,7 @@ def test_another_answer_instead_of_pressing_send(make, server, project):
     server.replies += ["I'll check the file first.", LOOK, "Now I know."]
     w.send("What is in a.vhd?")
     until(lambda: js(w, "box.value").startswith("You are"))
-    until(lambda: w.assistant._send_card)
+    until(lambda: w.assistant.conversation.cards.get("send"))
     js(w, press)
     until(lambda: "no tool call" in js(w, "box.value"))
     assert "asked to do it now" in log_text(w)

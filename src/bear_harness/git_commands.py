@@ -68,7 +68,7 @@ class GitCommands:
             active=self.active,
             busy=self.busy,
             writing=self.writing,
-            host_busy=self.host._busy,
+            host_busy=self.host.agents_busy,
             editing=self.conflict.dirty(),
             status=self.status,
         )
@@ -255,7 +255,7 @@ class GitCommands:
         )
 
     def _write(self, action, *, pressed=None, **kwargs):
-        if self.busy or not self.repo or self.host._busy:
+        if self.busy or not self.repo or self.host.agents_busy:
             self._notice("Wait for the current operation to finish.", True)
             return
         if action != "resolve" and self.conflict.dirty():

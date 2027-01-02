@@ -24,6 +24,7 @@ from .sites import Site
 from .tabs import Tabs
 from .theme import app_icon
 from .webview import WebTab
+from .window_chats import ChatsMixin
 from .window_layout import WindowLayoutMixin
 from .window_sites import SiteTabsMixin
 from .window_sites import setup_problem as setup_problem
@@ -32,7 +33,12 @@ from .window_turn import TurnMixin
 
 
 class MainWindow(
-    WindowLayoutMixin, WorkspaceMixin, SiteTabsMixin, TurnMixin, QMainWindow
+    WindowLayoutMixin,
+    WorkspaceMixin,
+    SiteTabsMixin,
+    ChatsMixin,
+    TurnMixin,
+    QMainWindow,
 ):
     def __init__(self, project: Path | None = None) -> None:
         super().__init__()
@@ -47,9 +53,7 @@ class MainWindow(
             None  # the one the assistant works in
         )
         self._picking = ""
-        self._busy = False
         self._replacements: dict[Path, tuple[FileEditor, int]] = {}
-        self._copied = ""  # the message the user is to paste into the website
 
         self.backend = Backend()
         self.tabs = Tabs()
@@ -202,4 +206,4 @@ class MainWindow(
             w
             for w in (self.editor, self.browser, self.debug, self.git)
             if w is not current
-        ]
+        ] + [p for p in self.browser.pages() if p is not self.browser.chat]

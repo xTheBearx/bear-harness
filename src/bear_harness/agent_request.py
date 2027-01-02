@@ -58,7 +58,7 @@ class _Attachment:
     name: str
     first: int
     lines: list[str]
-    total: int
+    whole: list[str]  # all lines of the file
     requested: bool
     text: str
 
@@ -141,7 +141,7 @@ class RequestBuilder:
         text = "\n".join(some)
         if not wanted and self.chat.shown.get(name) == text:
             return None
-        return _Attachment(name, first, some, len(lines), wanted, text)
+        return _Attachment(name, first, some, lines, wanted, text)
 
     async def _attached(
         self, request: str, parts: list[Part], room: int
@@ -160,7 +160,7 @@ class RequestBuilder:
     def _render(self, item: _Attachment, share: int) -> list[str]:
         out = []
         name, first, some = item.name, item.first, item.lines
-        total, text = item.total, item.text
+        total, text = len(item.whole), item.text
         if len(text) > share:
             if not item.requested:
                 return []  # The AI can read the part it needs.
@@ -168,6 +168,7 @@ class RequestBuilder:
             some = kept.split("\n") if kept else []
         if some or not total:
             out.append(numbered(name, first, some, total))
+            self.files.seen.saw(name, item.whole)
             last = first + len(some) - 1
             part = (
                 ""

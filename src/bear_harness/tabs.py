@@ -12,6 +12,13 @@ from PySide6.QtWidgets import QTabBar, QWidget
 from .theme import S, close_button
 from .ui import clean
 
+MARKS = {
+    "◐": ", at work",
+    "⚠": ", needs you",
+    "✓": ", done",
+    "✕": ", ended with a problem",
+}
+
 
 class Tabs(QTabBar):
     """One tab for each page: a file, a proposed change or a chat with a
@@ -30,6 +37,7 @@ class Tabs(QTabBar):
         self._next: list[QWidget] = []
         self._navigating = False
         self._pressed = None
+        self._marks: dict[QWidget, str] = {}  # a sign before the name
         self.setExpanding(False)
         self.setMovable(True)
         self.setElideMode(Qt.TextElideMode.ElideRight)
@@ -71,12 +79,26 @@ class Tabs(QTabBar):
         short = name
         if len(name) > 28:
             short = "…" + name[-27:] if tip else name[:27] + "…"
+        short = f"{self._marks.get(page, '')} {short}".lstrip()
         self.setTabText(index, short.replace("&", "&&"))
         self.setTabToolTip(index, html.escape(clean(tip or name)))
-        self.setAccessibleTabName(index, name)
+        state = MARKS.get(self._marks.get(page, ""), "")
+        self.setAccessibleTabName(index, name + state)
         if close := self.closer(page):
             close.setAccessibleName(f"Close {name}")
             close.setToolTip(f"Close {html.escape(name)} (Ctrl+W)")
+
+    def mark(self, page: QWidget, sign: str) -> None:
+        """Show the state of a page before its name."""
+        old = self._marks.get(page, "")
+        if sign == old:
+            return
+        self._marks[page] = sign
+        index = self.pages().index(page)
+        text = self.tabText(index).removeprefix(f"{old} " if old else "")
+        self.setTabText(index, f"{sign} {text}".lstrip())
+        name = self.accessibleTabName(index).removesuffix(MARKS.get(old, ""))
+        self.setAccessibleTabName(index, name + MARKS.get(sign, ""))
 
     def set_icon(self, page: QWidget, icon: QIcon) -> None:
         if page in self.pages():
@@ -115,13 +137,13 @@ class Tabs(QTabBar):
         self._used = [p for p in self._used if p is not page]
         self._trail = [p for p in self._trail if p is not page]
         self._next = [p for p in self._next if p is not page]
+        self._marks.pop(page, None)
         self.updated.emit()
 
-    def lock(self, locked: Iterable[QWidget]) -> None:
-        """Keep these pages from being chosen or closed, and only these."""
+    def keep_open(self, locked: Iterable[QWidget]) -> None:
+        """Keep these pages from being closed, and only these."""
         locked = list(locked)
-        for index, page in enumerate(self.pages()):
-            self.setTabEnabled(index, page not in locked)
+        for page in self.pages():
             if close := self.closer(page):
                 close.setEnabled(page not in locked)
         self.updated.emit()

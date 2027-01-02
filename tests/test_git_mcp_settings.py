@@ -132,7 +132,9 @@ def _open_and_read_branch(backend, tmp_path, branch):
     )
     backend.set_project(folder)
     wait_for(
-        lambda folder=folder: backend.agent and backend.agent.project == folder
+        lambda folder=folder: (
+            backend.workspace and backend.workspace.project == folder
+        )
     )
     assert backend.mcp.connected == 1 and len(backend.mcp.tools) == 9
     call = backend.mcp.call("mcp:git:git_status", {})

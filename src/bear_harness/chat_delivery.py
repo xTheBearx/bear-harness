@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 
+from . import pace
 from .chat_answers import letters
 from .driver import BrowserError, PageBusy
 
@@ -60,9 +61,8 @@ class MessageDelivery:
         if self._waiting:
             # Let the interrupted reply settle before watching for another.
             state = await self._settle(state)
-        delay = self._last_send + self.site.min_delay - time.monotonic()
-        if self.site.submit == "auto" and delay > 0:
-            await asyncio.sleep(delay)
+        if self.site.submit == "auto":
+            await asyncio.sleep(pace.reserve(self.site))
         self._baseline = (state["count"], state["text"])
         self.note(
             f"typing {len(text)} characters in {text.count(chr(10)) + 1} lines",
@@ -82,7 +82,7 @@ class MessageDelivery:
             await self._press_send(_message_text(text))
         self._waiting, self._message = True, text
         self._sent.append(letters(text)[:200])
-        self._last_send = time.monotonic()
+        pace.sent(self.site)
 
     async def _fill(self, text: str) -> str:
         """Put the text in the message box. Returns what the box then holds."""

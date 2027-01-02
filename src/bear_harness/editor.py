@@ -143,7 +143,9 @@ class EditorPane(
 
     # --- proposed changes
 
-    def show_diff(self, path: Path, before: str, after: str) -> DiffView:
+    def show_diff(
+        self, path: Path, before: str, after: str, front: bool = True
+    ) -> DiffView:
         self.close_diff()
         self.diff = DiffView(path, before, after)
         self.diff.selectionChanged.connect(self.bar.refresh)
@@ -154,7 +156,8 @@ class EditorPane(
         self.tabs.set_icon(
             self.diff, badge(path.suffix, self.diff.language.key)
         )
-        self.tabs.choose(self.diff)
+        if front:
+            self.tabs.choose(self.diff)
         return self.diff
 
     def close_diff(self) -> None:

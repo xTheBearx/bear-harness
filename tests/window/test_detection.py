@@ -209,7 +209,7 @@ def test_latest_reply_after_a_restart_is_not_my_message(make, server, project):
     )  # as it is after a restart: it does not know what was sent
     chat._sent, chat._message, chat.site.reply = [], "", ".from-me"
     server.replies.append("All done.")
-    w.backend.read_again()
+    w.backend.read_again(w._chat.driver)
     until(lambda: w.assistant.approval)
     assert w.assistant.approval.title == "Create pi.py?"
     assert "coding assistant inside" not in log_text(w)

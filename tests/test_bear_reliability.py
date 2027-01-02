@@ -36,7 +36,7 @@ def test_mcp_start_failure_releases_project_lock(tmp_path, monkeypatch):
 
     try:
         setup()
-        assert backend.agent is not None
+        assert backend.workspace is not None
         with monkeypatch.context() as patch:
             patch.setattr(
                 McpTools,
@@ -45,9 +45,9 @@ def test_mcp_start_failure_releases_project_lock(tmp_path, monkeypatch):
             )
             with pytest.raises(OSError, match="setup failed"):
                 setup()
-        assert not backend._lock.locked() and backend.agent is None
+        assert not backend.changing.locked() and backend.workspace is None
         setup()
-        assert backend.agent is not None
+        assert backend.workspace is not None
     finally:
         backend.close()
         assert backend.wait_closed(timeout=3)

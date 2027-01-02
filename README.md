@@ -155,8 +155,8 @@ important.
 The AI may read, list, search and compile project files freely. Every edit, command, simulation
 and MCP call waits for **Allow** or **Decline**. To steer it instead, type what it should do and
 press Send.
-"Allow all edits this session" and "Allow this tool this session" last until you change project
-or close the program. Commands and Git writes always ask.
+"Allow all edits this session" and "Allow this tool this session" count for the chat that asked.
+They last until you change project or close the program. Commands and Git writes always ask.
 
 File tools cannot leave the project folder or change `.git`. Commands and MCP servers you
 approve can do anything you can, so read them first.
@@ -184,9 +184,26 @@ and close one by middle-clicking it or clicking **×**.
   Assistant panel. Choosing another website in a tab starts a new chat there. **New chat** opens
   the same website in another tab.
 
-The Assistant works in the browser tab you used last, and shows its website at the top. While the
-AI is working you can use the code tabs, but not the other chats. A website in a separate Edge
-window has one browser tab here; New chat then opens a new tab in that Edge window.
+The Assistant shows the browser tab you used last, with its website at the top. Several chats can
+work at the same time: go to another browser tab, or press **New chat**, and send a request there.
+Each chat keeps its own conversation, approvals and **Stop**. A sign on the browser tab tells how
+it stands.
+
+| Sign | Meaning |
+| --- | --- |
+| ◐ | The AI is at work. |
+| ⚠ | It needs you: to approve something, press send or sign in. |
+| ✓ or ✕ | It ended, or stopped with a problem, while you were in another chat. |
+
+When a chat you are not looking at needs you, the status bar says so. Click that to go there. The
+view never changes by itself for another chat. While any chat is at work, you cannot close its tab,
+change the project or open Settings. Chats with one website share the pause between automatic
+messages. A website in a separate Edge window has one browser tab here, so it runs one chat at a
+time; New chat then opens a new tab in that Edge window.
+
+Chats can work on the same files. An AI cannot replace a whole file that changed since it last read
+it, whether you or another chat changed it. It is told to read the file again. An edit of a few
+lines goes ahead if those lines are still as it expects, and keeps the other changes.
 
 Changing the project starts every chat afresh, as the old ones are about other files.
 

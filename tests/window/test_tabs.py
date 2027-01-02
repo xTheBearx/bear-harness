@@ -26,11 +26,8 @@ def test_new_chat_opens_a_tab_with_its_own_conversation(make, server):
     w.show_chat()
     assert w.tabs.page() is second
     w.send("second")
-    index = w.tabs.pages().index
-    assert not w.tabs.isTabEnabled(
-        index(first)
-    )  # no switching while the AI is at work
-    assert w.tabs.isTabEnabled(index(second)) and w.tabs.isTabEnabled(0)
+    assert w.tabs.closer(first).isEnabled()
+    assert not w.tabs.closer(second).isEnabled()  # the AI is at work in it
     until(lambda: "Answer two." in log_text(w) and not w._busy)
     assert (
         "@@tool" in server.received[1]
@@ -188,7 +185,7 @@ def test_changing_the_project_starts_every_chat_afresh(make, server, tmp_path):
     until(
         lambda: (
             w.report.get("input") == "found"
-            and w.backend.agent.project == new.resolve()
+            and w.backend.workspace.project == new.resolve()
         )
     )
 

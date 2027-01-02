@@ -261,7 +261,7 @@ class Commands(QMenuBar):
         w.editor.bar.menus.setEnabled(code)
         w.editor.bar.refresh()
         self._checked_views(pane, code)
-        actions["project"].setEnabled(not w._busy)
+        actions["project"].setEnabled(not w.agents_busy)
         actions["open"].setEnabled(w.project is not None)
         actions["reopen"].setEnabled(bool(w.editor.closed_files))
         actions["close"].setEnabled(
@@ -269,7 +269,7 @@ class Commands(QMenuBar):
             if code
             else pane is w.debug or (pane is w.browser and not w._busy)
         )
-        actions["settings"].setEnabled(not w._busy and w.site is not None)
+        actions["settings"].setEnabled(not w.agents_busy and w.site is not None)
         actions["attach"].setEnabled(
             code and w.editor.tree.currentIndex().isValid()
         )
@@ -282,11 +282,13 @@ class Commands(QMenuBar):
             actions[key].setEnabled(w.tabs.destination(forward) is not None)
 
     def _browser_state(self, w, actions):
-        actions["site"].setEnabled(not w._busy)
-        actions["chat"].setEnabled(not w._busy and w.site is not None)
+        actions["site"].setEnabled(True)
+        actions["chat"].setEnabled(
+            w.assistant.reset.isEnabled() and w.site is not None
+        )
         actions["retry"].setText(w.browser.retry.text())
         actions["retry"].setEnabled(
-            not w._busy and not w.browser.retry.isHidden()
+            w.browser.retry.isEnabled() and not w.browser.retry.isHidden()
         )
         for key in ("address", "page-back", "reload"):
             actions[key].setEnabled(w.browser.web is not None)
