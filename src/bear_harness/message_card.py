@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
 from .after_turn import BROKE, CUT, TURN
 from .conversation import TextBlock
-from .mail_store import KINDS_OF_LINE, STATES, Line, Message
+from .mail_store import KINDS_OF_LINE, NOTE, STATES, Line, Message
 from .theme import S, button, elided, label, refresh_state, row, wrapped
 
 LONG = 700  # characters that show before "Show all"
@@ -43,6 +43,8 @@ def reason(message: Message) -> str:
         )
     if message.state == "waits" and message.why == TURN:
         return f"It goes out once {message.sender} has done its work."
+    if message.state == "waits" and message.kind == NOTE:
+        return f"It goes along with what {message.receiver} gets next."
     if message.state != "held":
         return message.why
     early = f"{message.sender} stopped before its work was done."

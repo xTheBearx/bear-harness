@@ -19,7 +19,7 @@ from .after_turn import TURN
 from .driver import PageBusy
 from .lead_post import LeadPost
 from .mail_book import Member
-from .mail_store import MOVING, Message
+from .mail_store import MOVING, NOTE, Message
 from .rules import Rules
 from .tools import ToolError
 from .turn_ends import TurnEnds
@@ -237,7 +237,8 @@ class Post(TurnEnds, LeadPost):
 
     def _waiting_for(self, name: str) -> list[Message]:
         waiting = [m for m in self.mail.values() if m.state == "waits"]
-        return [m for m in waiting if m.receiver == name and m.why != TURN]
+        mine = [m for m in waiting if m.receiver == name]
+        return [m for m in mine if m.why != TURN and m.kind != NOTE]
 
     def _too_fast(self, message: Message, count: int) -> bool:
         most = self.rules.a_minute

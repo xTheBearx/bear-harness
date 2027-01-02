@@ -22,7 +22,9 @@ class AgentSettings(Framed):
         column.setContentsMargins(*([S["dialog-margin"]] * 4))
         column.addWidget(self.about)
         self.body.addWidget(holder, 1)
-        note = elided("Name, task and website count once saved.", dim=True)
+        note = elided(
+            "Name, role, task and website count once saved.", dim=True
+        )
         close = button("Close", self.reject)
         self.add_buttons(note, close)
 

@@ -118,10 +118,12 @@ class AgentTools:
         self.files.saved.clear()
         results, back = await self._run_each(calls)
         checked = await self._check_saved(before)
+        news = "\n\n".join(self._team_note())
         *room, for_check = shares(
             [len(r) for r in (*results, checked)],
             self.chat.site.max_chars
             - 300
+            - len(news)
             - (100 + NOTE) * (len(calls) + bool(checked)),
         )
         parts = self._results(calls, results, room)
@@ -137,8 +139,8 @@ class AgentTools:
                 f"{len(dropped)} further calls were not run: at most 10 "
                 f"per reply."
             )
-        parts.append(CLOSING)
-        return "\n\n".join(parts)
+        news = f"News for you:\n{news}" if news else ""
+        return "\n\n".join(filter(None, (*parts, news, CLOSING)))
 
     async def _run_each(self, calls: list[Call]) -> tuple[list[str], str]:
         """The results, and what to say of messages that did not go out."""

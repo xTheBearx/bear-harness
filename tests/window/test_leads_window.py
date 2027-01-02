@@ -15,7 +15,7 @@ from bear_harness.sites import home
 from bear_harness.team import load_team
 
 from .support import EDIT, log_text, spin, until
-from .test_agent_mail import press, start, tell
+from .test_agent_mail import mail, press, start, tell
 from .test_api_agents import add
 
 OLD, NEW = "  q <= d;", '  q <= "<b>" & d;'
@@ -259,7 +259,7 @@ def test_lead_starts_an_agent_only_with_the_tick(led, server, api):
     api.replies += ["All pass.", "Thanks."]
     start(w, "Now you may")
     until(lambda: w.mail and not w.agents_busy)
-    until(lambda: not any(m.open for m in w.mail.values()))
+    until(lambda: not any(m.open for m in mail(w)))
     tester = next(a for a in w.team if a.name == "tester")
     assert tester.started and tester.lead == "chief" and tester.kept
     assert w._chat is chief  # it opened behind

@@ -262,7 +262,8 @@ class ArrangeWindow(Framed):
         self.refresh()
 
     def _move(self, name: str, lead: str) -> None:
-        self._try(self.host.set_lead, name, lead)
+        self.say(self.host.put_under(name, lead))
+        self.refresh()
 
     def _change(self, **values) -> None:
         self._try(self.host.change_lead, self.name, values)

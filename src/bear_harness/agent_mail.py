@@ -71,6 +71,12 @@ class Mailbox:
     def start(self, name: str, task: str) -> str:
         return self.post.start_agent(self.name, name, task)
 
+    def notes(self) -> list[Message]:
+        return self.post.notes_for(self.name)
+
+    def read(self, numbers: list[int]) -> None:
+        self.post.read(numbers)
+
     def take_back(self) -> list[str]:
         return self.post.take_back(self.name)
 
@@ -147,6 +153,7 @@ class AgentMail(AgentLead):
     wrote = False  # whether it wrote to another agent in this turn
     failed = ""  # an edit or a command of this reply that did not work
     _knows_team = False
+    _telling = (False, "", ())  # others, its place and notes, on their way
     _told_place = ""  # what this agent was told of its lead and its rights
 
     def join(self, mailbox: Mailbox) -> None:
@@ -176,10 +183,15 @@ class AgentMail(AgentLead):
 
     def _team_note(self) -> list[str]:
         """Who else is there, told once in a chat, and where it stands among
-        them, told again when that changes."""
+        them, told again when that changes. What goes out with it is known to
+        the agent once it has arrived, see _knows."""
         others = self.mailbox.others() if self.mailbox else []
+        notes = self.mailbox.notes() if self.mailbox else []
         place = self._place_note()
-        news = [] if place == self._told_place else [place or NO_PLACE]
+        self._telling = (bool(others), place, [m.id for m in notes])
+        news = [m.text for m in notes]
+        if place != self._told_place:
+            news.append(place or NO_PLACE)
         if not others or self._knows_team:
             return news
         return [
@@ -236,10 +248,11 @@ class AgentMail(AgentLead):
         return self.mailbox.answer(str(id), text)
 
     def _knows(self) -> None:
-        """A request with the notes above it has gone out."""
+        """What was put together last has gone out, with its notes."""
         if self.mailbox:
-            self._knows_team |= bool(self.mailbox.others())
-            self._told_place = self._place_note()
+            others, self._told_place, notes = self._telling
+            self._knows_team |= others
+            self.mailbox.read(notes)
 
     async def consider(self, brief: str) -> None:
         """Decide a request of an agent under this one."""

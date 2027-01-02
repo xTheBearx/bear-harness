@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtWidgets import QMenu
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 
+from .agent_roles import LeadField
 from .agent_table import Row
 from .arrange_window import ArrangeWindow
 from .decision_card import DecisionCard
@@ -24,6 +26,22 @@ def allowed(lead: str, tree: Tree) -> str:
         return "You still decide its requests."
     rest = "" if len(rights) == 2 else " The rest comes to you."
     return f"{lead} may approve its {' and '.join(rights)}.{rest}"
+
+
+def while_at_work(old: str, lead: str) -> str:
+    """What becomes of the work of an agent that is moved."""
+    text = (
+        "It goes on with what it is doing, and its answer still goes to "
+        "whoever asked for it. "
+    )
+    if not old:
+        return text + "A request that waits for you stays with you."
+    if not lead:
+        return text + f"A request that waits for {old} comes to you."
+    return text + (
+        f"A request that waits for {old} goes to {lead}, or to you if {lead} "
+        "may not decide it."
+    )
 
 
 class LeadsMixin:
@@ -81,8 +99,9 @@ class LeadsMixin:
         self.arranging.deleteLater()
         self.arranging = None
 
-    def set_lead(self, name: str, lead: str) -> None:
-        """Raises ValueError for a circle, or OSError."""
+    def set_lead(self, name: str, lead: str, is_new: bool = False) -> None:
+        """Change it without asking, and tell the agents. Raises ValueError
+        for a circle, or OSError."""
         agents = self._known_agents()
         if name not in agents or (lead and lead not in agents):
             return
@@ -90,8 +109,13 @@ class LeadsMixin:
             raise ValueError(
                 f"{lead} is under {name}, so it cannot lead {name}."
             )
+        old = next(iter(self.agent_tree().above(name)), "")
         agents[name].lead = lead
-        self._keep_agents(agents[name], agents.get(lead))
+        try:
+            self._keep_agents(agents[name], agents.get(lead))
+        finally:  # it counts now, also if it could not be saved
+            post = self.backend.post
+            post.ask(post.lead_changed, name, old, lead, is_new)
 
     def can_lead(self, name: str, lead: str) -> tuple[bool, str]:
         """Whether an agent can report to another, or to the user without
@@ -115,15 +139,60 @@ class LeadsMixin:
         else:
             self._check()
 
-    def put_under(self, name: str, lead: str) -> None:
-        """Change who leads an agent, from the list, and say what it means."""
+    def offer_leads(self, field: LeadField) -> None:
+        """Let a new agent start under one that is there."""
+        tree = self.agent_tree()
+        field.words = lambda lead: lead and allowed(lead, tree)
+        field.offer(list(tree.places), "")
+
+    def begin_under(self, name: str, lead: str) -> None:
+        """A new agent is there. Raises OSError."""
+        if lead and lead in self._known_agents():
+            self.set_lead(name, lead, True)
+
+    def put_under(self, name: str, lead: str) -> str:
+        """Change who leads an agent, wherever the user does that. Asks first
+        if the agent is at work. Returns a problem, if there is one."""
         can, words = self.can_lead(name, lead)
+        page = can and self._page_of(self._known_agents()[name])
+        if page and page.conversation.busy:
+            self._ask_to_move(name, lead)
+            return ""
+        return self._move_agent_to(name, lead, can, words)
+
+    def _move_agent_to(
+        self, name: str, lead: str, can: bool, words: str
+    ) -> str:
         try:
             if can:
                 self.set_lead(name, lead)
         except (ValueError, OSError) as e:
             can, words = False, str(e)
         self._say(words, "ok" if can else "warn")
+        return "" if can else words
+
+    def _ask_to_move(self, name: str, lead: str) -> None:
+        old = next(iter(self.agent_tree().above(name)), "")
+        box = QMessageBox(QApplication.activeWindow() or self)
+        box.setWindowTitle("Move an agent at work")
+        where = f"Move it to {lead}?" if lead else "Let it report to you?"
+        box.setText(f"{name} is at work. {where}")
+        box.setInformativeText(while_at_work(old, lead))
+        move = box.addButton("Move it", QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        move.clicked.connect(
+            lambda: self._move_agent_to(name, lead, *self.can_lead(name, lead))
+        )
+        box.finished.connect(lambda _result: self._show_places())
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
+
+    def _show_places(self) -> None:
+        """Lists that were changed by hand show again what counts."""
+        self._show_agents_state()
+        if self.arranging:
+            self.arranging.refresh()
 
     def add_leads(self, menu: QMenu, name: str) -> None:
         """Who this agent reports to, in its menu, for work without a mouse."""

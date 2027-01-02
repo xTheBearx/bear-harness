@@ -29,6 +29,7 @@ STATES = {
     "unknown": "Not known if it arrived",
     "withdrawn": "Withdrawn",
 }
+NOTE = "note"  # a kind of message that waits for the next request
 MOVING = ("going", "page", "sent")  # handed over, without an end yet
 # What a conversation holds, and how each line is headed.
 KINDS_OF_LINE = {
@@ -62,7 +63,7 @@ class Message:
     sender: str  # empty for a note from Bear Harness itself
     receiver: str
     text: str
-    kind: str = "question"  # or "answer", "notice" or "request"
+    kind: str = "question"  # or "answer", "notice", "request" or NOTE
     about: int = 0  # the message that an answer or a notice is about
     state: str = "waits"
     why: str = ""  # why it is held back or failed

@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 
 from .hierarchy import Place, Tree
-from .mail_store import MOVING, Line, Message, Store, delete_saved
+from .mail_store import MOVING, NOTE, Line, Message, Store, delete_saved
 from .record import note
 from .rules import Rules, load_rules
 from .tools import ToolError
@@ -24,7 +24,7 @@ class Member:
     """An agent as the others see it."""
 
     name: str
-    task: str = ""
+    task: str = ""  # with its role
     runs_on: str = ""
     driver: object = None  # of its chat; None while that is not open
     place: Place = Place()  # in the hierarchy
@@ -155,8 +155,9 @@ class MailBook(QObject):
         self.project = str(project)
         self.mail = {m.id: m for m in self.store.messages(self.project)}
         for message in self.open_mail():
-            if message.kind == "request":
-                self.change(message, "withdrawn")  # nobody waits for it now
+            if message.kind in ("request", NOTE):
+                # Nobody waits for it now, or the agent is told all anew.
+                self.change(message, "withdrawn")
             elif message.state in MOVING:
                 # It may have arrived, so only the user can send it again.
                 self.change(message, "unknown")

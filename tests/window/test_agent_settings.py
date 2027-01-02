@@ -135,7 +135,7 @@ def test_one_that_is_not_open(w, server):
     assert "author" in [a.name for a in load_team()[0]]
     assert not about.page.isVisibleTo(about)
     stands = about.findChild(PlaceFacts)
-    assert stands.lead.text() == "You"
+    assert stands.lead.list.currentText() == "You"
     press(about, "Change model or key…")
     form = w.api_setup
     check(form)

@@ -8,10 +8,11 @@ from .hierarchy import Place
 from .lead_desk import LeadDesk
 from .mail_book import MailBook, Member
 from .mail_store import Message
+from .moves import Moves
 from .tools import ToolError
 
 
-class LeadPost(MailBook):
+class LeadPost(Moves, MailBook):
     # A lead wants a new agent: the name of the lead, a name and a task.
     start_wanted = Signal(str, str, str)
 
@@ -20,6 +21,9 @@ class LeadPost(MailBook):
         self.desk = LeadDesk(self)
         self._handed: dict[str, list[int]] = {}  # receiver -> not ended yet
         self._stopped: set[str] = set()  # agents that the user stopped
+        # Notes on their way, by who gets them and the agent they are about,
+        # each with what held before.
+        self._news: dict[tuple[str, str], tuple[int, object]] = {}
 
     def place_of(self, name: str) -> Place:
         return self.tree.places.get(name, Place())
@@ -56,6 +60,7 @@ class LeadPost(MailBook):
         self.desk.loaded.emit(self.store.decisions(self.project))
 
     def forget(self, name: str) -> None:
+        self.forget_moves(name)
         super().forget(name)
         self.desk.loaded.emit(self.store.decisions(self.project))
 

@@ -29,7 +29,7 @@ COLUMNS = {
     "State": 160,
     "Send by": 88,
     "Cost today": 90,
-    "Task": 0,
+    "Role and task": 0,
 }
 
 

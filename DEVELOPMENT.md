@@ -85,7 +85,10 @@ decision or operation with its own tests. Keep the public entry points stable.
   happens. [The post](src/bear_harness/post.py) decides what is due, hands it
   over as a turn and ends it. What an agent writes waits for the end of its
   own turn, see [after_turn](src/bear_harness/after_turn.py), as it may be
-  about work that is not saved yet. The window only starts that turn, in
+  about work that is not saved yet. Notes about another lead, see
+  [moves](src/bear_harness/moves.py), start no turn. They go along with the
+  next request or tool result. Move an agent only through `put_under` in
+  `window_leads.py`, which asks first if it is at work. The window only starts that turn, in
   `window_mail.py`, when the user does not need the files. What agents read of
   each other goes through `quote` in
   [agent_mail](src/bear_harness/agent_mail.py), which marks every line, and it

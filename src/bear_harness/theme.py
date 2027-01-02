@@ -355,6 +355,10 @@ class Combo(QComboBox):
         self.view().setTextElideMode(elide)
         self.view().setMouseTracking(True)
 
+    def wheelEvent(self, event) -> None:
+        """Turning the wheel over a form scrolls it and changes nothing."""
+        event.ignore()
+
     def showPopup(self) -> None:
         wanted = self.view().sizeHintForColumn(0) + S["menu-row"]
         self.view().setMinimumWidth(

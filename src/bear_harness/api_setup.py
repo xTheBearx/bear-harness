@@ -6,11 +6,13 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFormLayout, QFrame, QLineEdit, QVBoxLayout
 
 from .agent_about import TaskBox
+from .agent_roles import LeadField, RoleField
 from .api_fields import KeyField, LimitField, ModelField
 from .api_jobs import Check
 from .api_prices import listed
 from .api_service import ADDRESSES, PROVIDERS, ApiSetup
 from .page_window import Framed
+from .roles import role_problem
 from .sites import SiteError
 from .spending import set_limit, spending
 from .team import AgentProfile
@@ -48,6 +50,8 @@ class ApiWindow(Framed):
         self.key = KeyField()
         self.model = ModelField()
         self.name = QLineEdit(placeholderText="writer")
+        self.duty, self.lead = RoleField(), LeadField()
+        self.host.offer_leads(self.lead)
         self.task = TaskBox()
         self.task.setPlaceholderText("Writes the documentation")
         self.limit = LimitField(spending().limit)
@@ -65,7 +69,9 @@ class ApiWindow(Framed):
             ("Key", self.key),
             ("Model", self.model),
             ("Name", self.name),
+            ("Role", self.duty),
             ("Task", self.task),
+            ("Reports to", self.lead),
             ("At most a day", per_day),
         ):
             self.form.addRow(title, field)
@@ -92,6 +98,8 @@ class ApiWindow(Framed):
         self.url.textChanged.connect(self._edited)
         self.key.edited.connect(self._edited)
         self.model.chosen.connect(self._show_state)
+        for changed in (self.duty.edited, self.lead.list.currentIndexChanged):
+            changed.connect(lambda *_: QTimer.singleShot(0, self, self._fit))
         self.jobs.store.connect(self.key.show_store)
         self.jobs.checked.connect(self._checked)
         self.jobs.kept.connect(self._kept)
@@ -103,7 +111,7 @@ class ApiWindow(Framed):
         name = setup.provider if setup else "anthropic"
         self.provider.setCurrentIndex(self.provider.findData(name))
         self._provider_chosen()
-        for field in (self.name, self.task):
+        for field in (self.name, self.duty, self.task, self.lead):
             self.form.setRowVisible(field, not agent)
         if setup:
             self.url.setText(setup.url)
@@ -165,7 +173,7 @@ class ApiWindow(Framed):
                 place = "stays on this computer"
             self.reads.setText(
                 f"What this agent reads in your project {place}. Its edits "
-                "and commands wait for your approval."
+                "and commands wait for an approval."
             )
         except (SiteError, ValueError):
             self.reads.setText("")
@@ -176,7 +184,13 @@ class ApiWindow(Framed):
     def _fit(self) -> None:
         """Make room for what is shown now."""
         self.layout().activate()
-        wanted = self.layout().totalHeightForWidth(self.width())
+        whole = self.layout()
+        # The form gives some rows the height of their narrower size, so the
+        # others need that room as well.
+        wanted = max(
+            whole.totalHeightForWidth(self.width()),
+            whole.totalSizeHint().height(),
+        )
         if wanted > self.height():
             self.resize(self.width(), wanted)
 
@@ -214,7 +228,10 @@ class ApiWindow(Framed):
 
     def _add(self) -> None:
         name = self.name.text().strip()
-        problem = "" if self.agent else self.host.agent_problem(name)
+        problem = self.host.agent_problem(name) or role_problem(
+            self.duty.role()
+        )
+        problem = "" if self.agent else problem
         if problem:
             self.say(problem, False)
             self.name.setFocus()
@@ -241,7 +258,10 @@ class ApiWindow(Framed):
             if self.agent:
                 self.host.change_api_agent(self.agent, setup)
             else:
-                self.host.add_api_agent(AgentProfile(name, "", task, api=setup))
+                agent = AgentProfile(name, "", task, api=setup)
+                agent.duty = self.duty.role()
+                self.host.add_api_agent(agent)
+                self.host.begin_under(name, self.lead.lead())
         except (OSError, ValueError) as e:
             self.state = "ok"
             self.say(f"Nothing was changed: {e}", False)

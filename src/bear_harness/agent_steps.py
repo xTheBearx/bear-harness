@@ -16,8 +16,10 @@ from PySide6.QtWidgets import (
 )
 
 from .agent_about import TaskBox
+from .agent_roles import LeadField, RoleField
 from .browser_pane import LATER, STATES
 from .chat import LABELS
+from .roles import role_problem
 from .send_switch import SendSwitch, send_note
 from .sites import Site, SiteError, load_site, site_names
 from .team import free_name
@@ -61,6 +63,8 @@ class Choice:
     name: str
     task: str
     changed: bool  # whether the website is not saved like this yet
+    duty: str = ""  # its role
+    lead: str = ""  # who it reports to, or "" for the user
 
 
 def site_name(url: str) -> str:
@@ -85,6 +89,7 @@ class WebsiteForm(QWidget):
         self.work = QCheckBox("I sign in with a smart card or work account")
         self.work.setToolTip("The website then opens in its own Edge window")
         self.name = QLineEdit(placeholderText="reviewer")
+        self.duty, self.lead = RoleField(), LeadField()
         self.task = TaskBox()
         self.sender = SendSwitch()
         self.note = wrapped()
@@ -106,7 +111,9 @@ class WebsiteForm(QWidget):
             ("Address", self.url),
             ("", self.work),
             ("Name", self.name),
+            ("Role", self.duty),
             ("Task", self.task),
+            ("Reports to", self.lead),
         ):
             self.form.addRow(title, field)
         column = QVBoxLayout(self)
@@ -120,7 +127,7 @@ class WebsiteForm(QWidget):
         column.addWidget(
             wrapped(
                 "What this agent reads in your project goes to the website. "
-                "Its edits and commands wait for your approval."
+                "Its edits and commands wait for an approval."
             )
         )
         column.addStretch(1)
@@ -162,7 +169,10 @@ class WebsiteForm(QWidget):
         changed = new or site.submit != self.sender.submit
         site.submit = self.sender.submit
         name, task = self.name.text().strip(), self.task.toPlainText().strip()
-        return Choice(site, new, name, task, changed)
+        duty = self.duty.role()
+        if problem := role_problem(duty):
+            raise ValueError(problem)
+        return Choice(site, new, name, task, changed, duty, self.lead.lead())
 
 
 class SignInForm(QWidget):

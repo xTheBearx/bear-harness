@@ -51,6 +51,7 @@ class SetupWindow(CloserLook, PageWindow):
         self.careful = False  # whether the page is checked and tested too
         self.seen = 0  # how often the message box was there in a row
         self.report: dict = {}
+        self.lead = ""  # who the agent reports to once it is there
         self.first = first
         super().__init__(host, None, "New website agent")
         self.patience = QTimer(
@@ -87,6 +88,7 @@ class SetupWindow(CloserLook, PageWindow):
         self.signs = StepList()
         column.addWidget(self.signs)
         self.form = WebsiteForm(self.first)
+        self.host.offer_leads(self.form.lead)
         self.site, self.parts = SignInForm(), PartsForm()
         self.trial = TrialForm()
         self.forms = QStackedWidget()
@@ -196,6 +198,7 @@ class SetupWindow(CloserLook, PageWindow):
         except (SiteError, ValueError, OSError) as e:
             self.show_problem(str(e))
             return
+        self.lead = choice.lead
         if choice.new_site:
             self.form.add(choice.site)
         self.setWindowTitle(f"New website agent: {choice.name}")
@@ -238,6 +241,7 @@ class SetupWindow(CloserLook, PageWindow):
         name = self.page.agent.name
         try:
             self.host.keep_agent(self.page)
+            self.host.begin_under(name, self.lead)
         except OSError as e:
             self.show_problem(f"{name} is ready, but could not be saved: {e}")
         words = self.trial.words if self.step > 1 else self.site.words

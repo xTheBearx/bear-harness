@@ -6,6 +6,8 @@ for any other.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import (
     QFormLayout,
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .agent_place import PlaceFacts
+from .agent_roles import RoleField
 from .api_about import ApiFacts
 from .send_switch import SendSwitch, send_note
 from .sites import PLACES, Site, site_names
@@ -44,10 +47,20 @@ class TaskBox(QPlainTextEdit):
         self.setFixedHeight(3 * S["list-row"])
 
 
+@dataclass(frozen=True)
+class Facts:
+    """What counts once it is saved."""
+
+    name: str
+    task: str
+    site: str
+    duty: str = ""
+
+
 class AboutAgent(QScrollArea):
     """Everything that can be changed about an agent, in one place."""
 
-    saved = Signal(str, str, str)  # a new name, task and website
+    saved = Signal(object)  # the new Facts
     send_chosen = Signal(str)
     page_wanted = Signal()
     removed = Signal()
@@ -57,6 +70,7 @@ class AboutAgent(QScrollArea):
         self.setAccessibleName("About this agent")
         self.agent: AgentProfile | None = None
         self.name = QLineEdit()
+        self.duty = RoleField()
         self.task = TaskBox()
         self.site = Combo()
         self.site.setAccessibleName("Website")
@@ -75,6 +89,7 @@ class AboutAgent(QScrollArea):
         self.name.textChanged.connect(self._edited)
         self.name.returnPressed.connect(self._save)
         self.task.textChanged.connect(self._edited)
+        self.duty.edited.connect(self._edited)
         self.site.currentIndexChanged.connect(self._edited)
         self.sender.chosen.connect(self.send_chosen)
         self._lay_out()
@@ -84,6 +99,7 @@ class AboutAgent(QScrollArea):
         form.setSpacing(S["gap"])
         for title, field in (
             ("Name", self.name),
+            ("Role", self.duty),
             ("Task", self.task),
             ("Website", self.site),
             ("", self.moves),
@@ -116,6 +132,7 @@ class AboutAgent(QScrollArea):
             self.agent = agent
             self.name.setText(agent.name)
             self.task.setPlainText(agent.task)
+            self.duty.show_role(agent.duty)
             self._list_sites(agent)
             self._edited()
         for field in (self.site, self.place):
@@ -153,16 +170,18 @@ class AboutAgent(QScrollArea):
         self.problem.setText(f"✕ {text}")
         self.problem.setVisible(bool(text))
 
-    def _changes(self) -> tuple[str, str, str]:
+    def _changes(self) -> Facts:
         name, task = self.name.text().strip(), self.task.toPlainText().strip()
-        return name, task, self.site.currentText() or self.agent.site
+        site = self.site.currentText() or self.agent.site
+        return Facts(name, task, site, self.duty.role())
 
     def _edited(self) -> None:
         if not self.agent:
             return
-        now = (self.agent.name, self.agent.task, self.agent.site)
-        site = self._changes()[2]
-        self.save.setEnabled(self._changes() != now or not self.agent.kept)
+        agent, new = self.agent, self._changes()
+        now = Facts(agent.name, agent.task, agent.site, agent.duty)
+        site = new.site
+        self.save.setEnabled(new != now or not agent.kept)
         self.form.setRowVisible(self.moves, site != self.agent.site)
         self.moves.setText(
             f"Save starts a new chat on {site}. Its AI knows nothing of this "
@@ -173,4 +192,4 @@ class AboutAgent(QScrollArea):
 
     def _save(self) -> None:
         if self.save.isEnabled():
-            self.saved.emit(*self._changes())
+            self.saved.emit(self._changes())

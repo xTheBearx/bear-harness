@@ -6,7 +6,7 @@ import time
 
 from .after_turn import BROKE, CUT, TURN, AfterTurn
 from .agent_request import shorten
-from .mail_store import Message
+from .mail_store import NOTE, Message
 
 LONGEST = 8000  # characters of one message
 USER = "You"  # who stopped an agent, if it was no other agent
@@ -56,7 +56,8 @@ class TurnEnds(AfterTurn):
 
     def _hold(self, name: str) -> None:
         for message in self.open_mail():
-            if message.receiver == name and message.state == "waits":
+            waits = message.state == "waits" and message.kind != NOTE
+            if message.receiver == name and waits:
                 self.change(message, "held", "stopped")
 
     def leave(self, driver) -> None:
