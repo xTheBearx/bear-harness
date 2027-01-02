@@ -203,7 +203,7 @@ def test_missing_send_button_is_picked_and_the_request_goes_out(
     w.send("Do it")
     until(lambda: not w._busy, 30)
     assert "send button was not found" in words(w._chat)
-    assert w.assistant.ask.toPlainText() == "Do it"  # it is not lost
+    until(lambda: w.assistant.ask.toPlainText() == "Do it")  # not lost
     assert not server.received
     w.show_agents()
     spin()
